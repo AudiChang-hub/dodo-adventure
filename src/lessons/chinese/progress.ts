@@ -5,6 +5,7 @@ import { ZH_TEXTS, type ZhText } from './data'
 import { applyPick, current, finishRun, logSession, migrate, planOf, reviewDone, seedLog, undoPick, type Course, type OldMark, type Plan, type Session } from './course'
 import { GLYPH_START, afterGlyph, type GlyphState } from './match'
 import { PAUSE_KEY, STAGE4_KEY, advance, gates, glyphMax, planToday, type Gate, type Stage4Kv, type Stage4Plan } from './stage4'
+import { gateAttempts, type ZhPlay } from './play'
 
 /** 上過至少一次的篇（day 的陣列）：紅字算教過了（data.ts 的 questionsOf），家長區的「上過幾篇」 */
 const DONE_KEY = 'zhLesson:done'
@@ -118,16 +119,26 @@ export async function saveGlyph(r: { first: boolean; demo: boolean; led: boolean
   if (r.demo && r.level === 4 && G && !G.demoed) await setKV(STAGE4_KEY, { ...kv, 'zh-glyph4': { ...G, demoed: true } } satisfies Stage4Kv)
 }
 
+/** 找一樣的字的翻翻牌、迷宮（T-174 A3，./play.ts）玩過了沒：{ flip: true, maze: true }（沒玩過的第一次手先示範） */
+const PLAY_KEY = 'zhLesson:play'
+export type PlaySeen = Partial<Record<Exclude<ZhPlay, 'card'>, boolean>>
+export const playSeen = () => getKV<PlaySeen>(PLAY_KEY, {})
+/** 翻翻牌或迷宮示範過了（做完、或被孩子搶掉）：之後不再示範 */
+export async function markPlaySeen(kind: Exclude<ZhPlay, 'card'>) {
+  const s = await playSeen()
+  if (!s[kind]) await setKV(PLAY_KEY, { ...s, [kind]: true } satisfies PlaySeen)
+}
+
 // ── 4 歲的內容（T-150，./stage4.ts）────────────────────────────
 
 const stage4Kv = () => getKV<Stage4Kv>(STAGE4_KEY, {})
 /** 家長區的「暫停中文 4 歲內容」（T-150 P 做開關；kv 是 true 就暫停） */
 export const stage4Paused = async () => (await getKV<boolean | null>(PAUSE_KEY, null)) === true
 
-/** 中文課的作答紀錄（選圖 zhtext:、找字 zhglyph:）：門的判斷只看這些 */
+/** 中文課的作答紀錄（選圖 zhtext:、找字 zhglyph:）：門的判斷只看這些。找字只算字卡（翻翻牌、迷宮不算進門檻，./play.ts 的 gateAttempts） */
 async function zhAttempts(): Promise<Attempt[]> {
   try {
-    return await db.attempts.where('skill').startsWithAnyOf(['zhtext:', 'zhglyph:']).toArray()
+    return gateAttempts(await db.attempts.where('skill').startsWithAnyOf(['zhtext:', 'zhglyph:']).toArray())
   } catch {
     return []
   }

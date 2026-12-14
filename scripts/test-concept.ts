@@ -4,7 +4,7 @@
 // 數數（每一下都對）都不算熟練；全部做到才熟練；只差一項是快會了；舊規則熟練過的當快會了；家長「他會」算一種玩法、「還不會」只看之後。
 import assert from 'node:assert/strict'
 import type { Attempt } from '../src/lib/db'
-import { collect, conceptReport, conceptState, countable, homeEvidence, WINDOW, NEED, type ConceptView } from '../src/lib/concept'
+import { collect, conceptReport, conceptState, countable, WINDOW, NEED, type ConceptView } from '../src/lib/concept'
 import { FORMS, conceptOf, formOf, needsMake } from '../src/lib/forms'
 
 let seq = 0
@@ -38,7 +38,7 @@ function q(date: string, game: string, skill: string, ok = true, extra: Partial<
 }
 const state = (xs: Attempt[], concept: string, old = false): ConceptView => {
   const { evidence, touched } = collect(xs)
-  return conceptState(concept, evidence.get(concept) ?? [], [], touched.get(concept) ?? [], old)
+  return conceptState(concept, evidence.get(concept) ?? [], touched.get(concept) ?? [], old)
 }
 
 // 1. 玩法表：每個遊戲 id 對到玩法、種類；遊戲角、數數、沒列的不算
@@ -100,7 +100,7 @@ const spread = (game: string, skill: string, dates: string[]) => dates.map((d) =
   const { evidence, touched } = collect(xs)
   const ev = evidence.get('num:2')!
   ev[0] = { ...ev[0], form: { id: 'm-flip', kind: 'choose', name: '翻翻牌' } }
-  const v = conceptState('num:2', ev, [], touched.get('num:2')!)
+  const v = conceptState('num:2', ev, touched.get('num:2')!)
   assert.equal(v.state, 'mastered', v.lacks.join('；'))
   assert.equal(v.retained, true)
   console.log('ok 4 數字的樣子：兩種玩法、3 天、隔 2 天再對 → 熟練')
@@ -160,29 +160,24 @@ const spread = (game: string, skill: string, dates: string[]) => dates.map((d) =
   // 舊的沒熟練過、證據不夠：練習中
   assert.equal(state([q('2026-12-01', 'lesson-en', 'letter:E')], 'letter:E').state, 'practice')
   // 舊規則熟練過、但一筆新證據都沒有（2 選 1 的舊紀錄）：還是快會了
-  assert.equal(conceptState('letter:E', [], [], [q('2026-12-01', 'lesson-en', 'letter:E')], true).state, 'almost')
+  assert.equal(conceptState('letter:E', [], [q('2026-12-01', 'lesson-en', 'letter:E')], true).state, 'almost')
   console.log('ok 9 舊的熟練當快會了')
 }
 
-// 10. 家長「他會」：算一種玩法、也算做出來（字母不用等迷宮）；「還不會」只看那之後的作答
+// 10. ⑥ 家裡也會：家長 12/14 取消。家長按「他會」不算證據（字母還是要等迷宮、積木框）；「還不會」照舊只看那之後的作答
 {
-  const home = homeEvidence({ 'letter:F': { ok: true, at: Date.parse('2026-12-06T20:00:00') }, 'letter:G': { ok: false, at: 1 } })
-  assert.equal(home.get('letter:F')?.length, 1)
-  assert.equal(home.has('letter:G'), false)
   const looks = ['lesson-en', 'lesson-en-bubbles', 'lesson-en-feed']
   const xs = ['2026-12-01', '2026-12-02', '2026-12-05', '2026-12-05', '2026-12-06', '2026-12-06'].map((d, i) => q(d, looks[i % 3], 'letter:F'))
-  const { evidence, touched } = collect(xs)
-  const without = conceptState('letter:F', evidence.get('letter:F')!, [], touched.get('letter:F')!)
-  assert.equal(without.state, 'almost')
-  assert.equal(without.made, false)
-  const withHome = conceptState('letter:F', evidence.get('letter:F')!, home.get('letter:F')!, touched.get('letter:F')!)
-  assert.equal(withHome.state, 'mastered', withHome.lacks.join('；'))
+  const r = conceptReport(xs, { 'letter:F': { ok: true, at: Date.parse('2026-12-06T20:00:00') } })
+  const F = r.find((x) => x.id === 'letters')!.items.find((x) => x.concept === 'letter:F')!
+  assert.equal(F.state, 'almost', '他會不算做出來')
+  assert.equal(F.made, false)
   // 還不會：之前的作答都不算 → 這之後沒有作答 → 見過都不是（沒碰過）
   const at = Date.parse('2026-12-07T00:00:00')
   const g = conceptReport(xs.map((a) => ({ ...a, skill: 'letter:G' })), { 'letter:G': { ok: false, at } })
   const G = g.find((x) => x.id === 'letters')!.items.find((x) => x.concept === 'letter:G')!
   assert.equal(G.state, 'none')
-  console.log('ok 10 家長的他會算家裡的證據；還不會只看之後')
+  console.log('ok 10 家長的他會不算證據（⑥ 家長 12/14 取消）；還不會只看之後')
 }
 
 // 11. 家長區的報表：一定列 A～H、數量 1～5、數字 1～5、找字第 2～3 級；其他的有作答才列；遊戲角不算
@@ -214,7 +209,9 @@ const spread = (game: string, skill: string, dates: string[]) => dates.map((d) =
   assert.deepEqual(
     hits.map((p) => p.slice(p.indexOf('src/'))).sort(),
     // T-174 A2：數學小主題用新熟練挑「最不熟的詞」、決定什麼時候開下一組詞（設計稿第五之二節）；開 6、進度、4 歲的門照舊不讀
-    ['src/lessons/math/topic-plan.ts', 'src/screens/parent/ConceptTrial.tsx'],
+    // T-174 A3：下課前亮「今天剛學會的」（lib/just-mastered.ts）只顯示、不決定開放和進度
+    // T-174 A3：英文課今天的字母從學校字母裡挑還沒熟練的（設計稿第三節；字母的開放、4 歲的門照舊不讀）
+    ['src/lessons/english/today-plan.ts', 'src/lessons/math/topic-plan.ts', 'src/lib/just-mastered.ts', 'src/screens/parent/ConceptTrial.tsx'],
   )
   console.log('ok 12 只有家長區和數學小主題的出題讀新熟練，孩子端的開放和進度照舊')
 }

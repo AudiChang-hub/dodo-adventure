@@ -23,6 +23,7 @@ import { GamePart, playKinds } from './Game'
 import { StarPart } from './Star'
 import { HopPart, StackPart } from './MakeCount'
 import { pickTopic, type TopicQ } from './topic-plan'
+import { justMastered, masteredNow } from '../../lib/just-mastered'
 import { WarmPart } from './Warm'
 import { homeTip, pickWarmPlay, warmFor, type WarmPlay } from './warmup'
 import { PathPart } from './Path'
@@ -132,6 +133,10 @@ export function MathLesson({ onDone }: LessonProps) {
   const [cmpAsk, setCmpAsk] = useState<CompareAsk>('more')
   /** 玩一玩的第 2 題：今天的小主題（T-174 A2，topic-plan.ts）；讀不到就照原本的兩題 */
   const [topic, setTopic] = useState<TopicQ | null>(null)
+  /** 上課前已經熟練的數量、數字（T-174 A3 小驚喜：下課前亮剛學會的那一個） */
+  const known = useRef<Set<string> | null>(null)
+  /** 下課時亮的數字（今天剛學會的）；null 是照舊亮今天的數字 */
+  const [knowN, setKnowN] = useState<number | null>(null)
   /** -1 是開場；PARTS.length 是下課 */
   const [part, setPart] = useState(-1)
   const [mood, setMood] = useState<Mood>('idle')
@@ -157,6 +162,7 @@ export function MathLesson({ onDone }: LessonProps) {
       const base = await pickBaseSet()
       const ask = await pickCompareAsk()
       const tq = await pickTopic(ask).catch(() => null)
+      known.current = await masteredNow('math', ['qty:', 'num:'])
       if (!live.current) return
       setTopic(tq)
       setBaseSet(base)
@@ -206,7 +212,8 @@ export function MathLesson({ onDone }: LessonProps) {
       setMood('happy')
       sfx.pop()
       // 先叫自己的名字 Hi! I'm Bobo!（T-137）；同一串念，開場時點大數字照舊整串停掉（T-108）。點波波重說的只有今天的數字
-      await say('hi.bobo', `ma.today.${lesson.n}`)
+      // T-174 A3：今天的數字之後預告今天做出來的玩法（Today: blocks!），每天一樣的順序、知道今天玩什麼
+      await say('hi.bobo', `ma.today.${lesson.n}`, `ma.preview.${play}`)
       // 開場中點波波會從頭再說一次：等這一次說完才往下，不要被「Let's count!」切掉
       const replayed = async () => {
         while (live.current && replay.current) {
@@ -243,6 +250,17 @@ export function MathLesson({ onDone }: LessonProps) {
     setMood('cheer')
     sfx.done()
     host.current = null
+    // 小驚喜（T-174 A3，設計稿 2-6）：今天剛學會的數量或數字，亮那個數字、說 You know three now!（今天的數字優先）
+    if (known.current) {
+      const after = await masteredNow('math', ['qty:', 'num:'])
+      const fresh = justMastered(known.current, after, `qty:${lesson!.n}`) ?? justMastered(known.current, after, `num:${lesson!.n}`)
+      const k = fresh ? Number(fresh.split(':')[1]) : NaN
+      if (Number.isFinite(k) && live.current) {
+        setKnowN(k)
+        await say(`ma.know.${k}`)
+      }
+    }
+    if (!live.current) return
     // Great job today! 念著的時候就出下課畫面（T-113：以前念完再等 0.6 秒，最後一題打勾到下課 3.3 秒）
     void say('ma.bye')
     await wait(1100)
@@ -325,8 +343,8 @@ export function MathLesson({ onDone }: LessonProps) {
             <View ctx={ctx} />
           ) : (
             <div className="ma-hero">
-              <span className="ma-hero-num">{lesson.n}</span>
-              <Dots n={lesson.n} />
+              <span className="ma-hero-num" data-know={over && knowN ? knowN : undefined}>{over && knowN ? knowN : lesson.n}</span>
+              <Dots n={over && knowN ? knowN : lesson.n} />
               {over && (
                 <div className="ma-hero-burst">
                   <Sparkles count={18} />

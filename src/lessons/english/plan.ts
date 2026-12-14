@@ -8,6 +8,9 @@
 //   找圖的題目（kind word）是練習，不算進錯很多；描字也不算（A5）。T-147 以前是「哪個字是 A 開頭」（A6：音素要到 4～5 歲才穩），
 //   家長 2026-11-14 改成聽字找圖（Where's the apple?，skill enword:apple）。舊進度 answers 裡的 word 題照樣讀得進來、一樣不算。
 // - 一輪上完之後從頭再來一輪（複習）。
+// - T-174 A3（設計稿第三節）：學校教到的字母（家長區設定，預設 A～H）還有沒熟練的，就輪流當今天的字母（./today-plan.ts）；
+//   那幾天 idx 不往下走，都熟練了才照原本的順序（idx、seq）接著上。今天的字母記在 L（沒有 L 的舊進度：seq[idx]）。
+//   一堂的骨架換成：認字母（含打招呼）→ 描字 → 單字 → 玩一玩 3 題 → 做出來 → 星星挑戰題 → 寫寫看（PV 2）。
 // 存在 IndexedDB 的 kv（key: lesson.english），跟其他進度一樣會備份；作答紀錄另外照常寫（lib/record.ts）。
 import { getKV, setKV, today } from '../../lib/db'
 import { env } from '../../lib/env'
@@ -34,10 +37,50 @@ export interface EnglishProgress {
   round?: number
   /** 選擇題已經答完的那幾題（round＝答完幾題；同一天回來從下一題接著問，最後一起算隔天重不重上，T-104） */
   answers?: QuizResult[]
+  // ── T-174 A3 加的欄位（只加不刪；舊的進度沒有這幾欄）──
+  /** 進度格式：2 是 A3 的骨架（stage 是 LessonStage 的名字）；沒有的是 T-147 的五段（stage 照 OLD_TO_NEW 換算） */
+  pv?: number
+  /** 今天的字母（學校的字母輪流時不是 seq[idx]）；沒有：seq[idx] */
+  L?: string
+  /** 今天帶的複習字母 */
+  reviews?: string[]
+  /** 玩一玩 3 題的結果（玩一玩做完以後留著，上完時算隔天重不重上） */
+  rs?: QuizResult[]
+  /** 字母迷宮的大小（0～3：3×3、4×3、4×4、5×4；跨天留著） */
+  mz?: number
 }
 
-/** 英文課的段落（index.tsx 的 STEPS）；end：題目都做完了、還沒說完晚安（T-122） */
-export type LessonStage = 'meet' | 'trace' | 'words' | 'write' | 'quiz' | 'end'
+/**
+ * 英文課的段落（index.tsx 的 STEPS，T-174 A3 的骨架）；end：題目都做完了、還沒說完晚安（T-122）。
+ * 打招呼（今天的字母、今天的玩法預告）放在認字母的開頭，同一段。
+ */
+export type LessonStage = 'meet' | 'trace' | 'words' | 'play' | 'make' | 'star' | 'write' | 'end'
+/** 舊的進度（沒有 pv）存的段落名字：T-147 的 meet、trace、words、write、quiz、end */
+export type OldStage = 'meet' | 'trace' | 'words' | 'write' | 'quiz' | 'end'
+/** 進度格式的版本（A3 的骨架） */
+export const PV = 2
+/**
+ * T-147 的段落對到 A3 的哪一段：寫寫看原本在選擇題前面，現在在最後，所以停在寫寫看（單字做完了）的從玩一玩接著上；
+ * 停在選擇題的也從玩一玩開始（題目換了，舊的答案不帶過來；寫寫看之後會再寫一次）
+ */
+const OLD_TO_NEW: Record<OldStage, LessonStage> = { meet: 'meet', trace: 'trace', words: 'words', write: 'play', quiz: 'play', end: 'end' }
+/** 一堂的段落順序（每天一樣，T-174 A3 設計稿 2-4）：寫寫看在最後（描字不縮） */
+export const LESSON_STEPS = ['meet', 'trace', 'words', 'play', 'make', 'star', 'write'] as const
+export const STAGES: readonly LessonStage[] = [...LESSON_STEPS, 'end']
+
+/**
+ * 存著的段落換成 A3 的段落（同一天回來接著上用）：pv 2 照名字；舊的（沒有 pv）照 OLD_TO_NEW，換了段落的從那一段的第 0 輪開始。
+ * 認不得的名字：null（從頭上）
+ */
+export function resumeStage(p: Pick<EnglishProgress, 'stage' | 'round' | 'pv'>): { stage: LessonStage; round: number; same: boolean } | null {
+  const st = p.stage as string | undefined
+  if (!st) return null
+  if (p.pv === PV) return (STAGES as readonly string[]).includes(st) ? { stage: st as LessonStage, round: p.round ?? 0, same: true } : null
+  const to = OLD_TO_NEW[st as OldStage]
+  if (!to) return null
+  const same = to === st
+  return { stage: to, round: same ? (p.round ?? 0) : 0, same }
+}
 
 /** 新帳號的字母順序：孩子的英文名字（只在 .env.local，不進 repo）裡的字母先，沒設就 A→Z */
 export const nameOrder = () => orderFor(env('VITE_CHILD_NAME_EN'))
@@ -64,6 +107,7 @@ export function lessonGood(rs: QuizResult[]) {
 }
 
 export interface TodayPlan {
+  /** 原本的順序走到哪裡（學校的字母輪流的日子不往下走） */
   idx: number
   /** 這一輪的字母順序 */
   seq: string
@@ -73,19 +117,52 @@ export interface TodayPlan {
   repeat: boolean
   /** 今天中途離開過（上課或複習）：從這一段（描字從第幾輪）接著上 */
   resume?: { stage: LessonStage; round: number; answers?: QuizResult[] }
+  // ── T-174 A3 ──
+  /** 今天的字母（./today-plan.ts 的 chooseToday 填；沒有：seq[idx]） */
+  L?: string
+  /** 今天是學校的字母輪流（idx 不往下走） */
+  school?: boolean
+  /** 今天帶的 2 個複習字母 */
+  reviews?: string[]
+  /** 同一天回來：玩一玩已經做完的結果（算隔天重不重上） */
+  rs?: QuizResult[]
+  /** 字母迷宮的大小（0～3） */
+  mz?: number
 }
+
+/** 今天的字母（大寫）：有 L 用 L，沒有就是原本的順序 seq[idx] */
+export const todayL = (p: Pick<TodayPlan, 'L' | 'idx' | 'seq'>) => p.L ?? p.seq[Math.max(0, Math.min(p.seq.length - 1, p.idx))]
+/**
+ * 字母遊戲時間（Play.tsx）的「學過的字母」：原本的順序 idx 以前的，加上今天的字母（今天上完了才進得來）。
+ * 學校的字母輪流的日子 seq[idx] 還沒上過，不算；今天的字母是 L
+ */
+export function playLearned(p: Pick<TodayPlan, 'L' | 'idx' | 'seq'>): string[] {
+  const L = todayL(p)
+  const before = [...p.seq.slice(0, Math.max(0, p.idx))]
+  return before.includes(L) ? before : [...before, L]
+}
+
+/** 存著的進度的今天的字母 */
+export const savedL = (p: Pick<EnglishProgress, 'L' | 'idx' | 'seq'>) => p.L ?? (p.seq ?? ORDER)[p.idx]
 
 /** 進課的時候決定今天上哪一個字母（不寫入；上完或離開時才寫）。fresh：新帳號的順序（測試用，預設照名字） */
 export function planFor(p: EnglishProgress | null, d = today(), fresh = nameOrder()): TodayPlan {
   if (!p) return { idx: 0, seq: fresh, review: false, repeat: false }
   const seq = p.seq ?? ORDER
+  const mz = typeof p.mz === 'number' ? { mz: p.mz } : {}
   if (p.date === d) {
-    // 上完了的那一天也看 stage：那是複習走到哪裡（T-116）
-    const resume = p.stage && p.stage !== 'meet' ? { stage: p.stage, round: p.round ?? 0, ...(p.stage === 'quiz' && p.answers?.length ? { answers: p.answers } : {}) } : undefined
-    return { idx: p.idx, seq, review: p.done, repeat: false, ...(resume ? { resume } : {}) }
+    // 上完了的那一天也看 stage：那是複習走到哪裡（T-116）。舊的段落名字換成 A3 的（resumeStage）
+    const at = resumeStage(p)
+    const resume =
+      at && at.stage !== 'meet'
+        ? { stage: at.stage, round: at.round, ...(at.stage === 'play' && at.same && p.answers?.length ? { answers: p.answers } : {}) }
+        : undefined
+    const keep = { ...(p.L ? { L: p.L } : {}), ...(p.reviews?.length ? { reviews: p.reviews } : {}), ...(p.rs?.length ? { rs: p.rs } : {}), ...mz }
+    return { idx: p.idx, seq, review: p.done, repeat: false, ...(resume ? { resume } : {}), ...keep }
   }
-  if (p.done && p.good) return { idx: (p.idx + 1) % seq.length, seq, review: false, repeat: false }
-  return { idx: p.idx, seq, review: false, repeat: true }
+  // 學校的字母輪流的那一天（L 不是 seq[idx]）原本的順序不往下走：./today-plan.ts 的 chooseToday 會照 idx 接著用
+  if (p.done && p.good) return { idx: (p.idx + 1) % seq.length, seq, review: false, repeat: false, ...mz }
+  return { idx: p.idx, seq, review: false, repeat: true, ...mz }
 }
 
 export const loadProgress = () => getKV<EnglishProgress | null>(KV_KEY, null)
@@ -105,7 +182,7 @@ export async function markStarted(plan: TodayPlan, d = today()) {
  */
 export function startedRecord(plan: TodayPlan, old: EnglishProgress | null, d = today()): EnglishProgress | null {
   const r = plan.resume
-  const at = r && r.stage !== 'end' ? { stage: r.stage, round: r.round, ...(r.answers ? { answers: r.answers } : {}) } : {}
+  const at = r && r.stage !== 'end' ? { stage: r.stage, round: r.round, ...(r.answers ? { answers: r.answers } : {}), ...(plan.rs?.length ? { rs: plan.rs } : {}) } : {}
   if (plan.review) {
     // 複習：「今天上完了」和好不好照舊，只記複習走到哪裡（T-116）
     if (!old || old.date !== d || !old.done || old.idx !== plan.idx) return null
@@ -113,26 +190,32 @@ export function startedRecord(plan: TodayPlan, old: EnglishProgress | null, d = 
     delete rest.stage
     delete rest.round
     delete rest.answers
-    return { ...rest, ...at }
+    delete rest.rs
+    return { ...rest, ...at, pv: PV }
   }
-  return { idx: plan.idx, seq: plan.seq, date: d, done: false, good: false, ...at }
+  return { idx: plan.idx, seq: plan.seq, date: d, done: false, good: false, pv: PV, ...a3(plan), ...at }
+}
+
+/** 要一起存的 A3 欄位（今天的字母、複習字母、迷宮大小） */
+function a3(plan: TodayPlan): Partial<EnglishProgress> {
+  return { ...(plan.L ? { L: plan.L } : {}), ...(plan.reviews?.length ? { reviews: plan.reviews } : {}), ...(typeof plan.mz === 'number' ? { mz: plan.mz } : {}) }
 }
 
 /**
  * 走到下一段（描字的下一輪、選擇題答完一題）時記下來：中途離開，同一天回來從這裡接著上。
  * 複習也記（T-116），「今天上完了」和好不好不動；複習上完時 markDone 會把這幾欄清掉，再進來又是從頭複習。
  */
-export async function markStage(plan: TodayPlan, stage: LessonStage, round = 0, answers?: QuizResult[], d = today()) {
+export async function markStage(plan: TodayPlan, stage: LessonStage, round = 0, answers?: QuizResult[], d = today(), extra: Partial<EnglishProgress> = {}) {
   const old = await loadProgress()
   if (!old || old.date !== d || old.done !== plan.review || old.idx !== plan.idx) return
   const rest: EnglishProgress = { ...old }
   delete rest.answers
-  await setKV(KV_KEY, { ...rest, stage, round, ...(answers?.length ? { answers } : {}) } satisfies EnglishProgress)
+  await setKV(KV_KEY, { ...rest, ...extra, stage, round, pv: PV, ...(answers?.length ? { answers } : {}) } satisfies EnglishProgress)
 }
 
 /** 上完：記下錯得多不多（複習那一次只會把「好」改得更好，不會因為複習錯了就讓今天的字母不算） */
-export async function markDone(plan: TodayPlan, good: boolean, d = today()) {
-  await setKV(KV_KEY, doneRecord(plan, good, await loadProgress(), d))
+export async function markDone(plan: TodayPlan, good: boolean, d = today(), extra: Partial<EnglishProgress> = {}) {
+  await setKV(KV_KEY, { ...doneRecord(plan, good, await loadProgress(), d), ...extra })
 }
 
 /**
@@ -141,5 +224,7 @@ export async function markDone(plan: TodayPlan, good: boolean, d = today()) {
  */
 export function doneRecord(plan: TodayPlan, good: boolean, old: EnglishProgress | null, d = today()): EnglishProgress {
   const keep = plan.review && old?.date === d && old.done && old.good
-  return { idx: plan.idx, seq: plan.seq, date: d, done: true, good: !!keep || good, stage: 'end' }
+  // 迷宮大小跨天留著（這一堂沒帶就照舊的）
+  const mz = typeof plan.mz === 'number' ? plan.mz : old?.mz
+  return { idx: plan.idx, seq: plan.seq, date: d, done: true, good: !!keep || good, stage: 'end', pv: PV, ...a3(plan), ...(typeof mz === 'number' ? { mz } : {}) }
 }

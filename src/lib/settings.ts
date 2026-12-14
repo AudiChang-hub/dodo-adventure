@@ -39,10 +39,31 @@ export interface Settings {
   /** 單字中文提示：教學卡教還沒學會的字時唸「Apple → 蘋果 → Apple」（lib/words.ts 的 bridgeLines）；關掉就全英文 */
   zhBridge: boolean
   /**
+   * 中文課「這週課本的字」（T-174 A3，選填，最多 8 個，lessons/chinese/book.ts 整理）：有字形資料的字，找一樣的字優先拿來當要找的字。
+   * 沒填是沒有這個欄位（舊裝置、預設都沒有）；清掉存空陣列（同步到 Firestore 不能留 undefined）。
+   */
+  zhBook?: string[]
+  /**
    * 故事（G-8，試播）：開啟時首頁的「故事」每天先講《彩虹蛋之旅》的下一章，每週一章故事時間（lib/story.ts 的 todaysStory）。
    * 家長 2026-10-30 確認故事世界的語氣，預設開啟。家長關掉時只講 12 扇魔法門的通用章節。
    */
   story: boolean
+  /**
+   * 學校教到的字母（T-174 A3，設計稿第三節、第十一節第 4 題）：大寫字母連在一起，例如 'ABCDEFGH'。
+   * 英文課先輪流上這些字母裡還沒熟練的，每堂再帶 2 個複習。沒有這一欄（舊裝置、家長沒改過）照預設 A～H；
+   * 空字串是家長全部關掉：照原本的順序一天一個新字母。只在家長改的時候才寫進設定（雲端同步不能有 undefined 的欄位）
+   */
+  schoolLetters?: string
+}
+
+/** 學校教到的字母預設（2026-12-14 學校教到 H） */
+export const SCHOOL_DEFAULT = 'ABCDEFGH'
+
+/** 設定裡的學校字母 → 照 A～Z 排好、不重複的大寫字母（沒設：預設 A～H；壞資料的字元略過） */
+export function schoolLettersOf(s: Pick<Settings, 'schoolLetters'>): string[] {
+  const raw = typeof s.schoolLetters === 'string' ? s.schoolLetters : SCHOOL_DEFAULT
+  const set = new Set(raw.toUpperCase().replace(/[^A-Z]/g, ''))
+  return [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'].filter((c) => set.has(c))
 }
 
 const DEFAULTS_V = 5

@@ -3,8 +3,8 @@
 // 只讀各課記下的今天的進度（不改各課的程式）；讀不到就回傳通用的一句。
 import { getKV } from '../lib/db'
 import { WORD_INFO } from '../content/lexicon-info'
-import { loadProgress } from './english/plan'
-import { ORDER, lessonLetter } from './english/data'
+import { loadProgress, todayL } from './english/plan'
+import { LESSON_LETTERS, ORDER } from './english/data'
 import type { Subject } from './types'
 
 const GENERIC = '現在去做：離開平板，跟他一起站起來伸伸懶腰、跳 3 下。'
@@ -12,7 +12,9 @@ const GENERIC = '現在去做：離開平板，跟他一起站起來伸伸懶腰
 async function english(): Promise<string> {
   const p = await loadProgress()
   if (!p) return GENERIC
-  const x = lessonLetter(p.idx, p.seq ?? ORDER)
+  // 今天的字母（T-174 A3：學校的字母輪流的日子存在 L，不是 seq[idx]）
+  const x = LESSON_LETTERS.find((l) => l.L === todayL({ ...p, seq: p.seq ?? ORDER }))
+  if (!x) return GENERIC
   const words = x.starts
     .slice(0, 3)
     .map((w) => {

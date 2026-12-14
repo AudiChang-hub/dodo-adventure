@@ -177,7 +177,7 @@ export function topicStates(attempts: readonly Attempt[]): Record<string, Concep
   const out: Record<string, ConceptState> = {}
   for (const c of new Set([...evidence.keys(), ...touched.keys()])) {
     if (!TOPIC_PREFIXES.some((p) => c.startsWith(p))) continue
-    out[c] = conceptState(c, evidence.get(c) ?? [], [], touched.get(c) ?? []).state
+    out[c] = conceptState(c, evidence.get(c) ?? [], touched.get(c) ?? []).state
   }
   return out
 }

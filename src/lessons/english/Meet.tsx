@@ -18,7 +18,20 @@ type Lit = 'big' | 'little' | 'both' | null
  * 搶點（T-108，games/barge.ts）：介紹還沒念完就點字母或圖：停掉介紹，直接念他點的那一個（圖也馬上出來），念完照常停一下就往下走。
  * 正在念他點的那一個時又點：字母輕輕跳一下、有聲音，不重念（三歲會一直點，不能每點一下就重念）。
  */
-export function Meet({ letter, review, repeat = false, onDone }: { letter: LessonLetter; review: boolean; repeat?: boolean; onDone: () => void }) {
+export function Meet({
+  letter,
+  review,
+  repeat = false,
+  preview = [],
+  onDone,
+}: {
+  letter: LessonLetter
+  review: boolean
+  repeat?: boolean
+  /** 打招呼時接著預告今天的玩法（T-174 A3：Today: maze! 這類一句，英文課的 today-plan.ts 的 previewLines） */
+  preview?: readonly string[]
+  onDone: () => void
+}) {
   const [lit, setLit] = useState<Lit>(null)
   const [pic, setPic] = useState(false)
   const [bump, setBump] = useState<{ which: 'big' | 'little' | 'pic'; n: number } | null>(null)
@@ -62,7 +75,8 @@ export function Meet({ letter, review, repeat = false, onDone }: { letter: Lesso
       // 開場：今天新的字母 Today's letter is S!；同一天複習 Let's practice S again!；
       // 隔天重上同一個字母 Look! S is back!（T-127：以前跟第一天一字不差，孩子聽到一模一樣的開場）
       // 前面先叫自己的名字 Hi! I'm Dodo!（T-137：記住恐龍的名字）；同一串念，點字母照舊整串停掉（T-108）
-      await say('hi.dodo', review ? `ph.${l}.again` : repeat ? `ph.${l}.back` : `ph.${l}.today`)
+      // T-174 A3：接著一句今天的玩法預告（Today: maze!），跟上面小石頭的圖示一起，讓他知道今天玩什麼
+      await say('hi.dodo', review ? `ph.${l}.again` : repeat ? `ph.${l}.back` : `ph.${l}.today`, ...preview)
       if (!ok()) return
       setLit('big')
       await say(`ph.${l}.big`)

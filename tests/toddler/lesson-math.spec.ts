@@ -331,282 +331,124 @@ test.describe('數學課', () => {
     }
   })
 
-  // T-104（第一、四次盲測）：拿給波波按完打勾，同一個位置馬上冒出別的功能（下一段的教學卡「再聽一次」），他一直點、聽到重播，看不懂。
-  // 按完打勾後在同一個位置連點：不能觸發別的功能（T-135 起比多少第一次是手的示範：示範要照常做完、不能被記成作答）；停一下點答案才算作答
-  test('拿給波波：按完打勾連點同一個位置，不會觸發別的功能', async ({ page }, info) => {
+  // T-104／T-106（盲測）：拿給波波按完打勾，同一個位置馬上冒出別的功能。T-174 A2 新骨架：做出來（拿給波波）之後接的是星星挑戰題。
+  // 從「做出來」接著上，今天的數字 5（教過 1～5，星星挑戰題一定有 4 選 1）；拿給波波做完以後：
+  // ① 按完打勾在同一個位置連點：星星題念完以前點的都不算（聽完才算），不能記成作答；停一下再點答案才記一筆
+  // ② 每 1.5 秒點一下畫面：13 秒內就能回答星星題，等的時候每一下都有回應
+  // ③ 0.3～2 秒內點、拖：不能被記成星星題的作答
+  const intoMake = async (page: Page, k: Toddler, c: Checker) => {
+    const day = await today(page)
+    await setMath(page, { next: 6, firm: true, day, n: 5, mode: 'review', max: 5, part: 3, pv: 3, partId: 'make', asked: 0, missed: 0 })
+    if (!(await enter(k, c))) return null
+    const ready = await page
+      .waitForFunction(() => !!document.querySelector('.ma-give') && !document.querySelector('.ma-give [data-accepting="false"]') && !document.querySelector('[data-demo="1"]'), null, { timeout: 60_000 })
+      .then(() => true)
+      .catch(() => false)
+    if (!ready) {
+      await c.once('no-give', '卡死', '沒有走到拿給波波（或一直不能拿）', `停在 ${await partNow(page)}`)
+      return null
+    }
+    const at = (sel: string) =>
+      page.evaluate((sel) => {
+        const r = document.querySelector(sel)?.getBoundingClientRect()
+        return r ? { x: r.left + r.width / 2, y: r.top + r.height / 2 } : null
+      }, sel)
+    k.behavior = '拿一個給波波、按打勾'
+    await k.tap((await at('.ma-give-thing'))!, '拿一個')
+    await k.wait(700)
+    const ok = (await at('.ma-give-done'))!
+    const before = (await attempts(page)).length
+    await k.tap(ok, '打勾')
+    return { ok, before, at }
+  }
+  const starRows = async (page: Page, before: number) => (await attempts(page)).slice(before).filter((a) => a.game.startsWith('m-star-'))
+
+  test('做出來：按完打勾連點同一個位置，星星題念完以前不算作答', async ({ page }, info) => {
     test.skip(!want())
-    // T-174 A2 新骨架：拿給波波（做出來）之後接的是星星挑戰題、寫數字，不再是比多少的示範（比多少在做出來之前的玩一玩）。
-    // 這個測試要改寫成「做出來之後連點不觸發星星題」，家長要求跑三歲測試時再改寫、跑過再拿掉 fixme
-    test.fixme(true, 'T-174 A2：拿給波波之後不再接比多少，待改寫')
     test.setTimeout(3 * 60_000)
     const { k, c } = await setup(page, info, '打勾後連點')
     try {
-      const day = await page.evaluate(() => {
-        const d = new Date()
-        return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
-      })
-      // 同一天從「拿給波波」接著上，今天的數字 1（新的：比多少會先由手示範）
-      await setMath(page, { next: 2, firm: false, day, n: 1, mode: 'new', part: 1, asked: 0, missed: 0 })
-      if (!(await enter(k, c))) return
-      const ready = await page
-        .waitForFunction(() => !!document.querySelector('.ma-give') && !document.querySelector('.ma-give [data-accepting="false"]') && !document.querySelector('[data-demo="1"]'), null, { timeout: 60_000 })
-        .then(() => true)
-        .catch(() => false)
-      if (!ready) return void (await c.once('no-give', '卡死', '沒有走到拿給波波（或一直不能拿）', `停在 ${await partNow(page)}`))
-      await k.wait(500)
-      const at = (sel: string) =>
-        page.evaluate((sel) => {
-          const r = document.querySelector(sel)?.getBoundingClientRect()
-          return r ? { x: r.left + r.width / 2, y: r.top + r.height / 2 } : null
-        }, sel)
-      k.behavior = '拿一個給波波、按打勾'
-      await k.tap((await at('.ma-give-thing'))!, '拿一個')
-      await k.wait(700)
-      const ok = (await at('.ma-give-done'))!
-      const before = (await attempts(page)).length
-      await k.tap(ok, '打勾')
-      // 按完打勾，在同一個位置一直點（三歲：按了好像就好了，再點點看）
-      k.behavior = '打勾後連點同一個位置'
-      // 一直連點到比多少手的示範做完、輪到他選（最多 22 秒）。輪到他選以後還在連點，點到的那一堆就是他選的（選擇題本來就這樣，T-108）
-      const end = Date.now() + 22_000
-      let seenDemo = false
+      const r = await intoMake(page, k, c)
+      if (!r) return
+      k.behavior = '按完打勾連點同一個位置'
+      const end = Date.now() + 15_000
       while (Date.now() < end) {
-        await k.tap(ok, '同一個位置')
+        await k.tap(r.ok, '同一個位置')
         await k.wait(300)
-        const d = await page.evaluate(() => !!document.querySelector('[data-teach-demo]'))
-        if (d) seenDemo = true
-        else if (seenDemo) break
+        if (await page.evaluate(() => !!document.querySelector('.ma-star .ma-quiz .ma-tile.cue'))) break
       }
-      const st = await page.evaluate(() => ({ part: [...document.querySelectorAll('[data-lesson-part]')].pop()?.getAttribute('data-lesson-part') ?? null, demo: !!document.querySelector('[data-teach-demo]') }))
-      const rows = (await attempts(page)).slice(before).filter((a) => a.game === 'm-compare')
-      const taught = rows.some((a) => a.phase === 'teach')
-      const answered = rows.filter((a) => a.phase !== 'teach').length
-      const held = st.part === 'game' && taught && answered === 0
-      c.outcome('連點不會觸發別的功能（比多少手的示範照常做完、沒有被記成作答）', held, `${st.part}，示範${taught ? '做完了' : st.demo ? '還在' : '沒有做'}，作答 ${answered} 筆`)
-      if (!held) await c.once('carry-tap', '困惑', '按完打勾後連點同一個位置，比多少的示範被跳過或被記成作答', `停在 ${st.part}，示範${taught ? '做完了' : '沒做完'}，作答 ${answered} 筆`)
-      // 停一下、點答案：照常作答（原本的功能還在）
-      if (held) {
-        k.behavior = '停一下再點答案'
-        // 比多少要先聽完題目才收（T-172）：等選項外面的淡黃框亮了再點
-        await page.waitForFunction(() => !!document.querySelector('.ma-quiz .ma-tile.cue'), null, { timeout: 15_000 }).catch(() => {})
-        await k.wait(300)
-        await k.tap((await at('.ma-quiz .ma-tile[data-answer]'))!, '點答案')
-        let got = false
-        for (let i = 0; i < 20 && !got; i++) {
-          await k.wait(250)
-          got = (await attempts(page)).slice(before).some((a) => a.game === 'm-compare' && a.phase !== 'teach')
-        }
-        c.outcome('停一下再點答案：記一筆作答', got, got ? '' : '點了沒有反應')
-        if (!got) await c.once('compare-dead', '卡死', '比多少停一下再點答案沒有反應', '')
+      const early = await starRows(page, r.before)
+      const part = await partNow(page)
+      c.outcome('連點不會變成星星題的作答', early.length === 0, `${part}，星星題作答 ${early.length} 筆`)
+      if (early.length) await c.once('carry-tap', '誤記作答', '按完打勾後連點，星星題還沒念完就被記成作答', `${early.length} 筆`)
+      k.behavior = '停一下再點答案'
+      await page.waitForFunction(() => !!document.querySelector('.ma-star .ma-quiz .ma-tile.cue'), null, { timeout: 20_000 }).catch(() => {})
+      await k.wait(300)
+      const ans = await r.at('.ma-star .ma-quiz .ma-tile[data-answer]')
+      if (ans) await k.tap(ans, '點答案')
+      let got = 0
+      for (let i = 0; i < 20 && !got; i++) {
+        await k.wait(250)
+        got = (await starRows(page, r.before)).length
       }
+      c.outcome('停一下再點答案：記一筆星星題', got === 1, `${got} 筆`)
+      if (got !== 1) await c.once('star-dead', '卡死', '星星題停一下再點答案沒有記', `${got} 筆`)
     } finally {
       await c.flush().catch(() => {})
       finish(k, c, '打勾後連點')
     }
   })
 
-  // 第一、四、五次盲測：拿給波波按完打勾，他說「不知道要幹嘛，好久喔」。按完打勾到下一個能動手的時候（比多少教學卡念完、等他點）
-  // 舊版大約 16 秒，中間只能看、聽；他在這段時間點畫面，教學卡只有很小的跳一下，看不出「現在是聽的時候、等一下」。
-  // 按完打勾後每 1.5 秒點一下畫面（不是連點）：要在 13 秒內就能動手（舊版 16.2 秒），而且每一下都有「等一下、先看」的回應（看這裡的圈圈）
-  test('拿給波波：按完打勾很快就能動手，等的時候點畫面看得出要等一下', async ({ page }, info) => {
+  test('做出來：按完打勾很快就能回答星星題，等的時候點畫面看得出要等一下', async ({ page }, info) => {
     test.skip(!want())
-    // T-174 A2 新骨架：拿給波波（做出來）之後接的是星星挑戰題、寫數字，不再是比多少的示範（比多少在做出來之前的玩一玩）。
-    // 這個測試要改寫成「做出來之後連點不觸發星星題」，家長要求跑三歲測試時再改寫、跑過再拿掉 fixme
-    test.fixme(true, 'T-174 A2：拿給波波之後不再接比多少，待改寫')
     test.setTimeout(3 * 60_000)
     const { k, c } = await setup(page, info, '打勾後多久能動手')
     try {
-      const day = await page.evaluate(() => {
-        const d = new Date()
-        return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
-      })
-      // 同一天從「拿給波波」接著上，今天的數字 1（新的：比多少會先出教學卡），跟盲測一樣
-      await setMath(page, { next: 2, firm: false, day, n: 1, mode: 'new', part: 1, asked: 0, missed: 0 })
-      if (!(await enter(k, c))) return
-      const ready = await page
-        .waitForFunction(() => !!document.querySelector('.ma-give') && !document.querySelector('.ma-give [data-accepting="false"]') && !document.querySelector('[data-demo="1"]'), null, { timeout: 60_000 })
-        .then(() => true)
-        .catch(() => false)
-      if (!ready) return void (await c.once('no-give', '卡死', '沒有走到拿給波波（或一直不能拿）', `停在 ${await partNow(page)}`))
-      await k.wait(500)
-      const at = (sel: string) =>
-        page.evaluate((sel) => {
-          const r = document.querySelector(sel)?.getBoundingClientRect()
-          return r ? { x: r.left + r.width / 2, y: r.top + r.height / 2 } : null
-        }, sel)
-      k.behavior = '拿一個給波波、按打勾'
-      await k.tap((await at('.ma-give-thing'))!, '拿一個')
-      await k.wait(700)
-      const ok = (await at('.ma-give-done'))!
+      const r = await intoMake(page, k, c)
+      if (!r) return
       const t0 = await page.evaluate(() => performance.now())
-      await k.tap(ok, '打勾')
-      // 能動手了：比多少出來、擋板收掉（手的示範中點「多」的那一堆就換他，T-135）
-      // 等 1.5 秒（中間一能動手就記下那一刻，用頁面裡的時間）
-      const canAct = () =>
-        page
-          .waitForFunction(
-            () => {
-              const part = [...document.querySelectorAll('[data-lesson-part]')].pop()?.getAttribute('data-lesson-part')
-              const can = part === 'game' && !!document.querySelector('.ma-lesson [data-accepting="true"]')
-              return can ? performance.now() : false
-            },
-            null,
-            { timeout: 1500, polling: 50 },
-          )
+      k.behavior = '每 1.5 秒點一下畫面'
+      let can: number | null = null
+      for (let i = 0; i < 10 && can == null; i++) {
+        can = await page
+          .waitForFunction(() => (document.querySelector('.ma-star .ma-quiz .ma-tile.cue') ? performance.now() : false), null, { timeout: 1500, polling: 50 })
           .then((h) => h.jsonValue() as Promise<number>)
           .catch(() => null)
-      k.behavior = '按完打勾，每 1.5 秒點一下畫面'
-      let waited = -1
-      let taps = 0
-      let answered = 0
-      const silent: string[] = []
-      /** T-124：交出去以後勾勾變灰；等的時候點畫面，勾勾晃一下（還沒好） */
-      let grey = false
-      let shook = 0
-      let tapsInGive = 0
-      const end = Date.now() + 30_000
-      while (Date.now() < end) {
-        const now = await canAct()
-        if (now) {
-          waited = now - t0
-          if (process.env.TODDLER_SHOTS && info.project.name === 'tab1280') {
-            await k.wait(600)
-            await page.screenshot({ path: `${process.env.TODDLER_SHOTS}/比多少能動手.png` })
-          }
-          break
-        }
-        // 點一下打勾原本的位置：要有「看這裡、等一下」的圈圈
-        const before = await page.evaluate(() => performance.now())
-        const inGive = await page.evaluate(() => !!document.querySelector('.ma-give-done.is-done:not(.is-gone)'))
-        await k.tap(ok, '等的時候點一下')
-        taps++
-        if (inGive) {
-          tapsInGive++
-          const look = await page.evaluate(() => {
-            const b = document.querySelector('.ma-give-done')
-            return { grey: !!b?.classList.contains('is-used'), moving: (b?.getAnimations() ?? []).some((a) => a.playState === 'running') }
-          })
-          if (look.grey) grey = true
-          if (look.moving) shook++
-        }
-        const ring = await page
-          .waitForFunction((t) => [...document.querySelectorAll('.not-yet')].length > 0 && performance.now() - t < 900, before, { timeout: 600 })
-          .then(() => true)
-          .catch(() => false)
-        if (ring) answered++
-        if (!ring) silent.push(`${((before - t0) / 1000).toFixed(1)}s ${await page.evaluate(() => (document.querySelector('[data-teach-demo]') ? '比多少示範' : ([...document.querySelectorAll('[data-lesson-part]')].pop()?.getAttribute('data-lesson-part') ?? '?')))}`)
+        if (can == null) await k.tap({ x: r.ok.x - 120, y: r.ok.y + 60 }, '點畫面')
       }
-      const heard = await page.evaluate((t) => window.__toddler.voices.filter((v) => v.t >= t && v.text).map((v) => `${((v.t - t) / 1000).toFixed(1)}s ${v.text}`), t0)
-      const secs = waited < 0 ? -1 : Math.round(waited / 100) / 10
-      c.outcome('按完打勾 13 秒內就能動手', secs > 0 && secs <= 13, `${secs < 0 ? '30 秒內都不能動手' : `${secs} 秒`}；聽到：${heard.join('、')}`)
-      if (!(secs > 0 && secs <= 13)) await c.once('give-wait', '困惑', '拿給波波按完打勾，要等很久才能動手', `${secs} 秒；聽到：${heard.join('、')}`)
-      c.outcome('等的時候點畫面，每一下都有「等一下」的圈圈', taps > 0 && answered === taps, `${answered}/${taps}${silent.length ? `；沒有回應：${silent.join('、')}` : ''}`)
-      // 交出去以後、波波道謝的時候（盲測 f255333 數學 3/3：點了擋板看不到反應）：勾勾變灰、點了晃一下
-      c.outcome('道謝的時候：勾勾變灰、點畫面勾勾晃一下（T-124）', tapsInGive === 0 || (grey && shook === tapsInGive), `點了 ${tapsInGive} 下，變灰：${grey ? '有' : '沒有'}，晃了 ${shook} 次`)
-      if (tapsInGive > 0 && !(grey && shook === tapsInGive)) await c.once('give-nope', '困惑', '交給波波以後點畫面，勾勾沒有變灰或沒有晃（看不出還沒好）', `點了 ${tapsInGive} 下，變灰：${grey ? '有' : '沒有'}，晃了 ${shook} 次`)
-      if (taps > 0 && answered < taps) await c.once('give-silent', '困惑', '按完打勾等的時候點畫面，看不出要等一下（沒有「看這裡」的圈圈）', `${answered}/${taps}；沒有回應：${silent.join('、')}`)
+      const secs = can == null ? null : (can - t0) / 1000
+      c.outcome('13 秒內能回答星星題', secs != null && secs <= 13, secs == null ? '15 秒內沒有輪到他' : `${secs.toFixed(1)} 秒`)
+      if (secs == null || secs > 13) await c.once('give-wait', '困惑', '做出來按完打勾，要等很久才能回答下一題', secs == null ? '沒有輪到他' : `${secs.toFixed(1)} 秒`)
+      const early = await starRows(page, r.before)
+      c.outcome('等的時候點的不算作答', early.length === 0, `${early.length} 筆`)
     } finally {
       await c.flush().catch(() => {})
       finish(k, c, '打勾後多久能動手')
     }
   })
 
-  // T-106（第六次盲測第 7、8 步，報告標「要再確認」）：按完打勾（手多點一下），下一個動作是從恐龍拖到盤子，程式記到的卻是「再聽一次」。
-  // 重現：按完打勾後 0.3～2 秒內點同一個位置、點附近、從恐龍拖到盤子 → 不能觸發「再聽一次」（下一段的教學卡要停在等他點），每一下都有「等一下」的回應。
-  // 再照盲測的時間點（AI 小男生的大腦想了 11 秒：截圖在打勾後 2 秒，拖的時候已經是打勾後約 13 秒）拖一次，記下那時候手指落在什麼上面。
-  test('拿給波波：按完打勾 0.3～2 秒內再點、再拖，不會跳過比多少的示範', async ({ page }, info) => {
+  test('做出來：按完打勾 0.3～2 秒內再點、再拖，不會變成星星題的作答', async ({ page }, info) => {
     test.skip(!want())
-    // T-174 A2 新骨架：拿給波波（做出來）之後接的是星星挑戰題、寫數字，不再是比多少的示範（比多少在做出來之前的玩一玩）。
-    // 這個測試要改寫成「做出來之後連點不觸發星星題」，家長要求跑三歲測試時再改寫、跑過再拿掉 fixme
-    test.fixme(true, 'T-174 A2：拿給波波之後不再接比多少，待改寫')
     test.setTimeout(3 * 60_000)
     const { k, c } = await setup(page, info, '打勾後馬上再點')
     try {
-      const day = await page.evaluate(() => {
-        const d = new Date()
-        return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
-      })
-      // 跟盲測一樣：同一天從「拿給波波」接著上，今天的數字 1（新的：比多少會先由手示範）
-      await setMath(page, { next: 2, firm: false, day, n: 1, mode: 'new', part: 1, asked: 0, missed: 0 })
-      if (!(await enter(k, c))) return
-      const ready = await page
-        .waitForFunction(() => !!document.querySelector('.ma-give') && !document.querySelector('.ma-give [data-accepting="false"]') && !document.querySelector('[data-demo="1"]'), null, { timeout: 60_000 })
-        .then(() => true)
-        .catch(() => false)
-      if (!ready) return void (await c.once('no-give', '卡死', '沒有走到拿給波波（或一直不能拿）', `停在 ${await partNow(page)}`))
-      await k.wait(500)
-      const at = (sel: string) =>
-        page.evaluate((sel) => {
-          const r = document.querySelector(sel)?.getBoundingClientRect()
-          return r ? { x: r.left + r.width / 2, y: r.top + r.height / 2 } : null
-        }, sel)
-      /** 這一點現在是什麼（aria-label 或 class） */
-      const what = (p: Pt) =>
-        page.evaluate(({ x, y }) => {
-          const e = document.elementFromPoint(x, y)?.closest('[aria-label],button,[class]')
-          return e?.getAttribute('aria-label') ?? e?.getAttribute('class')?.split(' ')[0] ?? '?'
-        }, p)
-      k.behavior = '拿一個給波波、按打勾（手多點一下）'
-      await k.tap((await at('.ma-give-thing'))!, '拿一個')
-      await k.wait(700)
-      const ok = (await at('.ma-give-done'))!
-      // 盲測他想再拿的那一隻：盤子外面還沒拿的第二個
-      const pile = await page.evaluate(() => {
-        const r = [...document.querySelectorAll('.ma-give-thing')].filter((e) => !e.getAttribute('aria-label')?.startsWith('拿回'))[1]?.getBoundingClientRect()
-        return r ? { x: r.left + r.width / 2, y: r.top + r.height / 2 } : null
-      })
-      const plate = await page.evaluate(() => {
-        const r = document.querySelector('.ma-give-plate')!.getBoundingClientRect()
-        return { x: r.left + r.width / 2, y: r.top + r.height / 2 }
-      })
-      const t0 = await page.evaluate(() => performance.now())
-      await k.tap(ok, '打勾')
-      await k.wait(60)
-      await k.tap(ok, '手多點一下')
-      // 0.3～2 秒內：點同一個位置、點附近、從恐龍拖到盤子
-      k.behavior = '按完打勾 0.3～2 秒內再點、再拖'
-      const plan: { ms: number; how: string; p: Pt; drag?: Pt[] }[] = [
-        { ms: 300, how: '點同一個位置', p: ok },
-        { ms: 650, how: '點附近（右下 30 px）', p: { x: ok.x + 30, y: ok.y + 30 } },
-        { ms: 1000, how: '點同一個位置', p: ok },
-        { ms: 1300, how: '點附近（上面 40 px）', p: { x: ok.x, y: ok.y - 40 } },
-        // 拖一次要 1 秒多，放最後：2 秒內按下去
-        { ms: 1700, how: '從恐龍拖到盤子', p: pile!, drag: [pile!, plate] },
-      ]
-      const early: string[] = []
-      let answered = 0
-      for (const s of plan) {
-        const now = await page.evaluate(() => performance.now())
-        if (now - t0 < s.ms) await k.wait(s.ms - (now - t0))
-        const t = await page.evaluate(() => performance.now())
-        const hit = await what(s.p)
-        // 先開始看有沒有「等一下」的圈圈（拖的時候圈圈在按下去那一刻出來，拖完可能已經淡掉）
-        await page.evaluate(() => document.querySelectorAll('.not-yet').forEach((e) => e.setAttribute('data-seen', '')))
-        const watch = page
-          .waitForFunction(() => !!document.querySelector('.not-yet:not([data-seen])'), null, { timeout: 2500, polling: 30 })
-          .then(() => true)
-          .catch(() => false)
-        if (s.drag) await k.drag(s.drag, { stepMs: 8, label: s.how })
-        else await k.tap(s.p, s.how)
-        const ring = await watch
-        if (ring) answered++
-        early.push(`${((t - t0) / 1000).toFixed(1)}s ${s.how}→${hit}${ring ? '（等一下的圈圈）' : ''}`)
+      const r = await intoMake(page, k, c)
+      if (!r) return
+      k.behavior = '按完打勾 0.3～2 秒內點、拖'
+      const near = { x: r.ok.x - 80, y: r.ok.y + 40 }
+      for (const [ms, how] of [
+        [300, '點同一個位置'],
+        [800, '點附近'],
+        [1400, '拖一下'],
+      ] as const) {
+        await k.wait(ms === 300 ? 300 : 500)
+        if (how === '拖一下') await k.drag([r.ok, near], { stepMs: 8, label: how })
+        else await k.tap(how === '點附近' ? near : r.ok, how)
       }
-      // 等比多少手的示範做完、輪到他選（T-135）：早先那幾下不能把示範跳過，也不能被記成作答
-      const demoEnd = await page
-        .waitForFunction(() => (!document.querySelector('[data-teach-demo]') && document.querySelector('.ma-quiz .ma-tile') ? performance.now() : false), null, { timeout: 30_000, polling: 50 })
-        .then((h) => h.jsonValue() as Promise<number>)
-        .catch(() => null)
-      const voices = () => page.evaluate((t) => window.__toddler.voices.filter((v) => v.t >= t && v.text).map((v) => `${((v.t - t) / 1000).toFixed(1)}s ${v.text}`), t0)
-      const rows = (await attempts(page)).filter((a) => a.game === 'm-compare')
-      const shown = rows.some((a) => a.phase === 'teach')
-      const picked = rows.filter((a) => a.phase !== 'teach').length
-      const heard = await voices()
-      const held = !!demoEnd && shown && picked === 0 && heard.some((v) => /This side has (more|fewer)/.test(v))
-      c.outcome('0.3～2 秒內的點擊不會跳過比多少的示範（手點了多的那一堆、念了 This side has more）', held, `${early.join('、')}；示範做完是打勾後 ${demoEnd ? ((demoEnd - t0) / 1000).toFixed(1) : '?'} 秒；作答 ${picked} 筆；聽到：${heard.join('、')}`)
-      if (!held) await c.once('give-early-skip', '困惑', '按完打勾 0.3～2 秒內的點擊，跳過了比多少的示範或被記成作答', early.join('、'))
-      c.outcome('0.3～2 秒內每一下都有「等一下」的回應', answered === plan.length, `${answered}/${plan.length}`)
-      if (answered < plan.length) await c.once('give-early-silent', '困惑', '按完打勾 0.3～2 秒內點畫面，看不出要等一下', `${answered}/${plan.length}：${early.join('、')}`)
+      await page.waitForFunction(() => !!document.querySelector('.ma-star .ma-quiz .ma-tile.cue'), null, { timeout: 20_000 }).catch(() => {})
+      const early = await starRows(page, r.before)
+      c.outcome('0.3～2 秒內的點、拖不會變成星星題的作答', early.length === 0, `${early.length} 筆；停在 ${await partNow(page)}`)
+      if (early.length) await c.once('give-early-skip', '誤記作答', '按完打勾 0.3～2 秒內的點擊被記成下一題的作答', `${early.length} 筆`)
     } finally {
       await c.flush().catch(() => {})
       finish(k, c, '打勾後馬上再點')

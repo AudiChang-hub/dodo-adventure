@@ -1,0 +1,197 @@
+/*
+ * 找一樣的字的第二、三種玩法（T-174 A3）：翻翻牌（./ZhFlip.tsx）、找一樣的字迷宮（./ZhMaze.tsx），和星星挑戰題的星星（./Glyph.tsx 的 star）。
+ * 跟字卡同一套樣子：粉圓體、同一個墨色（比的只有字的樣子，顏色不是線索）、紙色的卡、答對的綠。左邊讓給主持的恐龍（約 19vw）。
+ */
+
+/* ── 翻翻牌 ──────────────────────────────────────────────── */
+.zh-flip-board {
+  --gap: 2.6cqmin;
+  /* 兩排；牌寬是高的 0.82 */
+  --cw: min(calc((88cqh - var(--gap)) / 2 * 0.82), calc((74cqw - (var(--cols) - 1) * var(--gap)) / var(--cols)));
+  position: absolute;
+  inset: 3cqh 5cqw 5cqh 17cqw;
+  display: grid;
+  place-content: center;
+  grid-template-columns: repeat(var(--cols), var(--cw));
+  gap: var(--gap);
+}
+.zh-flip-card {
+  position: relative;
+  width: var(--cw);
+  aspect-ratio: 0.82;
+  border-radius: var(--radius-lg);
+  box-shadow: 0 8px 0 rgba(46, 42, 37, 0.1);
+  cursor: pointer;
+  user-select: none;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+.zh-flip-back {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: inherit;
+  pointer-events: none;
+}
+.zh-flip-back svg {
+  display: block;
+}
+.zh-flip-face {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  border-radius: inherit;
+  background: var(--card);
+  box-shadow: 0 0 0 3px rgba(46, 42, 37, 0.06) inset;
+  container-type: size;
+  pointer-events: none;
+}
+.zh-flip-face .zh-glyph-char {
+  font-size: 62cqmin;
+}
+/* 配成一對：淡淡的綠底、綠框，跟 .tile.correct 同一個綠 */
+.zh-flip-card.is-matched .zh-flip-face {
+  background: #e6f3ea;
+  box-shadow: 0 0 0 5px var(--good) inset;
+}
+/* 記錯第 2 次：另一半亮起來（跟 .tile.hint 同一個黃框，淡入、輕輕放大兩下就停） */
+.zh-flip-card.is-glow::after {
+  content: '';
+  position: absolute;
+  inset: -10px;
+  border-radius: calc(var(--radius-lg) + 10px);
+  border: 6px solid var(--hint);
+  animation:
+    hint-in 1.2s var(--ease-out) both,
+    cue-nudge 0.9s ease-in-out 1.2s 2;
+  pointer-events: none;
+}
+
+/* ── 找一樣的字迷宮 ─────────────────────────────────────── */
+.zh-maze-wrap {
+  --gap: 1.6cqmin;
+  --cell: min(calc((88cqh - (var(--rows) - 1) * var(--gap)) / var(--rows)), calc((52cqw - (var(--cols) - 1) * var(--gap)) / var(--cols)));
+  position: absolute;
+  inset: 3cqh 5cqw 5cqh 17cqw;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4cqw;
+}
+/* 左邊的大字（要找的字）：跟字卡上面那個字同一個樣子 */
+.zh-maze-target {
+  flex: none;
+  height: auto;
+  width: min(26cqh, 17cqw);
+}
+.zh-maze-grid {
+  display: grid;
+  grid-template-columns: repeat(var(--cols), var(--cell));
+  grid-auto-rows: var(--cell);
+  gap: var(--gap);
+}
+.zh-maze-cell {
+  position: relative;
+  padding: 0;
+  border: 0;
+  border-radius: 22px;
+  background: var(--card);
+  box-shadow:
+    0 6px 0 rgba(46, 42, 37, 0.1),
+    0 0 0 3px rgba(46, 42, 37, 0.04) inset;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    background 0.3s var(--ease-out),
+    box-shadow 0.3s var(--ease-out);
+}
+.zh-maze-in {
+  position: absolute;
+  inset: 12%;
+  display: grid;
+  place-items: center;
+  container-type: size;
+  pointer-events: none;
+}
+/* 走過的路：淡淡的綠（腳印在哪一格看得出來） */
+.zh-maze-cell.is-been {
+  background: #e6f3ea;
+  box-shadow:
+    0 6px 0 #b9dcc5,
+    0 0 0 4px color-mix(in srgb, var(--good) 70%, transparent) inset;
+}
+/* 走到終點：整條路亮綠框 */
+.zh-maze.is-done .zh-maze-cell.is-path {
+  box-shadow:
+    0 6px 0 #b9dcc5,
+    0 0 0 6px var(--good) inset;
+}
+.zh-maze-flag {
+  position: absolute;
+  top: -12%;
+  right: -6%;
+  width: 34%;
+  pointer-events: none;
+}
+.zh-maze-me {
+  position: absolute;
+  left: -9%;
+  bottom: -9%;
+  z-index: 2;
+  width: 36%;
+  aspect-ratio: 1;
+  filter: drop-shadow(0 3px 0 rgba(46, 42, 37, 0.15));
+  pointer-events: none;
+}
+
+/* ── 配完、走完：打勾、星星（在牌、迷宮的中間） ───────────── */
+.zh-play-yes {
+  position: absolute;
+  left: calc(50% + 6cqw);
+  top: 50%;
+  z-index: 6;
+  width: min(22cqh, 15cqw);
+  aspect-ratio: 1;
+  translate: -50% -50%;
+  pointer-events: none;
+}
+.zh-play-yes .zh-yes {
+  top: 0;
+  right: 0;
+  width: 100%;
+}
+
+/* ── 星星挑戰題（設計稿 2-5）：上面的字左上角一顆星（「這題比較難」，不是獎品） ── */
+.zh-star-mark {
+  position: absolute;
+  top: -16%;
+  left: -16%;
+  z-index: 3;
+  width: 38%;
+  filter: drop-shadow(0 3px 0 rgba(46, 42, 37, 0.15));
+  pointer-events: none;
+}
+
+/* 手機直式（家長遠端看）：只要求不跑版——恐龍在下面，牌排兩欄、迷宮的大字放在上面 */
+@media (orientation: portrait) {
+  .zh-flip-board {
+    --cw: min(40vw, calc((68cqh - 2 * var(--gap)) / 3 * 0.82));
+    inset: 2cqh 3vw 26cqh 3vw;
+    grid-template-columns: repeat(2, var(--cw));
+  }
+  .zh-maze-wrap {
+    --cell: min(calc((90vw - (var(--cols) - 1) * var(--gap)) / var(--cols)), calc((52cqh - (var(--rows) - 1) * var(--gap)) / var(--rows)));
+    inset: 2cqh 3vw 26cqh 3vw;
+    flex-direction: column;
+    gap: 2cqh;
+  }
+  .zh-maze-target {
+    width: min(14cqh, 24vw);
+  }
+  .zh-play-yes {
+    left: 50%;
+    top: 40%;
+    width: min(18cqh, 30vw);
+  }
+}

@@ -80,6 +80,8 @@ const CHECKS = [
   { id: 'test-abc', name: '單元：字母遊戲時間（只用學過的字母和教過的字、選項 2～3 個、接著玩、換遊戲）', cmd: ['npx', 'tsx', 'scripts/test-abc.ts'], check: unit },
   { id: 'test-listen-gate', name: '單元：聽完才算（念完以前點的不算、一題最多提醒一次、換題重來、early 次數、三堂課都接上、台詞）', cmd: ['npx', 'tsx', 'scripts/test-listen-gate.ts'], check: unit },
   { id: 'test-concept', name: '單元：新的熟練（試算）（玩法表、能算的作答、兩種玩法、做出來、6 次 5 對、3 天、隔 2 天、舊的熟練當快會了、家裡的證據、孩子端不讀）', cmd: ['npx', 'tsx', 'scripts/test-concept.ts'], check: unit },
+  { id: 'test-en-a3', name: '單元：英文課新骨架（今天的字母、複習字母、骨架、舊進度、3 選 1、字母迷宮、積木框、挑戰題、台詞）', cmd: ['npx', 'tsx', 'scripts/test-en-a3.ts'], check: unit },
+  { id: 'test-zh-a3', name: '單元：中文找一樣的字三種玩法、星星題、課本的字（不出聲、不影響升級）', cmd: ['npx', 'tsx', 'scripts/test-zh-a3.ts'], check: unit },
   { id: 'test-heard', name: '單元：聽完才答（關鍵字念完了沒、熟練只看聽完才答、家長區統計、答案位置隨機）', cmd: ['npx', 'tsx', 'scripts/test-heard.ts'], check: unit },
   { id: 'test-story-flow', name: '單元：會動的繪本（一章最多 6 頁、一句一個動作、第 2 天停頓點、第 3 天選圖、單字三明治）', cmd: ['npx', 'tsx', 'scripts/test-story-flow.ts'], check: unit },
   { id: 'test-story-en', name: '單元：故事時間英文版課文（180 篇 4 句短句、三明治、每頁有圖、故事題、認角色、找一樣的英文字）', cmd: ['npx', 'tsx', 'scripts/test-story-en.ts'], check: unit },
