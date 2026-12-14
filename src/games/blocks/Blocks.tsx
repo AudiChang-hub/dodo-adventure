@@ -12,7 +12,7 @@ import { FreeBuild } from './Free'
 import '../draw/coloring.css'
 import './blocks.css'
 
-// 積木蓋蓋看（T-162，家長 2026-11-17：讓 4 歲練習玩積木，方案 A）：遊戲角選單進來先選照圖蓋還是自由蓋（兩個大圖示，沒有字）。
+// 積木蓋蓋看（T-162，家長 2026-11-17：讓 4 歲練習玩積木，方案 A）：遊戲角選單進來先選自由蓋還是照圖蓋（兩個大圖示，沒有字；T-172 自由蓋放左邊）。
 // 返回一律一層：照圖蓋／自由蓋 → 選照圖蓋還是自由蓋 → 選玩法（遊戲角）→ 首頁。
 // 一律叫「積木」，不用任何品牌的名稱或樣子。
 
@@ -49,9 +49,10 @@ function BlocksPick({ onPick }: { onPick: (m: Mode) => void }) {
       stopSpeech()
     }
   }, [])
+  // 自由蓋放第一個（左邊，T-172：他喜歡自己亂蓋，家長 2026-12-14）；照圖蓋留著（CG-3 先看計畫再動手、MA-6 用形狀拼出圖案），升級改慢了（plan.ts）
   const cards = [
-    { id: 'copy' as const, label: '照圖蓋', art: <CopyArt /> },
     { id: 'free' as const, label: '自由蓋', art: <FreeArt /> },
+    { id: 'copy' as const, label: '照圖蓋', art: <CopyArt /> },
   ]
   return (
     <Shell station="logic" mood="idle" onExit={() => go({ name: 'logic' }, { back: true })} hideHost hintText={BLOCKS_COPLAY.pick}>

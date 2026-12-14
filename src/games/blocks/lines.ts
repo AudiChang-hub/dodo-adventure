@@ -25,6 +25,16 @@ def('bk.free.intro', 'dodo', 'Build anything you like!')
 def('bk.free.done', 'dodo', 'Wow, look what you built!')
 def('bk.free.empty', 'dodo', 'Add a block first!')
 def('bk.free.again', 'dodo', 'Build something new?')
+// 蓋好一起數有幾塊（T-172）：點一塊數一個；數到的範圍跟著數學課（./count.ts）
+def('bk.count.go', 'dodo', "Let's count your blocks!")
+def('bk.count.many', 'dodo', 'So many blocks!')
+const NUM = ['', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten']
+const cap = (w: string) => w[0].toUpperCase() + w.slice(1)
+for (let n = 1; n <= 10; n++) {
+  def(`bk.n.${n}`, 'dodo', `${cap(NUM[n])}!`)
+  // 最後數到的數就是有幾個（MA-2）
+  def(`bk.count.all.${n}`, 'dodo', n === 1 ? 'One block!' : `${cap(NUM[n])} blocks!`)
+}
 
 /** 蓋好念的那一句（每個模型一句） */
 export const modelLineKey = (id: string) => `bk.m.${id}`

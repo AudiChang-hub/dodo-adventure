@@ -3,7 +3,7 @@
 // 片數從 3 歲做得到的開始（指引 MA-6「積木、拼圖」）：2×2 四片 → 3×2 六片 → 3×3 九片（T-159，家長 2026-11-16）。片不旋轉。
 // 拼盤只有空的虛線格子（家長 2026-11-16：底下有原圖等於只是對照位置），旁邊一張小的完整圖當參考（像拼圖盒上的圖）；
 // 托盤跟拼盤一樣排成 cols×rows，但每一片都不在它自己的位置（右上那片不會放在托盤右上），稍微散開、不轉。
-import { stepLevel, type LevelState } from '../logic/sort-plan'
+import { levelResult, stepLevel, type LevelState } from '../logic/sort-plan'
 import { PUZZLE_PICS, themeOf, type PuzzlePic } from './pics'
 
 // 圖庫在 ./pics.ts（T-159 加到 200 張以上）
@@ -22,8 +22,8 @@ export const puzzleSkill = (level: PuzzleLevel) => `puzzle:${GRID[level].cols * 
 export const PUZZLE_GAME = 'logic-puzzle'
 /**
  * 一張拼完算「第一次就對」：放錯 ≤ 1 次、沒有手帶著放（3 歲試一個位置不對是正常的探索，FB-5 不扣分）。
- * 升級（T-159，家長 2026-11-16 要加快）：一張順利拼完（第一次就對、自己拼的，不是示範或發呆時手帶著的）就直接升一級。
- * 退級照邏輯遊戲同一套（sort-plan 的 stepLevel：最近 6 張 ≤ 3 張退級）。
+ * 升降級（T-172，家長 2026-12-14 改慢，取代 T-159 的「順利一張就升」）：照邏輯遊戲同一套（sort-plan 的 stepLevel：
+ * 最近 8 張 7 張順利、分在 3 天才升；最近 6 張 ≤ 3 張順利退一級）；手帶著放、發呆時手指的也記成不順（blocks/plan.ts 的 levelResult）。
  */
 export const OK_WRONGS = 1
 /** 記住最近幾張：新的一張不跟這幾張一樣（T-159 圖庫 200 張以上，從 5 張改成 10 張） */
@@ -100,12 +100,9 @@ export function normalizePuzzle(raw: unknown): PuzzleState {
   return { level, recent, taught, pics }
 }
 
-/** 拼完一張：記住這張圖、照結果升降級 */
-export function afterPuzzle(s: PuzzleState, r: { pic: string; date: string; wrongs: number; shown: boolean; counted: boolean }): PuzzleState {
+/** 拼完一張：記住這張圖、照結果升降級（跟積木同一套，blocks/plan.ts 的 levelResult，T-172） */
+export function afterPuzzle(s: PuzzleState, r: { pic: string; date: string; wrongs: number; shown: boolean; led?: boolean; counted: boolean }): PuzzleState {
   const pics = [...s.pics.filter((p) => p !== r.pic), r.pic].slice(-RECENT_PICS)
-  const first = r.wrongs <= OK_WRONGS && !r.shown
-  // 順利拼完一張就升一級（已經是最難的就照原本的規則記下來）
-  if (r.counted && first && s.level < PUZZLE_MAX) return { ...s, level: s.level + 1, recent: [], pics }
-  const lv = stepLevel(s, { date: r.date, first, counted: r.counted }, PUZZLE_MAX)
+  const lv = stepLevel(s, { date: r.date, ...levelResult(r, OK_WRONGS) }, PUZZLE_MAX)
   return { ...s, ...lv, pics }
 }

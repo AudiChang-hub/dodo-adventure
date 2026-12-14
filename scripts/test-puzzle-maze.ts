@@ -171,31 +171,45 @@ function main() {
     console.log('ok 3 片數：2×2 四片、3×2 六片、3×3 九片；托盤打散、每片一次、每一片都不在跟拼盤一樣的位置；3×3 托盤放得下、九片都放得進去')
   }
   {
-    // 升級（T-159）：順利拼完一張（放錯 ≤ 1 次、沒有手帶著放、自己拼的）就升一級：4 片 → 6 片 → 9 片
-    const day = '2026-11-16'
-    let s = normalizePuzzle(null)
-    assert.equal(s.level, 1)
-    s = afterPuzzle(s, { pic: PUZZLE_PICS[0].id, date: day, wrongs: OK_WRONGS, shown: false, counted: true })
-    assert.equal(s.level, 2, '順利拼完一張：升到 6 片')
-    s = afterPuzzle(s, { pic: PUZZLE_PICS[1].id, date: day, wrongs: 0, shown: false, counted: true })
-    assert.equal(s.level, 3, '再順利拼完一張：升到 9 片')
-    s = afterPuzzle(s, { pic: PUZZLE_PICS[2].id, date: day, wrongs: 0, shown: false, counted: true })
-    assert.equal(s.level, PUZZLE_MAX, '9 片是最難的')
+    // 升降級（T-172，家長 2026-12-14：升級改慢、要手幫忙的也算不順）：跟其他邏輯遊戲一樣，最近 8 張 7 張順利、分在 3 天才升；
+    // 最近 6 張 ≤ 3 張順利退一級。順利：放錯 ≤ 1 次、沒有手帶著放、不是發呆時手指的
+    type R = { wrongs: number; shown: boolean; led: boolean; counted: boolean }
+    const q = (wrongs: number): R => ({ wrongs, shown: false, led: false, counted: true })
+    const dayOf = (i: number) => `2026-11-${String(10 + (i % 15)).padStart(2, '0')}`
+    const run = (s: ReturnType<typeof normalizePuzzle>, rs: R[], date: (i: number) => string) => rs.reduce((x, r, i) => afterPuzzle(x, { pic: PUZZLE_PICS[i % PUZZLE_PICS.length].id, date: date(i), ...r }), s)
+    const eight = Array.from({ length: 8 }, (_, i) => i)
+    // 重現（2026-12-14 匯出資料）：11/16 第一天就拼了 17 張 4 片，順利一張就升 6 片、再一張就 9 片
+    let s = run(normalizePuzzle(null), eight.map(() => q(0)), () => '2026-11-16')
+    assert.equal(s.level, 1, '同一天拼得再順也不升（以前一張就升）')
+    s = run(normalizePuzzle(null), eight.map((i) => q(i === 2 ? 3 : OK_WRONGS)), dayOf)
+    assert.equal(s.level, 2, '8 張 7 張順利、分在 3 天：升到 6 片')
+    s = run(s, eight.map(() => q(0)), dayOf)
+    assert.equal(s.level, PUZZLE_MAX, '再 8 張：9 片是最難的')
+    s = run(s, eight.map(() => q(0)), dayOf)
+    assert.equal(s.level, PUZZLE_MAX)
     assert.ok(s.pics.length <= RECENT_PICS)
-    // 不算的：放錯 2 次（對的位置亮起來了）、手帶著放、示範或發呆時手帶著的
-    for (const r of [{ wrongs: 2, shown: false, counted: true }, { wrongs: 0, shown: true, counted: true }, { wrongs: 0, shown: false, counted: false }])
-      assert.equal(afterPuzzle(normalizePuzzle({ level: 1 }), { pic: 'park', date: day, ...r }).level, 1, `不升級：${JSON.stringify(r)}`)
+    // 不算順利的：放錯 2 次（對的位置亮起來了）、手帶著放、發呆時手指的
+    for (const r of [q(2), { wrongs: 0, shown: true, led: false, counted: false }, { wrongs: 0, shown: false, led: true, counted: false }])
+      assert.deepEqual(afterPuzzle(normalizePuzzle({ level: 2 }), { pic: 'park', date: dayOf(0), ...r }).recent, [{ date: dayOf(0), ok: false }], `不順：${JSON.stringify(r)}`)
+    // 示範那一張、順順拼完的：不記
+    assert.deepEqual(afterPuzzle(normalizePuzzle({ level: 2 }), { pic: 'park', date: dayOf(0), wrongs: 0, shown: false, led: false, counted: false }).recent, [])
+    // 重現：升到 6 片後 11/23～11/25 每天一張都要提示，一直沒退
+    let u = normalizePuzzle({ level: 2 })
+    const hard: R[] = [{ wrongs: 4, shown: true, led: false, counted: false }, q(3), q(3), q(3)]
+    u = run(u, hard, (i) => ['2026-11-17', '2026-11-23', '2026-11-24', '2026-11-25'][i])
+    assert.equal(u.level, 2, '4 張還不夠判斷')
+    u = run(u, [q(3), q(3)], () => '2026-11-26')
+    assert.equal(u.level, 1, '第 6 張不順就退回 4 片（手帶著的那一張也算）')
     // 已經有的進度不用重設：舊的 6 片進度照舊
-    assert.equal(normalizePuzzle({ level: 2, recent: [{ date: day, ok: true }], taught: [1, 2], pics: ['park'] }).level, 2)
+    assert.equal(normalizePuzzle({ level: 2, recent: [{ date: dayOf(0), ok: true }], taught: [1, 2], pics: ['park'] }).level, 2)
     // 一直放錯：退一級（9 片 → 6 片 → 4 片）
-    let u = normalizePuzzle({ level: 3 })
-    for (let i = 0; i < 6; i++) u = afterPuzzle(u, { pic: 'park', date: day, wrongs: 4, shown: false, counted: true })
+    u = run(normalizePuzzle({ level: 3 }), Array.from({ length: 6 }, () => q(4)), dayOf)
     assert.equal(u.level, 2, '最近 6 張 ≤ 3 張對：退一級')
-    for (let i = 0; i < 6; i++) u = afterPuzzle(u, { pic: 'park', date: day, wrongs: 4, shown: false, counted: true })
+    u = run(u, Array.from({ length: 6 }, () => q(4)), dayOf)
     assert.equal(u.level, 1)
     // 壞掉的資料
     assert.deepEqual(normalizePuzzle({ level: 9, pics: [1, 'sea'], recent: 'x' }), { level: PUZZLE_MAX, recent: [], taught: [], pics: ['sea'] })
-    console.log('ok 4 拼圖升降級：順利拼完一張就升一級（4 → 6 → 9 片）、手帶著放和一起做不算、一直放錯退一級、舊進度照舊、壞資料補預設')
+    console.log('ok 4 拼圖升降級（T-172）：最近 8 張 7 張順利、分 3 天才升；手帶著放、發呆時手指的也算不順；一直不順退一級；舊進度照舊、壞資料補預設')
   }
 
   // ── 迷宮 ──

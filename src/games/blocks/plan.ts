@@ -1,9 +1,9 @@
 // 積木蓋蓋看（T-162）的出題、托盤、步驟、升降級。只有純函式，scripts/test-blocks.ts 直接測；畫面在 ./Build.tsx。
 // 依據：指引 MA-6（用形狀拼出圖案、轉了方向也認得）、MA-8（旁邊、中間、上下）、CG-3（動手前先看計畫：第 4 級的步驟圖）。
-// 四級（拼圖同一套：順利蓋完一個就升一級；最近 6 個 ≤ 3 個順利就退一級）：
+// 四級（拼圖同一套，T-172 改成跟其他邏輯遊戲一樣：最近 8 個 7 個順利、分在 3 天才升；最近 6 個 ≤ 3 個順利就退一級，要手幫忙的也算不順）：
 //   1 小的（3～4 塊）、從側面看的平面版　2 中的（6～8 塊）平面版
 //   3 小的換成前後兩排（斜著看的立體版）　4 中的換成前後兩排，看步驟圖一步一步蓋（每步只多畫要加的積木）
-import { stepLevel, type LevelState } from '../logic/sort-plan'
+import { levelResult, stepLevel, type LevelState } from '../logic/sort-plan'
 import { COLOR_IDS, buildOrder, kindOf, supported, type Brick, type ColorId } from './bricks'
 import { MODELS, modelBricks, modelOf, type Model, type ModelSize } from './models'
 
@@ -159,12 +159,10 @@ export function normalizeBlocks(raw: unknown): BlocksState {
   return { level, recent, taught, models }
 }
 
-/** 蓋完一個：記住這個模型、照結果升降級（順利蓋完就升一級，跟拼圖一樣） */
-export function afterBlocks(s: BlocksState, r: { model: string; date: string; wrongs: number; shown: boolean; counted: boolean }): BlocksState {
+/** 蓋完一個：記住這個模型、照結果升降級（levelResult） */
+export function afterBlocks(s: BlocksState, r: { model: string; date: string; wrongs: number; shown: boolean; led?: boolean; counted: boolean }): BlocksState {
   const models = [...s.models.filter((m) => m !== r.model), r.model].slice(-RECENT_MODELS)
-  const first = r.wrongs <= OK_WRONGS && !r.shown
-  if (r.counted && first && s.level < BLOCKS_MAX) return { ...s, level: s.level + 1, recent: [], models }
-  const lv = stepLevel(s, { date: r.date, first, counted: r.counted }, BLOCKS_MAX)
+  const lv = stepLevel(s, { date: r.date, ...levelResult(r, OK_WRONGS) }, BLOCKS_MAX)
   return { ...s, ...lv, models }
 }
 

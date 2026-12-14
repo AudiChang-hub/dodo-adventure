@@ -174,3 +174,48 @@
     transition: none;
   }
 }
+
+/* 自由蓋一起數（T-172）：數到的那一塊上面出現數字（不只靠顏色，DISPLAY-2）；數字跳出來一下 */
+.bk-count {
+  position: absolute;
+  z-index: 6;
+  translate: -50% -50%;
+  min-width: 1.5em;
+  height: 1.5em;
+  padding: 0 0.2em;
+  box-sizing: border-box;
+  display: grid;
+  place-items: center;
+  border-radius: 999px;
+  background: var(--card);
+  border: 3px solid var(--ink);
+  color: var(--ink);
+  font-family: var(--font);
+  font-weight: 600;
+  font-size: clamp(20px, 2.8vmin, 34px);
+  line-height: 1;
+  pointer-events: none;
+  animation: bk-count-in 0.32s var(--ease-out) both;
+}
+@keyframes bk-count-in {
+  from {
+    scale: 0.4;
+    opacity: 0;
+  }
+  to {
+    scale: 1;
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .bk-count {
+    animation: none;
+  }
+}
+/* 三歲測試用的記號：還沒數的那一塊的中心（看不見、點不到） */
+.bk-count-spot {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  pointer-events: none;
+}

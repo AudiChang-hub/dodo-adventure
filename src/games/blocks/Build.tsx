@@ -273,7 +273,7 @@ function BuildView({ round, prog, onDone, onAgain, resting }: { round: BlocksRou
     })
     const p = prog.current
     if (p) {
-      prog.current = afterBlocks(p, { model: model.id, date: today(), wrongs: s.wrongs, shown: s.shown, counted: phase === 'quiz' })
+      prog.current = afterBlocks(p, { model: model.id, date: today(), wrongs: s.wrongs, shown: s.shown, led: s.led, counted: phase === 'quiz' })
       void saveBlocks(prog.current)
     }
   }

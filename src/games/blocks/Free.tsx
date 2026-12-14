@@ -19,6 +19,9 @@ import { FreeArt } from './art'
 import { BLOCKS_COPLAY } from './coplay'
 import { freeGeo, toPx, type FreeGeo } from './geometry'
 import { FREE_COLS, FREE_MAX, FREE_ROWS, covered, dropFree } from './plan'
+import { COUNT_GAP_MS, COUNT_WAIT_FIRST_MS, COUNT_WAIT_MS, countOrder, countPlan, nextUncounted } from './count'
+import { COUNT_FLOOR, loadCountTop } from '../../lessons/math/plan'
+import { wait } from '../lines'
 import '../draw/tools.css'
 import './blocks.css'
 
@@ -39,17 +42,24 @@ const DRAG_PX = 14
 /**
  * 自由蓋（T-162）：沒有對錯、不評分。右邊選顏色、拖一種積木到底板上，放手就從上面掉下來疊在最高的那一塊上面。
  * 點一種積木（拿起來）再點底板也能放（TOUCH-2）。放好的積木：上面沒壓著東西的可以拖走（拖出底板就收回去）。
- * 蓋好按綠勾勾：存成作品（家長區的作品集看得到，跟畫畫的作品存在一起），停在「再蓋一個／回首頁」。
+ * 蓋好按綠勾勾：存成作品（家長區的作品集看得到，跟畫畫的作品存在一起），一起數有幾塊（T-172，./count.ts），停在「再蓋一個／回首頁」。
+ * 一起數：「Let's count your blocks!」→ 點一塊數一個（點哪一塊都對，那一塊上面出現數字、豆豆念 One!）；發呆就由手點下一塊。
+ * 數到數學課教過的數字為止（1～5 還沒熟練最多到 5）：全部數得完說「Five blocks!」，數不完說「So many blocks!」。不考、不算錯、不記成作答。
  */
 export function FreeBuild({ onExit }: { onExit: () => void }) {
   const [n, setN] = useState(0)
   const [resting, setResting] = useState(false)
+  const [counting, setCounting] = useState(false)
   return (
-    <Shell station="logic" mood="idle" onExit={onExit} hideHost hintText={resting ? BLOCKS_COPLAY.freeNow : BLOCKS_COPLAY.free}>
+    <Shell station="logic" mood="idle" onExit={onExit} hideHost hintText={resting ? BLOCKS_COPLAY.freeNow : counting ? BLOCKS_COPLAY.count : BLOCKS_COPLAY.free}>
       <FreeView
         key={n}
         resting={resting}
-        onDone={() => setResting(true)}
+        onCounting={setCounting}
+        onDone={() => {
+          setCounting(false)
+          setResting(true)
+        }}
         onAgain={() => {
           if (bedtimeIfDue()) return
           setResting(false)
@@ -71,7 +81,7 @@ function FreePic({ bricks, svgRef }: { bricks: readonly Brick[]; svgRef?: Ref<SV
   )
 }
 
-function FreeView({ resting, onDone, onAgain }: { resting: boolean; onDone: () => void; onAgain: () => void }) {
+function FreeView({ resting, onDone, onAgain, onCounting }: { resting: boolean; onDone: () => void; onAgain: () => void; onCounting: (on: boolean) => void }) {
   const live = useLive()
   const idle = useIdle()
   const notYet = useNotYet()
@@ -100,6 +110,17 @@ function FreeView({ resting, onDone, onAgain }: { resting: boolean; onDone: () =
   const [done, setDone] = useState(false)
   const [poke, setPoke] = useState(0)
   const ended = useRef(false)
+  /** 一起數（T-172）：每一塊數到第幾（brick 的編號 → 數字） */
+  const [counted, setCounted] = useState<ReadonlyMap<number, number>>(new Map())
+  const [countOn, setCountOn] = useState(false)
+  const countRef = useRef<{ on: boolean; done: Set<number>; last: number; wake: ((i: number) => void) | null }>({ on: false, done: new Set(), last: 0, wake: null })
+  /** 數學課數到哪裡（進來時讀一次；讀不到就數到 3） */
+  const topRef = useRef(COUNT_FLOOR)
+  useEffect(() => {
+    void loadCountTop().then((t) => {
+      topRef.current = t
+    })
+  }, [])
   const dragRef = useRef<{ pid: number; b: Brick; from: number | null; sx: number; sy: number; moved: boolean } | null>(null)
 
   const put = (list: Brick[]) => {
@@ -211,25 +232,100 @@ function FreeView({ resting, onDone, onAgain }: { resting: boolean; onDone: () =
     setDrag(null)
   }
 
-  // ── 底板：拿著一種積木時點一下就放；按住上面沒壓著東西的積木可以拖走 ──
-  const downBoard = (e: ReactPointerEvent<HTMLDivElement>) => {
-    idle.poke()
-    if (resting) setPoke((k) => k + 1)
-    if (!firstFinger(e.nativeEvent) || ended.current) return
-    setHand(null)
-    const g = geoRef.current
-    if (!g) return
-    const p = at(e)
-    if (!onBoard(p)) return
-    // 點到哪一塊（最上面那層的先）
-    const list = bricksRef.current
-    const hit = [...list]
+  /** 點到哪一塊（最上面那層的先） */
+  const hitBrick = (g: FreeGeo, p: { x: number; y: number }) =>
+    [...bricksRef.current]
       .map((b, i) => ({ b, i }))
       .sort((a, b) => b.b.z - a.b.z)
       .find(({ b }) => {
         const q = toPx(g, false, b.x, b.z, 0)
         return p.x >= q.x && p.x <= q.x + b.w * g.u && p.y <= q.y && p.y >= q.y - g.u
       })
+  /** 一塊積木正面的中心（畫面上的 px） */
+  const brickMid = (g: FreeGeo, b: Brick) => {
+    const q = toPx(g, false, b.x, b.z, 0)
+    return { x: q.x + (b.w * g.u) / 2, y: q.y - g.u / 2 }
+  }
+
+  /** 一起數的時候點一下：點到還沒數的那一塊就數它；數過的、空白：「看這裡」的圈圈。多指只算第一根、連點太快的不收 */
+  const countTap = (e: ReactPointerEvent<HTMLDivElement>) => {
+    const c = countRef.current
+    const g = geoRef.current
+    if (!firstFinger(e.nativeEvent) || !g) return
+    const p = at(e)
+    const hit = hitBrick(g, p)
+    if (!hit || c.done.has(hit.i) || !c.wake) return notYet.ping(p.x, p.y)
+    if (performance.now() - c.last < COUNT_GAP_MS) return
+    c.wake(hit.i)
+  }
+
+  /** 一起數有幾塊（T-172）：數到 countPlan 的 upTo 為止 */
+  const countTogether = async (list: readonly Brick[]) => {
+    const c = countRef.current
+    const order = countOrder(list)
+    const { upTo, all } = countPlan(list.length, topRef.current)
+    c.on = true
+    c.done = new Set()
+    setCountOn(true)
+    onCounting(true)
+    await say('bk.count.go')
+    for (let k = 1; k <= upTo; k++) {
+      if (!live.current) return
+      // 等他點一塊；發呆就由手點下一塊
+      const picked = await new Promise<number | null>((res) => {
+        const t = window.setTimeout(
+          () => {
+            c.wake = null
+            res(null)
+          },
+          k === 1 ? COUNT_WAIT_FIRST_MS : COUNT_WAIT_MS,
+        )
+        c.wake = (i) => {
+          clearTimeout(t)
+          c.wake = null
+          res(i)
+        }
+      })
+      if (!live.current) return
+      const i = picked ?? nextUncounted(order, c.done)
+      if (i == null) break
+      const g = geoRef.current
+      if (picked == null && g) {
+        const m = brickMid(g, list[i])
+        setHand({ x: (m.x / g.w) * 100, y: (m.y / g.h) * 100, tap: Date.now() })
+      } else setHand(null)
+      c.done.add(i)
+      c.last = performance.now()
+      setCounted((old) => new Map(old).set(i, k))
+      sfx.count(k)
+      // 念數字的時候可以點下一塊（會把這一個切掉，跟他的節奏走）；最後一個念完才說有幾塊
+      if (k < upTo) void say(`bk.n.${k}`)
+      else await say(`bk.n.${k}`)
+    }
+    c.on = false
+    c.wake = null
+    setCountOn(false)
+    setHand(null)
+    if (!live.current) return
+    await wait(250)
+    if (!live.current) return
+    await say(all ? `bk.count.all.${upTo}` : 'bk.count.many')
+    onCounting(false)
+  }
+
+  // ── 底板：拿著一種積木時點一下就放；按住上面沒壓著東西的積木可以拖走 ──
+  const downBoard = (e: ReactPointerEvent<HTMLDivElement>) => {
+    idle.poke()
+    if (resting) setPoke((k) => k + 1)
+    if (countRef.current.on) return countTap(e)
+    if (!firstFinger(e.nativeEvent) || ended.current) return
+    setHand(null)
+    const g = geoRef.current
+    if (!g) return
+    const p = at(e)
+    if (!onBoard(p)) return
+    const list = bricksRef.current
+    const hit = hitBrick(g, p)
     if (hit) {
       if (covered(list, hit.b)) return notYet.ping(p.x, p.y)
       // 拿起來：先從底板拿掉（拖的時候畫在手指下面）
@@ -273,6 +369,8 @@ function FreeView({ resting, onDone, onAgain }: { resting: boolean; onDone: () =
       undefined,
     )
     if (!live.current) return
+    await countTogether(list)
+    if (!live.current) return
     await say('bk.free.done')
     if (!live.current || bedtimeIfDue()) return
     onDone()
@@ -281,7 +379,7 @@ function FreeView({ resting, onDone, onAgain }: { resting: boolean; onDone: () =
   const g = geo
   const handSize = g ? `${Math.round(Math.min(110, Math.max(70, g.h * 0.13)))}px` : '90px'
   return (
-    <div className={`bk bk-free${done ? ' is-done' : ''}${resting ? ' is-resting' : ''}`} data-logic-game="blocks-free" data-bricks={bricks.length} data-done={done ? '1' : undefined}>
+    <div className={`bk bk-free${done ? ' is-done' : ''}${resting ? ' is-resting' : ''}`} data-logic-game="blocks-free" data-bricks={bricks.length} data-done={done ? '1' : undefined} data-counting={countOn ? '1' : undefined} data-counted={counted.size}>
       <div className="bk-play" ref={area} onPointerDown={downBoard} onPointerMove={move} onPointerUp={up} onPointerCancel={cancel}>
         {g && (
           <>
@@ -352,6 +450,25 @@ function FreeView({ resting, onDone, onAgain }: { resting: boolean; onDone: () =
             )}
           </>
         )}
+        {g &&
+          [...counted].map(([i, k]) => {
+            const b = bricks[i]
+            if (!b) return null
+            const m = brickMid(g, b)
+            return (
+              <span key={i} className="bk-count" data-count={k} aria-hidden="true" style={{ left: m.x, top: m.y }}>
+                {k}
+              </span>
+            )
+          })}
+        {/* 測試用的記號（三歲測試）：一起數的時候，還沒數的每一塊的中心 */}
+        {g &&
+          countOn &&
+          bricks.map((b, i) => {
+            if (counted.has(i)) return null
+            const m = brickMid(g, b)
+            return <span key={`s${i}`} className="bk-count-spot" data-brick={i} aria-hidden="true" style={{ left: m.x, top: m.y }} />
+          })}
         <AnimatePresence>{hand && <Hand key="hand" x={hand.x} y={hand.y} tap={hand.tap} beckon={hand.beckon} size={handSize} cuff="#F1D27C" />}</AnimatePresence>
         {notYet.view}
         <div className="bk-thumb" aria-hidden="true">
