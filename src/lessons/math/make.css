@@ -1,0 +1,249 @@
+/* 做出來（MakeCount.tsx，T-174 A2）：積木蓋 N 層、賽跑棋走 N 步、積木比一比、積木排長長。
+   位置是作答區的百分比；積木的大小用 cqmin（舞台的容器）。勾勾、要幾個的數字沿用拿給波波的樣式（math.css 的 .ma-give-done、.ma-give-want）。 */
+.mk-host {
+  position: absolute;
+  inset: 0;
+}
+.mk {
+  position: absolute;
+  inset: 0;
+  /* 一塊積木（含凸點的那張圖，SVG viewBox 84×50）的寬；積木本體 80×40：疊一層高 --lu、接一節寬 --bu */
+  --bw: 15cqmin;
+  --lu: calc(var(--bw) * 40 / 84);
+  --bu: calc(var(--bw) * 80 / 84);
+}
+
+/* ── 積木：托盤裡的、疊上去的、波波的 ───────────────────── */
+/* 位置是積木本體底邊的中間（left、top），往上長；點了用 left／top 的過渡飛過去 */
+.mk .mk-block {
+  position: absolute;
+  width: var(--bw);
+  aspect-ratio: 84 / 50;
+  translate: -50% -100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  touch-action: manipulation;
+  /* 也寫上聽完才算（.lg-wakeable）的 scale、filter 過渡，免得被這裡的 transition 蓋掉 */
+  transition:
+    left 0.38s var(--ease-out),
+    top 0.38s var(--ease-out),
+    opacity 0.3s var(--ease-out),
+    scale 0.28s var(--ease-out),
+    filter 0.28s var(--ease-out);
+}
+.mk .mk-block > svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+/* 可以點的範圍至少 92px（準則：≥ 2 公分）；積木圖本身比較扁，用看不見的外框補 */
+.mk .mk-block::after {
+  content: '';
+  position: absolute;
+  top: min(0px, calc(50% - 46px));
+  bottom: min(0px, calc(50% - 46px));
+  left: min(0px, calc(50% - 46px));
+  right: min(0px, calc(50% - 46px));
+}
+/* 塔頂那一塊（點了拿回托盤）：上面是空的，往上多留一點 */
+.mk-stack .mk-block.is-top::after,
+.mk-tower .mk-block.is-top::after {
+  top: min(-2cqmin, calc(50% - 60px));
+}
+/* 波波的積木：只是看的，不能點 */
+.mk .mk-block.is-bobo {
+  pointer-events: none;
+  cursor: default;
+}
+.mk .mk-block.is-bobo::after {
+  content: none;
+}
+/* 做對了：他做的積木一起輕輕跳一下（一次就停） */
+.mk.is-glad .mk-block.is-on > svg {
+  animation: mk-glad 0.6s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+@keyframes mk-glad {
+  0%,
+  100% {
+    translate: 0 0;
+  }
+  40% {
+    translate: 0 -12%;
+  }
+}
+
+/* 托盤：放積木的木板（只是底，不能點） */
+.mk-tray {
+  position: absolute;
+  border-radius: 4cqmin;
+  background: color-mix(in srgb, var(--card) 72%, #e8dccb);
+  box-shadow:
+    0 0 0 0.8cqmin #e2d4bf inset,
+    0 6px 0 rgba(46, 42, 37, 0.06);
+  pointer-events: none;
+}
+/* 底板：塔蓋在這上面（綠色、跟遊戲角積木的底板一樣） */
+.mk-plate {
+  position: absolute;
+  width: calc(var(--bw) * 1.35);
+  height: 2.4cqmin;
+  translate: -50% 0;
+  border-radius: 1cqmin;
+  background: #a9cf8f;
+  box-shadow: 0 0 0 2.5px #2e2a25 inset;
+  pointer-events: none;
+}
+/* 積木比一比：兩座塔共用一塊底板（同一條底線） */
+.mk-plate.is-wide {
+  width: calc(12% + var(--bw) * 1.3);
+}
+/* 積木排長長：兩列積木各自站在一條鐵軌上 */
+.mk-rail {
+  position: absolute;
+  width: calc(var(--bu) * 7 + 4%);
+  height: 1.6cqmin;
+  border-radius: 999px;
+  background: repeating-linear-gradient(90deg, #a88f74 0 1.2cqmin, #d6c3a6 1.2cqmin 4cqmin);
+  pointer-events: none;
+}
+
+/* ── 賽跑棋：一條直線的跑道，起點＋7 格（格子上沒有數字，要自己數） ─────────── */
+.mk-track {
+  --g: 0.8cqw;
+  position: absolute;
+  left: 21%;
+  right: 4%;
+  top: 56%;
+  translate: 0 -50%;
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  gap: var(--g);
+  align-items: center;
+}
+.mk-cell {
+  position: relative;
+  aspect-ratio: 1;
+  box-sizing: border-box;
+  padding: 0;
+  border-radius: 1.6cqmin;
+  background: var(--card);
+  border: 3px solid #e2c3a2;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition:
+    background 0.25s var(--ease-out),
+    border-color 0.25s var(--ease-out);
+}
+/* 起點：圓的，顏色深一點 */
+.mk-cell.is-start {
+  border-radius: 50%;
+  background: #ecd6bd;
+  border-style: dashed;
+}
+/* 走過的格子：底色變、中間一個圓點（不只靠顏色） */
+.mk-cell.on {
+  background: #f6d7b8;
+  border-color: var(--ma-deep);
+}
+.mk-cell.on::after {
+  content: '';
+  width: 26%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: var(--ma-ink);
+}
+.mk-cell.here {
+  border-color: var(--ma-ink);
+}
+.mk-dino {
+  position: absolute;
+  bottom: calc(100% - 0.6cqmin);
+  width: max(92px, 15cqmin);
+  aspect-ratio: 1;
+  translate: -50% 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  touch-action: manipulation;
+  z-index: 2;
+  transition: left 0.4s var(--ease-out);
+}
+.mk-dino-in {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.mk-dino-in svg {
+  width: 100%;
+  height: 100%;
+  filter: saturate(0.6) sepia(0.1);
+}
+/* 跳一格：往上彈一下 */
+.mk-dino-in.is-hop {
+  animation: mk-hop 0.4s var(--ease-out);
+}
+@keyframes mk-hop {
+  0%,
+  100% {
+    translate: 0 0;
+  }
+  45% {
+    translate: 0 -40%;
+  }
+}
+/* 做對了：小恐龍跳兩下 */
+.mk.is-glad .mk-dino-in {
+  animation: mk-cheer 0.9s var(--ease-out);
+}
+@keyframes mk-cheer {
+  0%,
+  50%,
+  100% {
+    translate: 0 0;
+  }
+  25% {
+    translate: 0 -30%;
+  }
+  75% {
+    translate: 0 -18%;
+  }
+}
+
+/* 手機直式只要求不跑版：積木小一點，托盤一排排得下 */
+@media (orientation: portrait) {
+  .mk {
+    --bw: 9cqmin;
+  }
+  .mk-track {
+    --g: 0.6cqw;
+    left: 3%;
+    right: 6%;
+    top: 50%;
+  }
+  .mk-cell {
+    border-width: 2px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mk .mk-block {
+    transition:
+      opacity 0.2s linear,
+      filter 0.2s linear;
+  }
+  .mk-dino,
+  .mk-cell {
+    transition: none;
+  }
+  .mk.is-glad .mk-block.is-on > svg,
+  .mk-dino-in.is-hop,
+  .mk.is-glad .mk-dino-in {
+    animation: none;
+  }
+}

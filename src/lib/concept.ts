@@ -166,7 +166,7 @@ function oldMastered(attempts: readonly Attempt[], concept: string): boolean {
 }
 
 export interface ConceptGroup {
-  id: 'letters' | 'qty' | 'num' | 'zhsame'
+  id: 'letters' | 'qty' | 'num' | 'zhsame' | 'compare' | 'pos' | 'size' | 'shape'
   title: string
   /** 一句話：這一科的概念要什麼 */
   rule: string
@@ -192,10 +192,16 @@ export function conceptReport(all: readonly Attempt[], checks: Readonly<Record<s
   const nums = (kind: string) => range(1, 10).filter((n) => n <= 5 || has(`${kind}:${n}`))
   // 找一樣的字第 1 級是 2 選 1（只當練習，永遠不算證據），不列；第 4 級是 4 歲的門開了才有
   const levels = [2, 3, 4].filter((l) => l <= 3 || has(`zhsame:${l}`))
+  const topicList = (cs: readonly string[], always: number) => cs.filter((c, i) => i < always || has(c)).map(view)
   return [
     { id: 'letters', title: '英文：大寫字母', rule: '兩種玩法答對過，其中一種是自己找出來或做出來（字母迷宮、積木框在下一批才有；家裡指認也算）', items: letters.map((L) => view(`letter:${L}`)) },
-    { id: 'qty', title: '數學：數量（有幾個）', rule: '兩種玩法答對過，其中一種是做出來（拿給波波、小火車、種花、家裡）', items: nums('qty').map((n) => view(`qty:${n}`)) },
+    { id: 'qty', title: '數學：數量（有幾個）', rule: '兩種玩法答對過，其中一種是做出來（拿給波波、小火車、種花、積木蓋 N 層、賽跑棋走 N 步、家裡）', items: nums('qty').map((n) => view(`qty:${n}`)) },
     { id: 'num', title: '數學：數字的樣子', rule: '兩種玩法答對過（找數字的卡片和氣球算同一種；翻翻牌、數字小迷宮在下一批才有）', items: nums('num').map((n) => view(`num:${n}`)) },
     { id: 'zhsame', title: '中文：找一樣的字（每一級）', rule: '兩種玩法答對過（字卡；翻翻牌、迷宮在下一批才有）。只比字的樣子，不考認字', items: levels.map((l) => view(`zhsame:${l}`)) },
+    // T-174 A2 數學小主題：一直列著前面幾個詞，後開的（一樣多、前後、長短高矮）有作答才列
+    { id: 'compare', title: '數學：比一比', rule: '兩種玩法答對過，其中一種是做出來（積木比一比、家裡）；比多少的船是 2 選 1，只當練習', items: topicList(['compare:more', 'compare:less', 'compare:same'], 2) },
+    { id: 'pos', title: '數學：位置', rule: '兩種玩法答對過，其中一種是放放看（做出來）或家裡；上面、下面、裡面都熟練了才開前面、後面', items: topicList(['pos:on', 'pos:under', 'pos:in', 'pos:front', 'pos:behind'], 3) },
+    { id: 'size', title: '數學：大小、長短、高矮', rule: '兩種玩法答對過，其中一種是做出來（收拾大小、排長長、家裡）；大小到快會了才開長短，長短到快會了才開高矮', items: topicList(['size:big', 'size:small', 'len:long', 'len:short', 'len:tall', 'len:low'], 2) },
+    { id: 'shape', title: '數學：形狀', rule: '兩種玩法答對過，其中一種是撿形狀（做出來）或家裡；一律正放', items: topicList(['shape:circle', 'shape:square', 'shape:triangle'], 3) },
   ]
 }

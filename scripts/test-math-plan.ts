@@ -2,7 +2,7 @@
 // 拿給波波只用 1～5、描數字的次數、6 個以上排好再數。對照 docs/全球幼教指引-現況對照.md A1、A5、AI 小男生測試 #8。
 // 執行：npx tsx scripts/test-math-plan.ts
 import assert from 'node:assert/strict'
-import { COMPARE_STREAK, FIRM, PARTS, PILE_ASPECT, SAME_TOP, compareAsks, compareQs, countHowMany, moreFirm, pilePos, countIcons, countReady, gameQs, giveRounds, lineUp, range, resumePart, reviewQs, writeReps, type FirmAttempt, type Lesson } from '../src/lessons/math/plan'
+import { countRounds, starQ, starSkill, COMPARE_STREAK, FIRM, PARTS, PILE_ASPECT, SAME_TOP, compareAsks, compareQs, countHowMany, moreFirm, pilePos, countIcons, countReady, gameQs, giveRounds, lineUp, range, resumePart, reviewQs, writeReps, type FirmAttempt, type Lesson } from '../src/lessons/math/plan'
 import { FIND_DISTRACTORS, FIND_MAX, FIND_THINGS, FINGER_ORDER, WARM_PLAYS, findScene, fingersUp, homeTip, warmFor } from '../src/lessons/math/warmup'
 import { GIVE_PLAYS, PLAY_GAME, giveDemo, giveOptions, giveSeenFrom, type GiveRecord } from '../src/lessons/math/plays'
 import { WORLDS, worldOn } from '../src/lib/today-world'
@@ -130,11 +130,11 @@ function main() {
       const old = countReady(asPlay('m-give', oks, days))
       for (const p of GIVE_PLAYS) assert.deepEqual(countReady(asPlay(PLAY_GAME[p], oks, days)), old, `${p}：${JSON.stringify(oks)} ${days} 天`)
       // 混著玩（每天不同玩法）也一樣
-      const mixed = asPlay('m-give', oks, days).map((a, i) => ({ ...a, game: PLAY_GAME[GIVE_PLAYS[i % 3]] }))
+      const mixed = asPlay('m-give', oks, days).map((a, i) => ({ ...a, game: PLAY_GAME[GIVE_PLAYS[i % GIVE_PLAYS.length]] }))
       assert.deepEqual(countReady(mixed), old)
     }
-    assert.deepEqual(Object.values(PLAY_GAME), ['m-give', 'm-train', 'm-plant'], '三種玩法的 game id 各自不同')
-    console.log('ok 9 小火車、種花：記成 give:N、選項跟拿給波波一樣，熟練判斷結果一模一樣')
+    assert.deepEqual(Object.values(PLAY_GAME), ['m-give', 'm-train', 'm-plant', 'm-stack', 'm-hop'], '五種玩法的 game id 各自不同（T-174 A2 加積木、賽跑棋）')
+    console.log('ok 9 小火車、種花、積木、賽跑棋：記成 give:N、選項跟拿給波波一樣，熟練判斷結果一模一樣')
   }
   {
     // 今天的世界：數的東西用世界的，每一個都有「Let's count the …!」；世界關掉（不同日期都測）也照樣有東西
@@ -223,22 +223,30 @@ function main() {
     console.log('ok 14 小遊戲：比多少 1 題、找數字 1 題（3 選 1），只教了 1、2 的那兩天只有比多少；描數字兩次')
   }
   {
-    // 舊進度（T-147 以前，沒有 pv）：part 是舊的五段的位置，對到新流程（比多少、小複習 → 小遊戲）
+    // 舊進度（T-147 以前，沒有 pv）：part 是舊的五段的位置，對到新流程（比多少、小複習 → 小遊戲；拿給波波 → 做出來）
     const at = (name: (typeof PARTS)[number]) => PARTS.indexOf(name)
-    assert.deepEqual(PARTS, ['warm', 'count', 'give', 'game', 'write'])
+    assert.deepEqual(PARTS, ['warm', 'count', 'game', 'make', 'star', 'write'], 'T-174 A2 新骨架')
     assert.equal(resumePart({ part: 0 }), at('count'), '舊的數數')
-    assert.equal(resumePart({ part: 1 }), at('give'), '舊的拿給波波')
+    assert.equal(resumePart({ part: 1 }), at('make'), '舊的拿給波波 → 做出來')
     assert.equal(resumePart({ part: 2 }), at('game'), '舊的比多少 → 小遊戲')
     assert.equal(resumePart({ part: 3 }), at('write'), '舊的寫數字')
     assert.equal(resumePart({ part: 4 }), at('game'), '舊的小複習 → 小遊戲')
     assert.equal(resumePart({ part: 5 }), PARTS.length, '舊的上完了')
     assert.equal(resumePart({}), at('count'), '沒有 part 的舊進度從數數開始')
-    // 新進度：看 partId（PARTS 再換也對得回來）
+    // T-147 的進度（PV 2）：照段落名字對到新骨架，拿給波波 → 做出來
     assert.equal(resumePart({ pv: 2, part: 3, partId: 'game' }), at('game'))
     assert.equal(resumePart({ pv: 2, part: 1, partId: 'write' }), at('write'), 'partId 優先')
+    assert.equal(resumePart({ pv: 2, part: 2, partId: 'give' as never }), at('make'), 'PV 2 的拿給波波 → 做出來')
+    assert.equal(resumePart({ pv: 2, part: 0, partId: 'warm' }), at('warm'))
     assert.equal(resumePart({ pv: 2, part: 5, partId: 'done' }), PARTS.length)
-    assert.equal(resumePart({ pv: 2, part: 2 }), 2)
-    console.log('ok 15 進度：舊格式（沒有 pv）照舊的五段換算；新格式記 partId')
+    assert.equal(resumePart({ pv: 2, part: 2 }), at('make'), 'PV 2 沒有 partId：照 T-147 的位置（第 3 段是拿給波波）')
+    assert.equal(resumePart({ pv: 2, part: 4 }), at('write'))
+    // 現在的進度（PV 3）：看 partId
+    assert.equal(resumePart({ pv: 3, part: 4, partId: 'star' }), at('star'))
+    assert.equal(resumePart({ pv: 3, part: 1, partId: 'make' }), at('make'), 'partId 優先')
+    assert.equal(resumePart({ pv: 3, part: 6, partId: 'done' }), PARTS.length)
+    assert.equal(resumePart({ pv: 3, part: 2 }), 2)
+    console.log('ok 15 進度：舊格式（沒有 pv）、T-147（PV 2）照段落名字換到新骨架（拿給波波 → 做出來）；PV 3 記 partId')
   }
   {
     // T-172 重現（2026-12-14 匯出資料）：1～5 都上過以後，拿給波波／小火車／種花的 2～5 每次都先示範、記成一起做（guided），
@@ -254,7 +262,9 @@ function main() {
     assert.equal(countReady(atts).ready, false)
     // 示範過一次的數量、玩法：下一次換他自己做（不再示範）
     const seen = giveSeenFrom(atts)
-    for (const p of GIVE_PLAYS) for (const n of [2, 3, 4, 5]) assert.equal(giveDemo(seen, p, n), false, `${p} 拿 ${n} 個：示範過了，換他自己做`)
+    for (const p of ['give', 'train', 'plant'] as const) for (const n of [2, 3, 4, 5]) assert.equal(giveDemo(seen, p, n), false, `${p} 拿 ${n} 個：示範過了，換他自己做`)
+    // T-174 A2 新加的積木、賽跑棋：這種玩法從來沒玩過，先示範一次
+    for (const p of ['stack', 'hop'] as const) assert.equal(giveDemo(seen, p, 3), true, `${p} 第一次玩：先示範`)
     assert.equal(giveDemo(giveSeenFrom([]), 'give', 3), true, '從來沒拿過 3 個：先示範')
     assert.equal(giveDemo(giveSeenFrom(atts.filter((a) => a.skill === 'give:1')), 'plant', 1), true, '種花從來沒玩過：先示範')
     // 之後每天上一堂（1～5 混合複習），他每次都自己做對：兩週內要熟練、開 6
@@ -342,6 +352,29 @@ function main() {
     const one = pilePos(5, () => 0.3)
     assert.notDeepEqual(one.map((p) => p.y), [one[0].y, one[0].y, one[0].y, one[0].y, one[0].y], '不是排成一條')
     console.log('ok 18 T-172：小遊戲加有幾個（3 選 1、算熟練）、「多」熟了也問「少」「一樣多」（差兩倍以上、一樣多是挑戰題）、那一堆打散排不重疊不超出')
+  }
+  {
+    // T-174 A2 新骨架：數數 1 回合（數今天的數字，混合複習數別的）；星星挑戰題 4 選 1、只用教過的、skill 是 stretch:
+    for (let run = 0; run < 200; run++) {
+      for (const mode of ['new', 'review', 'mix'] as const) {
+        const l = L(mode, 3, 5)
+        const r = countRounds(l)
+        assert.equal(r.length, 1, '數數 1 回合')
+        if (mode !== 'mix') assert.equal(r[0].n, 3, '數今天的數字')
+      }
+      assert.equal(starQ(L('review', 3, 3)), null, '教過的數字不到 4 個：沒有挑戰題')
+      const q = starQ(L('review', 3, 5))!
+      assert.equal(q.options.length, 4, '4 選 1')
+      assert.equal(new Set(q.options).size, 4)
+      assert.ok(q.options.includes(q.n))
+      assert.ok(q.options.every((o) => o >= 1 && o <= FIRM), '只用 1～5（3 歲範圍）')
+      assert.ok(starSkill(q).startsWith('stretch:'), '不算熟練')
+      if (q.kind === 'count5') assert.equal(q.n, 5, '5 個打散的數一數')
+      const q4 = starQ(L('review', 4, 4))!
+      assert.equal(q4.kind, 'find4', '只教到 4：只有找數字')
+      assert.ok(q4.options.every((o) => o <= 4))
+    }
+    console.log('ok 19 T-174 A2：數數 1 回合；星星挑戰題 4 選 1、只用教過的 1～5、記成 stretch:')
   }
   console.log('ALL PASS')
 }

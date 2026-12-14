@@ -267,8 +267,9 @@ export function CountPart({ ctx }: { ctx: PartCtx }) {
     if (!live.current) return
     setLast(true)
     ctx.ping()
-    // 最後一回合、自己數的：不先說總數，問「How many?」（T-173 A1）
-    const ask = r + 1 >= rounds.length && !round.demo ? countHowMany(ctx.lesson, round.n) : null
+    // 最後一回合：不先說總數，問「How many?」（T-173 A1）。T-174 A2 數數只剩 1 回合：波波先示範過的那一回合也問，
+    // 但他剛看波波數過這一堆，記成一起練（guided、metrics.shown），不算新熟練和開 6 的證據
+    const ask = r + 1 >= rounds.length ? countHowMany(ctx.lesson, round.n) : null
     if (ask) {
       await wait(450)
       if (!live.current) return
@@ -290,12 +291,14 @@ export function CountPart({ ctx }: { ctx: PartCtx }) {
 
   /** 數完問有幾個，答完了：記 count:N 3 選 1，這一段做完（不算進錯很多隔天重上，跟以前一樣） */
   const answeredHow = (q: QuizResult) => {
+    /** 這一回合波波先示範數過（T-174 A2） */
+    const shownCount = !!rounds[rounds.length - 1]?.demo
     void logAttempt({
       station: 'math',
       game: COUNT_MANY_GAME,
       itemId: String(round.n),
       skill: `count:${round.n}`,
-      phase: q.shown || q.led ? 'guided' : 'quiz',
+      phase: q.shown || q.led || shownCount ? 'guided' : 'quiz',
       level: 1,
       options: (how ?? []).map(String),
       answer: String(round.n),
@@ -305,7 +308,7 @@ export function CountPart({ ctx }: { ctx: PartCtx }) {
       responseMs: q.ms,
       hintUsed: q.hinted,
       heard: q.heard,
-      metrics: { lesson: ctx.lesson.n, ...(q.early ? { early: q.early } : {}), ...(q.hinted ? { retaught: 1 } : {}), ...(q.shown ? { shown: 1 } : q.led ? { led: 1 } : {}) },
+      metrics: { lesson: ctx.lesson.n, ...(q.early ? { early: q.early } : {}), ...(q.hinted ? { retaught: 1 } : {}), ...(q.shown || shownCount ? { shown: 1 } : q.led ? { led: 1 } : {}) },
     })
     if (live.current) ctx.done(rounds.length, 0)
   }

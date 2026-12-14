@@ -212,10 +212,11 @@ const spread = (game: string, skill: string, dates: string[]) => dates.map((d) =
   const { fileURLToPath } = await import('node:url')
   walk(fileURLToPath(new URL('../src', import.meta.url)))
   assert.deepEqual(
-    hits.map((p) => p.slice(p.indexOf('src/'))),
-    ['src/screens/parent/ConceptTrial.tsx'],
+    hits.map((p) => p.slice(p.indexOf('src/'))).sort(),
+    // T-174 A2：數學小主題用新熟練挑「最不熟的詞」、決定什麼時候開下一組詞（設計稿第五之二節）；開 6、進度、4 歲的門照舊不讀
+    ['src/lessons/math/topic-plan.ts', 'src/screens/parent/ConceptTrial.tsx'],
   )
-  console.log('ok 12 只有家長區讀新熟練，孩子端的開放和進度照舊')
+  console.log('ok 12 只有家長區和數學小主題的出題讀新熟練，孩子端的開放和進度照舊')
 }
 
 console.log('ALL PASS')

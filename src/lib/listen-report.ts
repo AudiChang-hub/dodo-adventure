@@ -1,5 +1,6 @@
 // 家長區「聽完才答」（T-109）：英文課、數學課要聽懂才答得出來的題目，孩子是聽完題目的關鍵字才點，還是還沒聽完就點（用猜的）。
 // 純函式，只讀作答紀錄（有 heard 欄位的才算；T-109 之前的舊紀錄沒有），家長區學習進度用。單元測試在 scripts/test-heard.ts。
+import { conceptLabel } from './forms'
 import { isLed, phaseOf, type Attempt } from './db'
 
 export type ListenLesson = 'english' | 'math'
@@ -28,6 +29,9 @@ export interface ListenStats {
   rows: ListenRow[]
 }
 
+/** 數學小主題的遊戲（船 m-compare 原本就有自己的一行） */
+const TOPIC_GAMES = new Set(['m-tower', 'm-place', 'm-where', 'm-sort', 'm-tap-size', 'm-train-len', 'm-pick-shape', 'm-tap-shape'])
+
 /** 這一題算哪一堂課、叫什麼；不是要聽懂才答的題目回傳 null */
 export function listenItem(a: Pick<Attempt, 'game' | 'skill'>): { lesson: ListenLesson; label: string; order: number } | null {
   const [kind, v = ''] = a.skill.split(':')
@@ -42,6 +46,8 @@ export function listenItem(a: Pick<Attempt, 'game' | 'skill'>): { lesson: Listen
   // 數完馬上問有幾個（T-173 A1，m-count-many）跟小複習的有幾個是同一種題目
   if (a.game === 'm-match' || a.game === 'm-count-many') return { lesson: 'math', label: `有幾個（${v} 個）`, order: 3 }
   if (a.game === 'm-give') return { lesson: 'math', label: `拿 ${v} 個給波波`, order: 4 }
+  // 數學小主題（T-174 A2，lessons/math/topic-plan.ts）：位置、大小長短高矮、形狀、積木比一比
+  if (TOPIC_GAMES.has(a.game)) return { lesson: 'math', label: `小主題：${conceptLabel(a.skill)}`, order: 5 }
   return null
 }
 
