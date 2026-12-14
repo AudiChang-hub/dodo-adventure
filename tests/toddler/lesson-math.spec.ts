@@ -74,6 +74,22 @@ const kvRW = (page: Page, value?: MathKV) =>
     value,
   )
 const setMath = (page: Page, v: MathKV) => kvRW(page, v)
+/** 直接寫一筆進 IndexedDB（例如技能：「多」熟了），寫完要重新載入 adaptive 才讀得到 */
+const putRow = (page: Page, store: string, row: Record<string, unknown>) =>
+  page.evaluate(
+    ({ store, row }) =>
+      new Promise<void>((res, rej) => {
+        const rq = indexedDB.open('dodo-adventure')
+        rq.onsuccess = () => {
+          const db = rq.result
+          const tx = db.transaction(store, 'readwrite')
+          tx.objectStore(store).put(row)
+          tx.oncomplete = () => (db.close(), res())
+          tx.onerror = () => rej(tx.error)
+        }
+      }),
+    { store, row },
+  )
 const getMath = (page: Page) => kvRW(page)
 
 /** 今天（YYYY-MM-DD，照瀏覽器的時區，跟 app 的 today() 一樣） */
@@ -1376,6 +1392,76 @@ test.describe('數學課', () => {
       await c.flush()
     } finally {
       finish(k, c, '小遊戲數一數')
+    }
+  })
+
+  test('比多少一樣多（T-172）：「多」熟了才問；示範中搶點、念題目時連點、點錯、多指；答錯不算；1 步回首頁', async ({ page }, info) => {
+    test.skip(!want())
+    test.setTimeout(4 * 60_000)
+    // 今天的比多少指定問「一樣多」（lib/variety.ts，localStorage 的 dodo:variety:math.cmp）
+    await page.addInitScript(() => localStorage.setItem('dodo:variety:math.cmp', 'same'))
+    const { k, c, n: seedN } = await setup(page, info, '比多少一樣多', false, false, 'give', 'hop')
+    const n = 3 + (seedN % 3)
+    await setMath(page, { next: n, firm: true, day: await today(page), n, mode: 'new', max: n, part: 3, pv: 2, partId: 'game', asked: 0, missed: 0 })
+    // 「多」熟了（連續 6 次第一次就對，plan.ts 的 COMPARE_STREAK）才會問一樣多；重新載入 adaptive 才讀得到
+    await putRow(page, 'skills', { key: 'compare:more', box: 3, seen: 8, firstTry: 8, streak: 6, lastTs: 1 })
+    await page.reload()
+    await page.waitForSelector('.scene')
+    try {
+      if (!(await enter(k, c, true))) return
+      for (let i = 0; i < 40 && (await partNow(page)) !== 'game'; i++) {
+        const arrow = await nextArrow(page)
+        if (arrow) await k.tap(arrow, '下一步')
+        await k.wait(500)
+      }
+      // 第一次問一樣多：手先示範（泡泡裡 2 個，點左邊 2 個的那艘）
+      const demo = await page.waitForFunction(() => document.querySelector('[data-teach-demo]')?.getAttribute('data-teach-demo') === 'same', null, { timeout: 20_000 }).then(() => true).catch(() => false)
+      c.outcome('第一次問一樣多先示範', demo, `${await page.evaluate(() => document.querySelector('[data-teach-demo]')?.getAttribute('data-teach-demo') ?? null)}`)
+      if (!demo) return void (await c.once('same-demo', '困惑', '指定一樣多、多已經熟了，沒有一樣多的示範', `停在 ${await partNow(page)}`))
+      await audit(k, c, '數學課 一樣多示範')
+      k.behavior = '搶在示範時點'
+      await grabDuringTeach(k, c, LESSON)
+      const quiz = await page.waitForFunction(() => !document.querySelector('[data-teach-demo]') && !!document.querySelector('.ma-quiz .ma-cue[data-cue="same"]'), null, { timeout: 30_000 }).then(() => true).catch(() => false)
+      c.outcome('示範完出一樣多的題目（泡泡裡一小堆）', quiz, '')
+      if (!quiz) return void (await c.once('same-quiz', '卡死', '一樣多示範完沒有出題目', `停在 ${await partNow(page)}`))
+      // 念題目時連點答案：不算作答
+      k.behavior = '念題目時搶著點'
+      const ans0 = await box(page, '.ma-quiz .ma-tile[data-answer]')
+      if (ans0 && !(await page.evaluate(() => !!document.querySelector('.ma-quiz .ma-tile.cue')))) await k.spam(ans0, 3, '念題目時連點')
+      const early = (await records(page)).filter((a) => a.game === 'm-compare' && a.phase !== 'teach')
+      c.outcome('念題目時點的不算作答', early.length === 0 || (await page.evaluate(() => !!document.querySelector('.ma-quiz .ma-tile.cue'))) === false, JSON.stringify(early))
+      await page.waitForFunction(() => !!document.querySelector('.ma-quiz .ma-tile.cue'), null, { timeout: 10_000 }).catch(() => {})
+      // 聽完：先點錯的那艘、兩指一起壓，再點對的
+      k.behavior = '一樣多點錯、多指'
+      const wrong = await box(page, '.ma-quiz .ma-tile:not([data-answer])')
+      const ans = await box(page, '.ma-quiz .ma-tile[data-answer]')
+      if (wrong) await k.tap(wrong, '點錯的那艘')
+      await k.wait(2500)
+      if (wrong && ans) await k.twoFinger([ans], wrong, 150)
+      let rows: Awaited<ReturnType<typeof records>> = []
+      for (let i = 0; i < 16 && !rows.length; i++) {
+        await k.wait(500)
+        rows = (await records(page)).filter((a) => a.game === 'm-compare' && a.phase !== 'teach')
+        if (!rows.length && i % 4 === 3) {
+          const a = await box(page, '.ma-quiz .ma-tile[data-answer]')
+          if (a) await k.tap(a, '點對的')
+        }
+      }
+      const ok = rows.length === 1 && rows[0].skill === 'compare:same' && rows[0].options.length === 2
+      c.outcome('一樣多記一筆 compare:same、兩個選項', ok, JSON.stringify(rows))
+      if (!ok) await c.once('same-record', '誤記作答', '一樣多的作答紀錄不對', JSON.stringify(rows), false)
+      // 答錯不算：這一段的「錯」不加（挑戰題）
+      const kv = await getMath(page)
+      c.outcome('一樣多答錯不算進錯幾題', (kv?.missed ?? 0) === 0, JSON.stringify(kv))
+      await checkDoubleRecords(k, c)
+      const h = await homeButton(page)
+      if (h) await pressBack(k, h)
+      const live = await waitLive(page, (l) => l === 'home', 4000)
+      c.outcome('一樣多按返回 → 首頁', live === 'home', `到 ${live}`)
+      if (live !== 'home') await c.once('same-back', '無法返回', '一樣多按返回沒有回首頁', `停在 ${live}`)
+      await c.flush()
+    } finally {
+      finish(k, c, '比多少一樣多')
     }
   })
 

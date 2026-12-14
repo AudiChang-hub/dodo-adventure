@@ -265,12 +265,18 @@ export function giveRounds(l: Lesson): GiveRound[] {
   return [{ n, icon, supply: Math.min(7, n + 2) }]
 }
 
+/** 比多少問什麼：多、少、一樣多（T-172：家長說只問「多」很單調） */
+export type CompareAsk = 'more' | 'less' | 'same'
 export interface CompareQ {
   a: number
   b: number
-  ask: 'more' | 'less'
-  /** 先由手示範一次（第一次問「多」或「少」，Compare.tsx 的 CompareDemo） */
+  ask: CompareAsk
+  /** 先由手示範一次（第一次問「多」「少」或「一樣多」，Compare.tsx 的 CompareDemo） */
   teach: boolean
+  /** 一樣多：波波泡泡裡的那一堆有幾個（a、b 裡剛好一堆跟它一樣多） */
+  ref?: number
+  /** 挑戰題：答錯不算（不算進「錯很多隔天重上」，T-172 的一樣多） */
+  challenge?: boolean
 }
 
 /**
@@ -374,18 +380,44 @@ export function reviewQs(l: Lesson): ReviewQ[] {
  * - 找數字：「Pop the three!」三顆氣球，skill 照舊 num:N、3 選 1（reviewQs 的 Where is N?）。只教了 1、2 的那兩天湊不到 3 選 1，只有比多少。
  * T-172（ADAPT-5，1～5 裡面換變化）：
  * - 有幾個（How many?，count:N、3 選 1、上面那一堆打散排）放回來，跟船、氣球三種輪兩種（stage4.ts 的 BASE_SETS）。
- * - 比多少：「多」熟了以後（moreFirm）一半的日子問「少」、差距小一點（compareQs 的第二題），不再每天都是差很多的「多」。
+ * - 比多少：「多」熟了以後（moreFirm）多、少、一樣多輪流問（compareAsks、gameCompare），不再每天都是「多」。
  */
 export interface GameQs {
   compare: CompareQ
   find: ReviewQ | null
   howmany: ReviewQ | null
 }
-export function gameQs(l: Lesson): GameQs {
+/**
+ * 小遊戲的比多少今天可以問什麼（T-172，MA-5）：3 歲先會「多」、「少」比較晚，所以「多」熟了（moreFirm）才問「少」和「一樣多」。
+ * - 少：指引 MA-5 列在 3 歲的目標裡（只是比「多」晚），所以是一般題，照常算熟練、答錯照常算。
+ * - 一樣多：3 歲的目標沒有列（4 歲才「用數的來比」），所以是挑戰題：答錯不算，只有 1～3 個、另一堆差兩倍以上，一眼看得出來。
+ */
+export const compareAsks = (): CompareAsk[] => (moreFirm() ? ['more', 'less', 'same'] : ['more'])
+/** 一樣多的那一堆最多幾個（MA-1：3 歲一眼看得出 1～3 個） */
+export const SAME_TOP = 3
+
+/** 小遊戲的「少」「一樣多」：只有一題，差很多（至少差兩倍，MA-5 的 3 歲目標：2 比 6），不出差 1 的 */
+function gameCompare(l: Lesson, ask: 'less' | 'same'): CompareQ {
+  const cap = Math.min(LAST, Math.max(FIRM, l.max))
+  const teach = isNew(`compare:${ask}`)
+  if (ask === 'less') {
+    const base = l.mode === 'mix' ? 1 + rand(Math.min(cap, FIRM)) : l.n
+    const pair = shuffle([base, otherSide(base, 4, cap, true, new Set())])
+    return { a: pair[0], b: pair[1], ask, teach }
+  }
+  const ref = 1 + rand(SAME_TOP)
+  const pair = shuffle([ref, otherSide(ref, 3, cap, true, new Set())])
+  return { a: pair[0], b: pair[1], ask, teach, ref, challenge: true }
+}
+
+/** ask：今天問什麼（index.tsx 用 lib/variety.ts 輪流挑）；沒給就從 compareAsks() 隨便挑；「多」還沒熟一律問多 */
+export function gameQs(l: Lesson, ask?: CompareAsk): GameQs {
   const cq = compareQs(l)
   const rq = reviewQs(l)
+  const asks = compareAsks()
+  const a = ask && asks.includes(ask) ? ask : pick(asks) ?? 'more'
   return {
-    compare: moreFirm() && cq.length > 1 && Math.random() < 0.5 ? cq[1] : cq[0],
+    compare: a === 'more' ? cq[0] : gameCompare(l, a),
     find: rq.find((q) => q.kind === 'find') ?? null,
     howmany: rq.find((q) => q.kind === 'howmany') ?? null,
   }

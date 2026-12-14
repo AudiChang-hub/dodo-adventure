@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import { nextStep } from '../../ui/NextStep'
-import { gameQs } from './plan'
+import { gameQs, type CompareAsk } from './plan'
 import { Fade, useLive, type PartCtx } from './kit'
 import { ComparePart } from './Compare'
 import { ReviewPart } from './Review'
@@ -12,7 +12,8 @@ const SKIN: Record<GameKind, string> = { compare: 'boat', find: 'balloon', sub: 
 
 /**
  * 小遊戲（T-147，設計稿 3-1）：一堂 2 題，包成遊戲。
- * 1. 船：「More! Which side?」兩艘船載東西（數數用的圖示），點多的那艘；船開走。＝比多少（compare:more|less），第一次問先示範。
+ * 1. 船：「More! Which side?」兩艘船載東西（數數用的圖示），點多的那艘；船開走。＝比多少（compare:more|less|same），第一次問先示範。
+ *    T-172：「多」熟了以後多、少、一樣多輪流（ask，plan.ts 的 compareAsks）；一樣多是「Same! Which side?」，找跟波波泡泡裡一樣多的那艘。
  * 2. 氣球：「Three! Pop the three!」三顆氣球，點對的破掉。＝找數字（num:N，3 選 1）。只教了 1、2 的那兩天湊不到 3 選 1，只有船。
  * 換皮不換題（設計稿 3-4 案 A）：作答紀錄、選項、熟練判斷跟原本的比多少、找數字一模一樣，只是畫面不同。
  * T-150 M：一眼看出的門開了（./stage4.ts），三種（船、點點、氣球）每天輪兩種（set，lib/variety.ts，連續兩天不一樣）；
@@ -20,8 +21,8 @@ const SKIN: Record<GameKind, string> = { compare: 'boat', find: 'balloon', sub: 
  * T-172：門沒開的日子也三種輪兩種（船、氣球、數一數 How many?，base，stage4.ts 的 BASE_SETS），數一數記成 count:N、3 選 1。
  * 題目中間停住等「下一步」（T-118）；「聽完才答」、「不是一次就對」加起來算這一段的成績。
  */
-export function GamePart({ ctx, today4, set, base }: { ctx: PartCtx; today4?: MathToday; set?: GameSet | null; base?: BaseSet }) {
-  const [qs] = useState(() => gameQs(ctx.lesson))
+export function GamePart({ ctx, today4, set, base, ask }: { ctx: PartCtx; today4?: MathToday; set?: GameSet | null; base?: BaseSet; ask?: CompareAsk }) {
+  const [qs] = useState(() => gameQs(ctx.lesson, ask))
   const [kinds] = useState(() => gameKinds(!!qs.find && !!qs.howmany, today4?.sub ? (set ?? null) : null, base))
   const [i, setI] = useState(0)
   const tally = useRef({ asked: 0, missed: 0 })

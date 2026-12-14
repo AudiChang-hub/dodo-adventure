@@ -13,7 +13,7 @@ import { DUR, EASE } from '../../ui/motion'
 import type { Mood } from '../../art/Dino'
 import { leaveLesson } from '../LessonScreen'
 import type { LessonProps } from '../types'
-import { firmSaved, openLesson, partDone, PARTS, type Lesson } from './plan'
+import { firmSaved, openLesson, partDone, PARTS, type CompareAsk, type Lesson } from './plan'
 import { Fade, useLive, type PartCtx } from './kit'
 import { loadFormats } from '../formats'
 import { CountPart } from './Count'
@@ -23,7 +23,7 @@ import { GamePart } from './Game'
 import { WarmPart } from './Warm'
 import { homeTip, pickWarmPlay, warmFor, type WarmPlay } from './warmup'
 import { PathPart } from './Path'
-import { loadStage4, pickBaseSet, pickGameSet } from './stage4-store'
+import { loadStage4, pickBaseSet, pickCompareAsk, pickGameSet } from './stage4-store'
 import { NO_STAGE4, gameKinds, subAllowed, type BaseSet, type GameKind, type GameSet, type MathToday } from './stage4'
 import { TrainPart } from './Train'
 import { PlantPart } from './Plant'
@@ -43,7 +43,7 @@ const WARM_HINT: Record<WarmPlay, (n: number) => string> = {
 }
 /** 小遊戲今天出的那兩題（T-150 M：一眼看出的門開了，三種輪兩種）的陪玩小字 */
 const GAME_HINT: Record<GameKind, string> = {
-  compare: '請他聽完波波問「多」還是「少」，再點那艘船',
+  compare: '請他聽完波波問「多」「少」還是「一樣多」（跟波波泡泡裡的一樣多），再點那艘船',
   find: '氣球是點波波說的那個數字',
   sub: '點點只亮一下就蓋起來，請他點一樣多的那一張（不用數）',
   howmany: '請他一個一個指著數上面那一堆，再點那個數字',
@@ -107,6 +107,8 @@ export function MathLesson({ onDone }: LessonProps) {
   const [gameSet, setGameSet] = useState<GameSet | null>(null)
   /** 3 歲的小遊戲今天那一組（T-172：船、氣球、數一數三種輪兩種） */
   const [baseSet, setBaseSet] = useState<BaseSet>('boat+balloon')
+  /** 小遊戲的比多少今天問什麼（T-172：多、少、一樣多輪流） */
+  const [cmpAsk, setCmpAsk] = useState<CompareAsk>('more')
   /** -1 是開場；PARTS.length 是下課 */
   const [part, setPart] = useState(-1)
   const [mood, setMood] = useState<Mood>('idle')
@@ -130,8 +132,10 @@ export function MathLesson({ onDone }: LessonProps) {
       const w = warmFor(await pickWarmPlay(undefined, t4.path), l.n)
       const set = subAllowed(t4, w) ? await pickGameSet() : null
       const base = await pickBaseSet()
+      const ask = await pickCompareAsk()
       if (!live.current) return
       setBaseSet(base)
+      setCmpAsk(ask)
       setPlay(p)
       setWarm(w)
       setToday4(t4)
@@ -291,7 +295,7 @@ export function MathLesson({ onDone }: LessonProps) {
               <WarmPart ctx={ctx} play={warm} />
             )
           ) : name === 'game' ? (
-            <GamePart ctx={ctx} today4={today4} set={gameSet} base={baseSet} />
+            <GamePart ctx={ctx} today4={today4} set={gameSet} base={baseSet} ask={cmpAsk} />
           ) : View ? (
             <View ctx={ctx} />
           ) : (

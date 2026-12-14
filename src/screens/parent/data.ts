@@ -74,7 +74,7 @@ export function skillLabel(key: string): string {
     word: (v) => `字母單字 ${v}`,
     num: (v) => `認數字 ${v}`,
     count: (v) => `數數量 ${v}`,
-    compare: (v) => (v === 'more' ? '比多少（多）' : '比多少（少）'),
+    compare: (v) => (v === 'more' ? '比多少（多）' : v === 'same' ? '比多少（一樣多）' : '比多少（少）'),
     order: (v) => `照順序 1–${v}`,
     vocab: (v) => `詞彙 ${v}`,
     cat: (v) => `分類 ${({ fly: '會飛', water: '水裡', wheels: '有輪子', legs4: '四隻腳', eat: '可以吃' } as Record<string, string>)[v] ?? v}`,

@@ -2,7 +2,7 @@
 // 拿給波波只用 1～5、描數字的次數、6 個以上排好再數。對照 docs/全球幼教指引-現況對照.md A1、A5、AI 小男生測試 #8。
 // 執行：npx tsx scripts/test-math-plan.ts
 import assert from 'node:assert/strict'
-import { COMPARE_STREAK, FIRM, PARTS, PILE_ASPECT, compareQs, moreFirm, pilePos, countIcons, countReady, gameQs, giveRounds, lineUp, range, resumePart, reviewQs, writeReps, type FirmAttempt, type Lesson } from '../src/lessons/math/plan'
+import { COMPARE_STREAK, FIRM, PARTS, PILE_ASPECT, SAME_TOP, compareAsks, compareQs, moreFirm, pilePos, countIcons, countReady, gameQs, giveRounds, lineUp, range, resumePart, reviewQs, writeReps, type FirmAttempt, type Lesson } from '../src/lessons/math/plan'
 import { FIND_DISTRACTORS, FIND_MAX, FIND_THINGS, FINGER_ORDER, WARM_PLAYS, findScene, fingersUp, homeTip, warmFor } from '../src/lessons/math/warmup'
 import { GIVE_PLAYS, PLAY_GAME, giveDemo, giveOptions, giveSeenFrom, type GiveRecord } from '../src/lessons/math/plays'
 import { WORLDS, worldOn } from '../src/lib/today-world'
@@ -287,9 +287,28 @@ function main() {
     // 「多」還沒熟：一律問多；熟了：多、少都會出
     const asks = (k: number) => new Set(range(1, k).map(() => gameQs(L('new', 4, 4)).compare.ask))
     assert.deepEqual(asks(50), new Set(['more']), '「多」還沒熟只問多')
+    assert.equal(gameQs(L('new', 4, 4), 'same').compare.ask, 'more', '「多」還沒熟，挑到一樣多也問多')
+    assert.equal(gameQs(L('new', 4, 4), 'less').compare.ask, 'more', '「多」還沒熟，挑到少也問多')
+    assert.deepEqual(compareAsks(), ['more'])
     for (let i = 0; i < COMPARE_STREAK; i++) recordSkill('compare:more', true)
     assert.ok(moreFirm())
-    assert.deepEqual(asks(200), new Set(['more', 'less']), '「多」熟了以後多、少都會出')
+    assert.deepEqual(asks(300), new Set(['more', 'less', 'same']), '「多」熟了以後多、少、一樣多都會出')
+    // 少、一樣多（T-172）：只出差很多的（至少差兩倍，MA-5 的 3 歲目標），不出差 1 的
+    const ratio = (x: number, y: number) => Math.max(x, y) / Math.min(x, y)
+    for (let k = 0; k < 300; k++)
+      for (const l of [L('new', 4, 4), L('mix', 3, FIRM), L('new', 7, 7)]) {
+        const less = gameQs(l, 'less').compare
+        assert.equal(less.ask, 'less')
+        assert.ok(ratio(less.a, less.b) >= 2, `少出了 ${less.a} 比 ${less.b}，差太少`)
+        assert.ok(!less.challenge, '少是一般題')
+        const same = gameQs(l, 'same').compare
+        assert.equal(same.ask, 'same')
+        assert.ok(same.challenge, '一樣多是挑戰題')
+        assert.ok(same.ref! >= 1 && same.ref! <= SAME_TOP, `一樣多泡泡裡 ${same.ref} 個`)
+        assert.equal([same.a, same.b].filter((x) => x === same.ref).length, 1, '剛好一堆跟泡泡一樣多')
+        assert.ok(ratio(same.a, same.b) >= 2, `一樣多的另一堆 ${same.a} 比 ${same.b}，差太少`)
+        assert.ok(Math.max(same.a, same.b) <= Math.max(FIRM, l.max))
+      }
     // 打散排：n 個、不重疊、不超出那一塊
     for (let run = 0; run < 300; run++)
       for (let n = 1; n <= 10; n++) {
@@ -309,7 +328,7 @@ function main() {
       }
     const one = pilePos(5, () => 0.3)
     assert.notDeepEqual(one.map((p) => p.y), [one[0].y, one[0].y, one[0].y, one[0].y, one[0].y], '不是排成一條')
-    console.log('ok 18 T-172：小遊戲加有幾個（3 選 1、算熟練）、「多」熟了也問「少」、那一堆打散排不重疊不超出')
+    console.log('ok 18 T-172：小遊戲加有幾個（3 選 1、算熟練）、「多」熟了也問「少」「一樣多」（差兩倍以上、一樣多是挑戰題）、那一堆打散排不重疊不超出')
   }
   console.log('ALL PASS')
 }

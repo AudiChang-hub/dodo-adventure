@@ -131,8 +131,12 @@ def('m.ask.more', 'bobo', 'More! Which side?')
 def('m.ask.less', 'bobo', 'Fewer! Which side?')
 keyword('m.ask.more', 1)
 keyword('m.ask.less', 1)
+// 一樣多（T-172）：找跟波波泡泡裡一樣多的那一堆
+def('m.ask.same', 'bobo', 'Same! Which side?')
+keyword('m.ask.same', 1)
 def('m.this.more', 'bobo', 'This side has more!')
 def('m.this.less', 'bobo', 'This side has fewer!')
+def('m.this.same', 'bobo', 'This side is the same!')
 def('m.count.go', 'bobo', 'Tap and count with me!')
 for (let n = 1; n <= 20; n++) {
   def(`m.num.${n}`, 'bobo', `${cap(NUM[n])}!`)
