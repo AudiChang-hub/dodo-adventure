@@ -9,7 +9,7 @@ import { PACE } from '../../games/pace'
 import { say, sfx } from '../../lib/audio'
 import { logAttempt, logTeach } from '../../lib/record'
 import { FADE } from '../../ui/motion'
-import { compareQs, countIcons, type CompareQ, type Lesson } from './plan'
+import { SAME_TOP, compareQs, countIcons, type CompareQ, type Lesson } from './plan'
 import { Boat } from './skins'
 import { Fade, Quiz, pointIn, useLive, type PartCtx, type QuizResult } from './kit'
 import { nextStep } from '../../ui/NextStep'
@@ -20,8 +20,23 @@ import { nextStep } from '../../ui/NextStep'
  */
 const NUDGE_MS = 10_000
 
+/** 這一題的答案是哪一堆的數量：多的、少的、或跟泡泡裡一樣多的（T-172） */
+const targetOf = (q: CompareQ) => (q.ask === 'same' ? (q.ref ?? q.a) : q.ask === 'more' ? Math.max(q.a, q.b) : Math.min(q.a, q.b))
+
 /**
- * 比多少（比多少 m-compare 的做法）：左右兩堆，「More! Which side?」（T-109 關鍵字放最前面）。波波頭上的對話泡泡是徽章（一大堆／只有一個），靜音也知道問的是哪一個；泡泡很小、不能點，畫面上能點的只有兩堆。
+ * 波波頭上的泡泡：多、少是徽章（CueArt）；一樣多是泡泡裡的那一小堆（1～3 個），找下面跟它一樣多的那艘船（T-172）
+ */
+function CompareCue({ q }: { q: CompareQ & { icon: string } }) {
+  return (
+    <div className="ma-cue" data-cue={q.ask}>
+      {q.ask === 'same' ? <VisualView v={{ t: 'group', icon: q.icon, count: q.ref ?? 1 }} fit={SAME_TOP} /> : <CueArt cue={q.ask} icon={q.icon} />}
+    </div>
+  )
+}
+
+/**
+ * 比多少（比多少 m-compare 的做法）：左右兩堆，「More! Which side?」（T-109 關鍵字放最前面）。
+ * T-172：也問「Fewer! Which side?」和「Same! Which side?」（一樣多：泡泡裡一小堆，找一樣多的那堆；挑戰題，答錯不算）。波波頭上的對話泡泡是徽章（一大堆／只有一個），靜音也知道問的是哪一個；泡泡很小、不能點，畫面上能點的只有兩堆。
  * 第一次問「多」或「少」先由手做一次給他看（CompareDemo），教過才考。
  * 輪到他選、10 秒沒點：手點一下答案、再念一次題目（NUDGE_MS）。
  */
@@ -45,11 +60,11 @@ export function ComparePart({ ctx, pick = compareQs, skin }: { ctx: PartCtx; pic
 
   const live = useLive()
   const answered = async (r: QuizResult) => {
-    const target = q.ask === 'more' ? Math.max(q.a, q.b) : Math.min(q.a, q.b)
+    const target = targetOf(q)
     void logAttempt({
       station: 'math',
       game: 'm-compare',
-      itemId: `${q.a}v${q.b}${q.ask === 'less' ? '<' : '>'}`,
+      itemId: q.ask === 'same' ? `${q.a}v${q.b}=${q.ref}` : `${q.a}v${q.b}${q.ask === 'less' ? '<' : '>'}`,
       skill: `compare:${q.ask}`,
       // 手示範過、或第一次點的時候手正指著答案（T-111）：一起練，不計入熟練
       phase: r.shown || r.led ? 'guided' : 'quiz',
@@ -62,10 +77,12 @@ export function ComparePart({ ctx, pick = compareQs, skin }: { ctx: PartCtx; pic
       responseMs: r.ms,
       hintUsed: r.hinted,
       heard: r.heard,
-      metrics: { lesson: ctx.lesson.n, gap: Math.abs(q.a - q.b), ...(r.hinted ? { retaught: 1 } : {}), ...(r.shown ? { shown: 1 } : r.led ? { led: 1 } : {}) },
+      metrics: { lesson: ctx.lesson.n, gap: Math.abs(q.a - q.b), ...(q.challenge ? { challenge: 1 } : {}), ...(r.hinted ? { retaught: 1 } : {}), ...(r.shown ? { shown: 1 } : r.led ? { led: 1 } : {}) },
     })
-    const m = missed + (r.heard && !r.firstTry ? 1 : 0)
-    const n = asked + (r.heard ? 1 : 0)
+    // 挑戰題（一樣多）答錯不算：不算進「錯很多隔天重上」（T-172）
+    const counts = r.heard && !q.challenge
+    const m = missed + (counts && !r.firstTry ? 1 : 0)
+    const n = asked + (counts ? 1 : 0)
     setMissed(m)
     setAsked(n)
     if (i + 1 >= qs.length) return ctx.done(n, m)
@@ -88,18 +105,17 @@ export function ComparePart({ ctx, pick = compareQs, skin }: { ctx: PartCtx; pic
           spec={{
             id: String(i),
             // 關鍵字放最前面（T-109）：More! Which side?
-            prompt: [q.ask === 'more' ? 'm.ask.more' : 'm.ask.less'],
-            correction: [q.ask === 'more' ? 'm.this.more' : 'm.this.less'],
-            // 錯第一次：點到的那邊是比較少（多）的那邊：「This side has fewer!」再問一次
-            wrong: () => [q.ask === 'more' ? 'm.this.less' : 'm.this.more'],
-            answer: String(q.ask === 'more' ? Math.max(q.a, q.b) : Math.min(q.a, q.b)),
+            prompt: [`m.ask.${q.ask}`],
+            correction: [`m.this.${q.ask}`],
+            // 錯第一次：說出點到的那邊是怎樣（HOW-5）：比較少（多）的那邊「This side has fewer!」；
+            // 一樣多點錯了：點到的那堆比泡泡裡的多還是少。再問一次
+            wrong: (picked) => [q.ask === 'same' ? (Number(picked) > targetOf(q) ? 'm.this.more' : 'm.this.less') : q.ask === 'more' ? 'm.this.less' : 'm.this.more'],
+            answer: String(targetOf(q)),
             wide: true,
             nudgeMs: NUDGE_MS,
-            ask: (
-              <div className="ma-cue">
-                <CueArt cue={q.ask} icon={q.icon} />
-              </div>
-            ),
+            // 先聽完波波問「多」還是「少」才收（T-172）
+            listenFirst: true,
+            ask: <CompareCue q={q} />,
             options: [q.a, q.b].map((c, k) => {
               const pile = <VisualView v={{ t: 'group', icon: q.icon, count: c }} fit={fit} />
               // 小遊戲（T-147）：兩堆坐在兩艘船上
@@ -124,9 +140,11 @@ export function ComparePart({ ctx, pick = compareQs, skin }: { ctx: PartCtx; pic
  * 點到「多」的那一堆（看手學會了）：那一堆亮綠框、波一聲，直接換他。
  */
 function CompareDemo({ q, showing, onDone, skin }: { q: CompareQ & { icon: string }; showing: PartCtx['demo']; onDone: (ms: number) => void; skin?: 'boat' }) {
-  const less = q.ask === 'less'
-  const piles = [5, 1]
-  const answer = less ? 1 : 0
+  // 一樣多（T-172）：泡泡裡 2 個，左邊 2 個、右邊 5 個，手點左邊
+  const same = q.ask === 'same'
+  const piles = same ? [2, 5] : [5, 1]
+  const answer = q.ask === 'less' ? 1 : 0
+  const cue = same ? { ...q, ref: 2 } : q
   const [opts, setOpts] = useState(false)
   const [hand, setHand] = useState(false)
   const [press, setPress] = useState(0)
@@ -157,14 +175,14 @@ function CompareDemo({ q, showing, onDone, skin }: { q: CompareQ & { icon: strin
       if (!ok()) return
       setOpts(true)
       setHand(true)
-      await say(less ? 'm.ask.less' : 'm.ask.more')
+      await say(`m.ask.${q.ask}`)
       if (!ok()) return
       await wait(400)
       if (!ok()) return
       setPress((p) => p + 1)
       setLit(true)
       sfx.pop()
-      await say(less ? 'm.this.less' : 'm.this.more')
+      await say(`m.this.${q.ask}`)
       if (!ok()) return
       await wait(500)
       if (!ok()) return
@@ -202,9 +220,7 @@ function CompareDemo({ q, showing, onDone, skin }: { q: CompareQ & { icon: strin
   return (
     <div className="ma-teach" ref={layer} onPointerDown={down} data-teach-demo={q.ask}>
       <div className="ma-ask" aria-hidden="true">
-        <div className="ma-cue">
-          <CueArt cue={q.ask} icon={q.icon} />
-        </div>
+        <CompareCue q={cue} />
       </div>
       <div className="ma-options wide is-demo" data-dim="true">
         {piles.map((c, i) => (

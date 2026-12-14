@@ -73,6 +73,10 @@ export const SCREEN_TESTS = [
   // 遊戲角的拼圖、迷宮（T-156，puzzle-maze.spec）：從選玩法（logic/index.tsx）進去；台詞 lines.ts 被 content/lines.ts import，要列出來
   { token: 'puzzle', spec: 'puzzle-maze', files: ['src/games/puzzle/lines.ts', 'src/games/puzzle/', 'src/games/logic/index.tsx'], games: [] },
   { token: 'maze', spec: 'puzzle-maze', files: ['src/games/maze/lines.ts', 'src/games/maze/', 'src/games/logic/index.tsx'], games: [] },
+  // 升降級（積木、拼圖共用 logic/sort-plan.ts 的 levelResult、stepLevel，T-172）
+  { token: 'puzzle', spec: 'puzzle-maze', files: ['src/games/logic/sort-plan.ts'], games: [] },
+  // 遊戲角的積木（T-172，blocks.spec）：自由蓋一起數，數到哪裡讀數學課的進度（lessons/math/plan.ts）
+  { token: 'blocks', spec: 'blocks', files: ['src/games/blocks/lines.ts', 'src/games/blocks/', 'src/games/logic/index.tsx', 'src/games/logic/sort-plan.ts', 'src/lessons/math/plan.ts'], games: [] },
 ]
 
 /** 測試檔本身改了：跑那個檔的全部 */
@@ -90,6 +94,7 @@ const SPEC_TOKENS = {
   'home-corner.spec.ts': ['home-corner'],
   'logic.spec.ts': ['logic'],
   'puzzle-maze.spec.ts': ['puzzle', 'maze'],
+  'blocks.spec.ts': ['blocks'],
 }
 
 // ── 讀程式 ────────────────────────────────────────────────

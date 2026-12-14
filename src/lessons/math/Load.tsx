@@ -11,7 +11,7 @@ import { logAttempt, logTeach } from '../../lib/record'
 import { heardSince, say, sfx } from '../../lib/audio'
 import { FADE } from '../../ui/motion'
 import { giveRounds, range, type GiveRound } from './plan'
-import { PLAY_GAME, giveOptions, needsPlayDemo, notePlay } from './plays'
+import { PLAY_GAME, giveOptions, needsGiveDemo, noteGive } from './plays'
 import { useLive, type PartCtx } from './kit'
 
 export type Pt = { x: number; y: number }
@@ -63,8 +63,8 @@ export const AWAY_S = 2.2
 export function LoadPart({ ctx, skin }: { ctx: PartCtx; skin: LoadSkin }) {
   const [round] = useState<GiveRound>(() => giveRounds(ctx.lesson)[0])
   const { n, supply } = round
-  /** 這一段要不要先示範：這個數量還沒拿過，或這種玩法還不熟 */
-  const [demoNow] = useState(() => round.demo || needsPlayDemo(skin.play))
+  /** 這一段要不要先示範：這個數量、或這種玩法第一次出現（T-172：示範過一次就換他自己做，plays.ts 的 needsGiveDemo） */
+  const [demoNow] = useState(() => needsGiveDemo(skin.play, round.n))
   /** 每個位置放了什麼（小火車：左邊第幾個東西；種花：自己的編號）；null 是空的 */
   const [fill, setFillState] = useState<(number | null)[]>(() => Array(n).fill(null))
   const fillRef = useRef<(number | null)[]>(Array(n).fill(null))
@@ -356,7 +356,7 @@ export function LoadPart({ ctx, skin }: { ctx: PartCtx; skin: LoadSkin }) {
       metrics: { lesson: ctx.lesson.n, supply, slots: n, ...(over.current ? { over: over.current } : {}), ...(checks.current.length > 1 ? { retaught: 1 } : {}), ...(shownHere ? { shown: 1 } : ledHere ? { led: 1 } : {}) },
     })
     const full = firstTry && !over.current && heard.current && !led.current
-    notePlay(skin.play, full && !shownHere)
+    noteGive(skin.play, n)
     if (full) {
       ctx.mood('cheer')
       sfx.correct()

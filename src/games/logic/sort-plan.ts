@@ -330,6 +330,20 @@ export function stepLevel(s: LevelState, r: { date: string; first: boolean; coun
   return { ...s, recent }
 }
 
+/**
+ * 積木、拼圖蓋完（拼完）一個怎麼算升降級（T-172）：
+ * - 自己蓋的（counted）：放錯 ≤ okWrongs 次、沒有手帶著放才算順利。
+ * - 一起做的（不是 counted）：手帶著放過（shown）、發呆時手出來指過（led）、或放錯超過 okWrongs 次，記成「不順」，退級照算
+ *   （以前一起做的一律不記：2026-11-17～19 第 2 級 19 個裡 9 個手帶著，6 個不順要等很久才湊得到，退回第 1 級又順利一個就馬上升回來）。
+ *   剛到這一級的示範那一個、後面順順蓋完的：不記（看手學的，不代表會不會）。
+ * - 升降級照邏輯遊戲同一套（sort-plan 的 stepLevel：最近 8 個 7 個順利、分 3 天才升；最近 6 個 ≤ 3 個順利退一級）。
+ */
+export function levelResult(r: { wrongs: number; shown: boolean; led?: boolean; counted: boolean }, okWrongs: number): { first: boolean; counted: boolean } {
+  if (r.counted) return { first: r.wrongs <= okWrongs && !r.shown && !r.led, counted: true }
+  const struggled = r.shown || !!r.led || r.wrongs > okWrongs
+  return { first: false, counted: struggled }
+}
+
 /** 第 4 級（形狀）什麼時候換成 3 個籃子：這一級自己第一次就對 ≥ 4 題以後 */
 export const THREE_AFTER = 4
 export const sortThree = (s: LevelState) => s.level === 4 && s.recent.filter((x) => x.ok).length >= THREE_AFTER

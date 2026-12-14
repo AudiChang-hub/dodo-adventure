@@ -218,7 +218,7 @@ function PuzzleView({ round, prog, onDone, onAgain, resting }: { round: PuzzleRo
     })
     const p = prog.current
     if (p) {
-      prog.current = afterPuzzle(p, { pic: pic.id, date: today(), wrongs: s.wrongs, shown: s.shown, counted: phase === 'quiz' })
+      prog.current = afterPuzzle(p, { pic: pic.id, date: today(), wrongs: s.wrongs, shown: s.shown, led: s.led, counted: phase === 'quiz' })
       void savePuzzle(prog.current)
     }
   }

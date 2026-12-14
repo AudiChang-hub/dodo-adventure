@@ -8,6 +8,8 @@ import { chooseVariety, type VarietyState } from '../src/lib/variety'
 import {
   FLASH_MIN,
   GAME_SETS,
+  BASE_SET_IDS,
+  BASE_VARIETY,
   GAME_SET_IDS,
   GATE_IDS,
   NO_STAGE4,
@@ -190,6 +192,25 @@ function main() {
       st = r.state
     }
     assert.deepEqual(Object.keys(GAME_SETS).sort(), ['boat+balloon', 'boat+dots', 'dots+balloon'])
+    // T-172：門沒開的日子，船、氣球、數一數三種輪兩種；只教了 1、2（湊不到 3 選 1）只有船
+    for (const b of BASE_SET_IDS) {
+      const k = gameKinds(true, null, b)
+      assert.equal(k.length, 2)
+      assert.ok(!k.includes('sub'), '門沒開不出一眼看出')
+      assert.deepEqual(gameKinds(false, null, b), ['compare'], `${b}：只教了 1、2 只有船`)
+    }
+    assert.deepEqual(new Set(BASE_SET_IDS.flatMap((b) => gameKinds(true, null, b))), new Set(['compare', 'find', 'howmany']))
+    assert.deepEqual(gameKinds(true, 'boat+dots', 'count+balloon'), ['compare', 'sub'], '門開了照舊用 4 歲那一組')
+    {
+      let st3: VarietyState = {}
+      let p3 = ''
+      for (let i = 0; i < 40; i++) {
+        const r = chooseVariety(st3, BASE_VARIETY, BASE_SET_IDS, day(i))
+        assert.notEqual(r.kind, p3, '3 歲那一組也連續兩天不一樣')
+        p3 = r.kind
+        st3 = r.state
+      }
+    }
     console.log('ok 6 頭 14 天一堂最多 1 個 4 歲回合；第一題先示範；小遊戲三種輪兩種、連續兩天不一樣')
   }
 

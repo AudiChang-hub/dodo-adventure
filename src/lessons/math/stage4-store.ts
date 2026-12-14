@@ -2,8 +2,8 @@
 // 讀不到、壞掉都當作門關著（照 3 歲的上），不擋住上課。
 import { db, getKV, setKV, today } from '../../lib/db'
 import { pickVariety } from '../../lib/variety'
-import { range } from './plan'
-import { GAME_SET_IDS, GAME_VARIETY, NO_STAGE4, PAUSE_KEY, STAGE4_KEY, advance, planToday, type GameSet, type MathToday, type Stage4Kv } from './stage4'
+import { compareAsks, range, type CompareAsk } from './plan'
+import { BASE_SET_IDS, BASE_VARIETY, GAME_SET_IDS, GAME_VARIETY, NO_STAGE4, PAUSE_KEY, STAGE4_KEY, advance, planToday, type BaseSet, type GameSet, type MathToday, type Stage4Kv } from './stage4'
 
 /** 門要看的作答：1～5 的有幾個（count:、give:）、找數字（num:）、一眼看出（sub:） */
 const SKILLS = range(1, 5).flatMap((n) => [`count:${n}`, `give:${n}`, `num:${n}`, `sub:${n}`])
@@ -37,3 +37,10 @@ export function noteSubDemo() {
 
 /** 小遊戲今天出哪一組（三種輪流，連續兩天不一樣；測試可以用 localStorage 的 dodo:variety:math.game 固定一組） */
 export const pickGameSet = (): Promise<GameSet> => pickVariety<GameSet>(GAME_VARIETY, GAME_SET_IDS)
+
+/** 3 歲的小遊戲今天出哪一組（船、氣球、數一數三種輪兩種，連續兩天不一樣，T-172；測試可以用 localStorage 的 dodo:variety:math.game3 固定一組） */
+export const pickBaseSet = (): Promise<BaseSet> => pickVariety<BaseSet>(BASE_VARIETY, BASE_SET_IDS)
+
+/** 小遊戲的比多少今天問什麼（T-172）：「多」熟了以後多、少、一樣多輪流（連續兩天不一樣）；還沒熟一律問多。測試可以用 localStorage 的 dodo:variety:math.cmp 固定 */
+export const CMP_VARIETY = 'math.cmp'
+export const pickCompareAsk = (): Promise<CompareAsk> => pickVariety<CompareAsk>(CMP_VARIETY, compareAsks())

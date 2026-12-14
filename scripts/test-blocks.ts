@@ -38,6 +38,8 @@ import { LOGIC_GAME_NAME, LOGIC_SKILLS, logicSkillLabel } from '../src/games/log
 import { PICK_GROUPS, groupLayout } from '../src/games/logic/pick-grid'
 import '../src/content/lines'
 import { hasLine, line } from '../src/content/registry'
+import { COUNT_GAP_MS, COUNT_MAX, COUNT_WAIT_MS, countOrder, countPlan, nextUncounted } from '../src/games/blocks/count'
+import { COUNT_FLOOR, FIRM, countTop } from '../src/lessons/math/plan'
 import { segments } from '../src/content/lines'
 import { clipName } from '../src/lib/clip'
 import { modelLineKey } from '../src/games/blocks/lines'
@@ -66,6 +68,8 @@ function autoBuild(target: readonly Brick[], steps: number[][] | null) {
   }
   return placed.every(Boolean)
 }
+
+const range8 = () => Array.from({ length: 8 }, (_, i) => i)
 
 function main() {
   // ── 格式 ──
@@ -184,32 +188,66 @@ function main() {
     console.log('ok 4 每一局：托盤有每一塊、多放的不會是答案；第 4 級每塊剛好一步、一步 ≤ 3 塊；照提示一直放一定蓋得完（每個模型的步驟都試過）')
   }
 
-  // ── 升降級 ──
+  // ── 升降級（T-172：跟其他邏輯遊戲一樣慢慢升；要手幫忙的那幾次也算不順，會退級）──
   {
+    type R = { wrongs: number; shown: boolean; led: boolean; counted: boolean }
+    const q = (wrongs: number): R => ({ wrongs, shown: false, led: false, counted: true })
+    const helped = (wrongs: number): R => ({ wrongs, shown: true, led: false, counted: false })
+    const run = (s: BlocksState, rs: R[], date: (i: number) => string) => rs.reduce((x, r, i) => afterBlocks(x, { model: `m${i}`, date: date(i), ...r }), s)
+    const dayOf = (i: number) => `2026-11-${String(10 + (i % 15)).padStart(2, '0')}`
     let s: BlocksState = normalizeBlocks(null)
     assert.equal(s.level, 1)
-    const day = (i: number) => `2026-11-${String(10 + (i % 15)).padStart(2, '0')}`
-    s = afterBlocks(s, { model: 'car', date: day(0), wrongs: 0, shown: false, counted: true })
-    assert.equal(s.level, 2, '順利蓋完一個就升一級')
-    s = afterBlocks(s, { model: 'sedan', date: day(1), wrongs: 3, shown: false, counted: true })
-    assert.equal(s.level, 2, '放錯 3 次不升')
-    s = afterBlocks(s, { model: 'house', date: day(1), wrongs: 0, shown: true, counted: true })
-    assert.equal(s.level, 2, '手帶著放的不升')
-    s = afterBlocks(s, { model: 'barn', date: day(1), wrongs: 0, shown: false, counted: false })
-    assert.equal(s.level, 2, '示範、一起做的不升')
-    s = afterBlocks(s, { model: 'cow', date: day(1), wrongs: 0, shown: false, counted: true })
-    s = afterBlocks(s, { model: 'cow2', date: day(1), wrongs: 0, shown: false, counted: true })
-    s = afterBlocks(s, { model: 'cow3', date: day(1), wrongs: 0, shown: false, counted: true })
-    assert.equal(s.level, BLOCKS_MAX)
-    for (let i = 0; i < 6; i++) s = afterBlocks(s, { model: `m${i}`, date: day(i), wrongs: 4, shown: false, counted: true })
-    assert.equal(s.level, BLOCKS_MAX - 1, '最近 6 個都不順：退一級')
-    for (let i = 0; i < 30; i++) s = afterBlocks(s, { model: `x${i}`, date: day(i), wrongs: 0, shown: false, counted: true })
+    // 重現（2026-12-14 匯出資料）：11/17 第 1 級順利蓋好一個就升到第 2 級
+    s = afterBlocks(s, { model: 'car', date: dayOf(0), ...q(0) })
+    assert.equal(s.level, 1, '順利一個不升級（以前一個就升）')
+    // 升級：最近 8 個裡 7 個順利、分在 3 天
+    s = run(normalizeBlocks(null), range8().map(() => q(0)), () => '2026-11-10')
+    assert.equal(s.level, 1, '8 個都順利，可是都在同一天：不升')
+    s = run(normalizeBlocks(null), range8().map((i) => q(i === 3 ? 4 : 0)), dayOf)
+    assert.equal(s.level, 2, '8 個裡 7 個順利、分在 3 天以上：升一級')
+    s = run(normalizeBlocks(null), range8().map((i) => q(i < 2 ? 4 : 0)), dayOf)
+    assert.equal(s.level, 1, '8 個裡只有 6 個順利：不升')
+    // 重現：第 2 級 11/17～11/19 連蓋 19 個、18 個要提示（9 個是手帶著放的一起做），一直沒退級
+    const hard: R[] = [
+      { wrongs: 2, shown: false, led: false, counted: false }, // 剛升上來的示範那一個，後面放錯 2 次
+      q(3),
+      helped(4),
+      q(4),
+      q(3),
+      helped(6),
+      helped(6),
+      q(5),
+    ]
+    const days = ['2026-11-17', '2026-11-17', '2026-11-17', '2026-11-17', '2026-11-18', '2026-11-19', '2026-11-19', '2026-11-19']
+    let t = normalizeBlocks({ level: 2 })
+    const at: number[] = []
+    for (let i = 0; i < hard.length; i++) {
+      t = afterBlocks(t, { model: `h${i}`, date: days[i], ...hard[i] })
+      at.push(t.level)
+    }
+    assert.equal(at.indexOf(1), 5, `第 6 個不順的時候就要退回第 1 級（一起做的也算）：${at}`)
+    // 剛升上來的示範那一個、順順地蓋完（放錯 ≤ 1 次、沒有手帶著）：不算順利也不算不順
+    t = normalizeBlocks({ level: 2 })
+    t = afterBlocks(t, { model: 'd', date: dayOf(0), wrongs: 0, shown: false, led: false, counted: false })
+    assert.deepEqual(t.recent, [], '示範那一個順順的：不記')
+    // 發呆時手出來指的（led）、手帶著放的（shown）：記成不順
+    t = afterBlocks(normalizeBlocks({ level: 2 }), { model: 'l', date: dayOf(0), wrongs: 0, shown: false, led: true, counted: false })
+    assert.deepEqual(t.recent, [{ date: dayOf(0), ok: false }])
+    // 第 1 級不會再往下退；最高到第 4 級
+    t = run(normalizeBlocks({ level: 1 }), range8().map(() => helped(5)), dayOf)
+    assert.equal(t.level, 1)
+    t = run(normalizeBlocks({ level: BLOCKS_MAX }), range8().map(() => q(0)), dayOf)
+    assert.equal(t.level, BLOCKS_MAX)
+    // 一直不順：退到第 1 級
+    t = run(normalizeBlocks({ level: BLOCKS_MAX }), Array.from({ length: 18 }, () => q(4)), dayOf)
+    assert.equal(t.level, 1)
+    for (let i = 0; i < 30; i++) s = afterBlocks(s, { model: `x${i}`, date: dayOf(i), ...q(0) })
     assert.ok(s.models.length <= RECENT_MODELS)
     assert.ok(s.recent.length <= MASTER_OF)
     const bad = normalizeBlocks({ level: 99, recent: 'x', taught: [1, 'a'], models: [3, 'car'] })
     assert.deepEqual(bad, { level: BLOCKS_MAX, recent: [], taught: [1], models: ['car'] })
     for (let lv = 1; lv <= BLOCKS_MAX; lv++) assert.ok(logicSkillLabel(blocksSkill(lv as BlocksLevel)), `家長區缺 ${blocksSkill(lv as BlocksLevel)}`)
-    console.log('ok 5 升降級：順利蓋完升一級（放錯 > 1、手帶著、示範的不升）、最近 6 個不順退一級；讀到壞資料會補好')
+    console.log('ok 5 升降級（T-172）：最近 8 個 7 個順利、分 3 天才升；最近 6 個 ≤ 3 個順利退一級，手帶著、發呆時手指的也算不順；示範順順的不記；讀到壞資料會補好')
   }
 
   // ── 版面 ──
@@ -307,7 +345,36 @@ function main() {
     assert.ok(LOGIC_SKILLS.filter((s) => s.skill.startsWith('blocks:')).length === 4)
     console.log('ok 8 選玩法有積木蓋蓋看、卡片 ≥ 2.5 公分（分類見 test-logic-pick）；家長區有遊戲名和四級的技能')
   }
-  const keys = ['bk.pick', 'bk.intro', 'bk.ask', 'bk.look', 'bk.here', 'bk.bottom', 'bk.praise', 'bk.step', 'bk.again', 'bk.free.intro', 'bk.free.done', 'bk.free.empty', 'bk.free.again', 'teach.watch.dodo', 'teach.turn.dodo', 'd.next.home', ...MODELS.map((m) => modelLineKey(m.id))]
+  // ── 自由蓋蓋好一起數（T-172）──
+  {
+    // 數的順序：下面一層先、同一層由左到右
+    const bs = [
+      { x: 3, z: 1 },
+      { x: 0, z: 0 },
+      { x: 5, z: 0 },
+      { x: 1, z: 1 },
+      { x: 2, z: 0 },
+    ]
+    assert.deepEqual(countOrder(bs), [1, 4, 2, 3, 0])
+    assert.equal(nextUncounted([1, 4, 2], new Set([1])), 4)
+    assert.equal(nextUncounted([1], new Set([1])), null)
+    // 數到哪裡跟著數學課：教過的數字；1～5 還沒熟練最多到 5；沒上過也數到 3
+    assert.equal(countTop({ next: 1 }), COUNT_FLOOR, '還沒上過數學課：數到 3')
+    assert.equal(countTop({ next: 3 }), 3)
+    assert.equal(countTop({ next: 5 }), 4, '教到 4：數到 4')
+    assert.equal(countTop({ next: 6 }), FIRM, '1～5 都教了、還沒熟練：數到 5')
+    assert.equal(countTop({ next: 8, firm: false }), FIRM, '還沒熟練不超過 5')
+    assert.equal(countTop({ next: 8, firm: true }), 7, '熟練了、教到 7：數到 7')
+    assert.equal(countTop({ next: 11, firm: true }), 10, '1～10 都教了：數到 10')
+    // 積木比數得到的多：數到上限、說「好多積木」；數得完：最後說「N blocks!」
+    assert.deepEqual(countPlan(3, 5), { upTo: 3, all: true })
+    assert.deepEqual(countPlan(5, 5), { upTo: 5, all: true })
+    assert.deepEqual(countPlan(23, 5), { upTo: 5, all: false })
+    assert.deepEqual(countPlan(23, 99), { upTo: COUNT_MAX, all: false }, '最多數到 10')
+    assert.ok(COUNT_GAP_MS > 0 && COUNT_WAIT_MS >= 2000, '發呆 2 秒以上手才點')
+    console.log('ok 11 自由蓋一起數：下面先、由左到右；數到數學課教過的數字（還沒熟練最多 5、沒上過也數到 3、最多 10）；數不完說好多積木')
+  }
+  const keys = ['bk.count.go', 'bk.count.many', ...Array.from({ length: 10 }, (_, i) => `bk.n.${i + 1}`), ...Array.from({ length: 10 }, (_, i) => `bk.count.all.${i + 1}`), 'bk.pick', 'bk.intro', 'bk.ask', 'bk.look', 'bk.here', 'bk.bottom', 'bk.praise', 'bk.step', 'bk.again', 'bk.free.intro', 'bk.free.done', 'bk.free.empty', 'bk.free.again', 'teach.watch.dodo', 'teach.turn.dodo', 'd.next.home', ...MODELS.map((m) => modelLineKey(m.id))]
   {
     for (const k of keys) assert.ok(hasLine(k), `台詞：${k}`)
     for (const k of keys.filter((k) => k.startsWith('bk.'))) {

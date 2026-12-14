@@ -31,8 +31,11 @@ function rows(n: number): { x: number; y: number }[] {
   return Array.from({ length: n }, (_, i) => ({ x: COLS[i % FIRM], y: i < FIRM ? 30 : 66 }))
 }
 
-/** 還沒熟的數量、6 個以上：排好再數（plan.ts 的 lineUp）；熟了的 5 以內才撒開 */
-const place = (r: CountRound): Round => ({ ...r, pos: lineUp(r.n, mastered(`count:${r.n}`)) ? rows(r.n) : scatter(r.n, 4, r.n > 4 ? 2 : 1) })
+/**
+ * 還沒熟的數量、6 個以上：排好再數（plan.ts 的 lineUp）；熟了的 5 以內才撒開。
+ * T-172（ADAPT-5）：撒開一律上下兩排的格子隨便挑（以前 4 個以內只撒在一排，看起來還是排好的一條），數的時候要自己記得數過哪些。
+ */
+const place = (r: CountRound): Round => ({ ...r, pos: lineUp(r.n, mastered(`count:${r.n}`)) ? rows(r.n) : scatter(r.n, 4, 2) })
 
 /** 數的順序：先上排再下排、由左到右（示範和「下一個」的提示都照這個，不跳來跳去） */
 const order = (r: Round) =>
