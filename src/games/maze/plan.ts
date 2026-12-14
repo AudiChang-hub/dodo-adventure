@@ -10,10 +10,33 @@ export const DY = [-1, 0, 1, 0]
 const BIT = [1, 2, 4, 8]
 const OPP = [2, 3, 0, 1]
 
-export type MazeLevel = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10
-export const MAZE_MAX: MazeLevel = 10
-/** 4～5 歲的玩法（只在最高 2 級）：key 先拿鑰匙才打得開終點、stars 沿路收集星星才到得了終點 */
+export type MazeLevel = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12
+export const MAZE_MAX: MazeLevel = 12
+/** 最大的格子（T-171：第 10 級以上不再放大格子，用「要找的東西」增加難度） */
+export const BIG_LEVEL: MazeLevel = 10
+/** 4～5 歲的玩法（只在最高幾級）：key 先拿鑰匙才打得開終點、stars 沿路收集星星才到得了終點 */
 export type MazeExtra = 'key' | 'stars'
+
+/**
+ * 三種迷宮輪流出（T-171，家長 2026-12-14）：plain 一般的（第 9 級以上有鑰匙、星星）、numbers 數字小路（照順序踩 1、2、3… 才開門）、
+ * letters 字母迷宮（一路撿字母）。大小都照現在的等級。
+ */
+export type MazeMode = 'plain' | 'numbers' | 'letters'
+export const MAZE_MODES: readonly MazeMode[] = ['plain', 'numbers', 'letters']
+/** 字母迷宮用的字母（學校教到 H，2026-12-14）。之後學校教得更多，改這裡就好 */
+export const MAZE_LETTERS = 'ABCDEFGH'
+/** 數字小路：至少到 5；數學課開到 6 以上（教過的最大數字），這裡跟著開，最多 10 */
+export const NUM_MIN = 5
+export const NUM_TOP = 10
+/** 數字小路每一級最多幾顆石頭（再看數學教到哪裡）：小迷宮放不下 5 顆，從 3 顆開始 */
+export const NUM_CAP: Record<MazeLevel, number> = { 1: 3, 2: 3, 3: 4, 4: 4, 5: 5, 6: 10, 7: 10, 8: 10, 9: 10, 10: 10, 11: 10, 12: 10 }
+/** 字母迷宮每一級撿幾個字母 */
+export const LETTER_CAP: Record<MazeLevel, number> = { 1: 2, 2: 2, 3: 3, 4: 3, 5: 3, 6: 4, 7: 4, 8: 4, 9: 5, 10: 5, 11: 6, 12: 6 }
+/**
+ * 「找東西」的難度：要找的東西有多少放在岔路裡（不在起點到終點的那條路上）。第 1～5 級全部在路上（3 歲：沿著路走就會踩到）；
+ * 第 6 級以上越來越多要轉進岔路找；第 11、12 級（格子跟第 10 級一樣大）大部分在岔路裡、而且離路 ≥ 2 格。
+ */
+export const OFF_SHARE: Record<MazeLevel, number> = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 6: 0.25, 7: 0.3, 8: 0.4, 9: 0.5, 10: 0.5, 11: 0.7, 12: 0.85 }
 export interface MazeLevelSpec {
   cols: number
   rows: number
@@ -30,6 +53,8 @@ export interface MazeLevelSpec {
   /** 走完算「第一次就對」可以多走幾步（走進岔路再回來） */
   detour: number
   extra?: MazeExtra
+  /** extra 是 stars 的時候收集幾顆（沒寫：STAR_COUNT） */
+  stars?: number
 }
 /** 第一次就對可以多走幾步（第 1～5 級） */
 export const DETOUR = 2
@@ -38,6 +63,8 @@ export const DETOUR = 2
  * 1～5 級（T-156，3 歲）：最大 5×5、岔路最多 3 個。
  * 6～10 級（T-158，家長 2026-11-16：「迷宮太簡單了，大概可以玩到 4 歲或 5 歲的」）：長方形排滿橫的平板，最大 10×7（平板上一格約 75px）；
  * 岔路、死路、轉彎越來越多，路越來越長；第 9 級先拿鑰匙、第 10 級收集 3 顆星星。
+ * 11～12 級（T-171，家長 2026-12-14：他喜歡大迷宮、一直按「難一點」到最大）：格子不再放大（跟第 10 級一樣 10×7），
+ * 岔路多一點、星星 4 顆、5 顆；數字小路、字母迷宮的東西大多藏在岔路裡（OFF_SHARE）。
  */
 export const MAZE_LEVELS: Record<MazeLevel, MazeLevelSpec> = {
   1: { cols: 3, rows: 3, choices: 1, minLen: 5, detour: DETOUR },
@@ -50,6 +77,8 @@ export const MAZE_LEVELS: Record<MazeLevel, MazeLevelSpec> = {
   8: { cols: 8, rows: 5, minChoices: 4, choices: 7, minLen: 17, minTurns: 9, branchy: 0.25, detour: 6 },
   9: { cols: 9, rows: 6, minChoices: 4, choices: 8, minLen: 18, minTurns: 10, branchy: 0.25, detour: 6, extra: 'key' },
   10: { cols: 10, rows: 7, minChoices: 5, choices: 10, minLen: 20, minTurns: 11, branchy: 0.25, detour: 8, extra: 'stars' },
+  11: { cols: 10, rows: 7, minChoices: 6, choices: 11, minLen: 21, minTurns: 11, branchy: 0.3, detour: 10, extra: 'stars', stars: 4 },
+  12: { cols: 10, rows: 7, minChoices: 6, choices: 12, minLen: 22, minTurns: 12, branchy: 0.3, detour: 12, extra: 'stars', stars: 5 },
 }
 /** 收集幾顆星星（第 10 級） */
 export const STAR_COUNT = 3
@@ -172,10 +201,16 @@ export interface Maze {
   goal: number
   /** 最短的路（起點到終點，含頭尾） */
   path: number[]
-  /** 第 9、10 級：鑰匙 key、星星 stars */
+  /** 第 9 級以上的一般迷宮：鑰匙 key、星星 stars（數字小路、字母迷宮沒有） */
   extra?: MazeExtra
-  /** 要先拿到的東西在哪幾格（鑰匙 1 格、星星 STAR_COUNT 格；沒有：空陣列） */
+  /** 哪一種迷宮（T-171）；舊的沒有這一欄：plain */
+  mode: MazeMode
+  /** 要先拿到的東西在哪幾格（鑰匙 1 格、星星幾格、數字石頭、字母；沒有：空陣列） */
   items: number[]
+  /** 數字小路、字母迷宮：每一格上的字（跟 items 同順序；數字小路照 1、2、3… 排好） */
+  labels?: string[]
+  /** 要照 items 的順序拿（數字小路） */
+  ordered?: boolean
   /** 拿完全部 items 再到終點最少要走幾步（沒有 items：path.length − 1） */
   tour: number
   theme: ThemeId
@@ -353,19 +388,41 @@ export function bestTour(m: Pick<Maze, 'cols' | 'rows' | 'links'>, from: number,
   return best
 }
 
+/** 照順序走過 order 再到 goal 要幾步 */
+export function orderLen(m: Pick<Maze, 'cols' | 'rows' | 'links'>, from: number, order: readonly number[], goal: number): number {
+  let len = 0
+  let c = from
+  for (const x of [...order, goal]) {
+    len += distances(m, c)[x]
+    c = x
+  }
+  return len
+}
+
 /** 還沒拿的東西（got：已經拿到的格子） */
 export const leftItems = (m: Pick<Maze, 'items'>, got: readonly number[]) => m.items.filter((c) => !got.includes(c))
 /** 東西都拿到了：走到終點就算走完 */
 export const readyFor = (m: Pick<Maze, 'items'>, got: readonly number[]) => leftItems(m, got).length === 0
+/** 數字小路：下一顆要踩的石頭（格子；都踩完了、或不用照順序：-1） */
+export const nextInOrder = (m: Pick<Maze, 'items' | 'ordered'>, got: readonly number[]) => (m.ordered ? (leftItems(m, got)[0] ?? -1) : -1)
+/** 走到 c 能不能拿：是還沒拿的東西，而且（數字小路）是下一顆 */
+export const canTake = (m: Pick<Maze, 'items' | 'ordered'>, got: readonly number[], c: number) => m.items.includes(c) && !got.includes(c) && (!m.ordered || nextInOrder(m, got) === c)
 
-/** 現在要去哪一格：還有東西沒拿就去最順路的那一個，拿完了去終點 */
-export function targetOf(m: Pick<Maze, 'cols' | 'rows' | 'links' | 'goal' | 'items'>, at: number, got: readonly number[]): number {
+/** 現在要去哪一格：還有東西沒拿就去最順路的那一個（數字小路：下一顆），拿完了去終點 */
+export function targetOf(m: Pick<Maze, 'cols' | 'rows' | 'links' | 'goal' | 'items' | 'ordered'>, at: number, got: readonly number[]): number {
   const left = leftItems(m, got)
-  return left.length ? bestTour(m, at, left, m.goal).order[0] : m.goal
+  if (!left.length) return m.goal
+  if (m.ordered) return left[0]
+  // 東西很多（第 11、12 級的字母 6 個）：排列太多，先去最近的
+  if (left.length > 6) {
+    const d = distances(m, at)
+    return left.reduce((a, b) => (d[b] < d[a] ? b : a))
+  }
+  return bestTour(m, at, left, m.goal).order[0]
 }
 
 /** 發呆提示、示範「往這裡走」：往現在要去的那一格走的下一格；已經在終點而且東西都拿了：-1 */
-export function nextStep(m: Pick<Maze, 'cols' | 'rows' | 'links' | 'goal' | 'items'>, at: number, got: readonly number[]): number {
+export function nextStep(m: Pick<Maze, 'cols' | 'rows' | 'links' | 'goal' | 'items' | 'ordered'>, at: number, got: readonly number[]): number {
   const p = shortest(m, at, targetOf(m, at, got))
   return p.length > 1 ? p[1] : -1
 }
@@ -374,13 +431,13 @@ export function nextStep(m: Pick<Maze, 'cols' | 'rows' | 'links' | 'goal' | 'ite
  * 第 9、10 級要先拿的東西放哪：不在主要的路上（離路 ≥ ITEM_OFF 格，要轉進岔路才拿得到），從路上起點、終點以外的地方岔出去；
  * 盡量放在死路的盡頭。星星彼此至少隔 3 格。放不下：null（換一個迷宮）。
  */
-export function placeItems(m: Pick<Maze, 'cols' | 'rows' | 'links'>, path: number[], extra: MazeExtra, rnd: Rnd): number[] | null {
+export function placeItems(m: Pick<Maze, 'cols' | 'rows' | 'links'>, path: number[], extra: MazeExtra, rnd: Rnd, stars?: number): number[] | null {
   const { off, root } = offPath(m, path)
   const start = path[0]
   const goal = path[path.length - 1]
   const cells = Array.from({ length: m.cols * m.rows }, (_, c) => c).filter((c) => off[c] >= ITEM_OFF && root[c] !== start && root[c] !== goal)
   const ends = cells.filter((c) => degree(m.links, c) === 1)
-  const need = extra === 'key' ? 1 : STAR_COUNT
+  const need = extra === 'key' ? 1 : (stars ?? STAR_COUNT)
   const pool = ends.length >= need ? ends : cells
   if (extra === 'key') return pool.length ? [pick(pool, rnd)] : null
   const out: number[] = []
@@ -399,12 +456,103 @@ export function fitsLevel(level: MazeLevel, m: Pick<Maze, 'cols' | 'rows' | 'lin
   return m.path.length >= L.minLen && ch <= L.choices && ch >= (L.minChoices ?? 0) && turnsOf(m.cols, m.rows, m.path) >= (L.minTurns ?? 0)
 }
 
+/** 數字小路、字母迷宮這一級要找幾個、幾個放在岔路裡（第 6 級以上至少 1 個） */
+export function findPlan(level: MazeLevel, mode: 'numbers' | 'letters', numMax = NUM_MIN): { count: number; off: number; minOff: number } {
+  const count = mode === 'numbers' ? Math.min(numCap(numMax), NUM_CAP[level]) : Math.min(MAZE_LETTERS.length, LETTER_CAP[level])
+  const share = OFF_SHARE[level]
+  const off = share > 0 ? Math.max(1, Math.min(count, Math.round(count * share))) : 0
+  return { count, off, minOff: level > BIG_LEVEL ? 2 : 1 }
+}
+const numCap = (n: number) => Math.min(NUM_TOP, Math.max(NUM_MIN, Math.floor(n)))
+
+/**
+ * 數字小路到幾（T-171）：跟著數學課教過的最大數字（kv lesson:math 的 next − 1），至少 5、最多 10。
+ * 數學 1～5 還沒熟練就停在 5；熟練了開 6、上過 6 以後這裡也有 6（T-172 改的是熟練的條件，這裡只讀 next）。
+ */
+export function numMaxOf(math: { next?: unknown } | null | undefined): number {
+  const next = typeof math?.next === 'number' && Number.isFinite(math.next) ? math.next : 1
+  return numCap(next - 1)
+}
+
+/**
+ * 字母迷宮撿哪幾個字母（MAZE_LETTERS 裡、不重複，照 ABC 排好）。今天英文課上的字母在 MAZE_LETTERS 裡：一定有它。
+ * 不跟上一次完全一樣（字母 ≥ 一半的時候盡量換掉一個）。
+ */
+export function pickLetters(count: number, rnd: Rnd = Math.random, today?: string, last?: readonly string[]): string[] {
+  const pool = MAZE_LETTERS.split('')
+  const n = Math.min(count, pool.length)
+  const t = today?.toUpperCase()
+  for (let k = 0; k < 8; k++) {
+    const out = t && pool.includes(t) ? [t] : []
+    const rest = pool.filter((l) => !out.includes(l))
+    while (out.length < n) out.push(rest.splice(ri(rest.length, rnd), 1)[0])
+    out.sort()
+    if (!last || out.join('') !== [...last].sort().join('') || n >= pool.length) return out
+  }
+  return pool.slice(0, n)
+}
+
+/**
+ * 數字小路、字母迷宮的東西放哪（不放在起點、終點）：off 個放在岔路裡（離路 ≥ minOff 格，盡量是死路的盡頭），其他放在起點到終點的路上；
+ * 彼此至少隔 2 格，放不下就放寬成不同格就好；岔路不夠就放回路上。
+ * 回傳的格子照「一路走過去會先遇到的順序」排好（路上的先後、同一條岔路裡近的先）：數字小路 1、2、3… 就照這個順序，踩起來是順路的。
+ */
+export function placeFinds(m: Pick<Maze, 'cols' | 'rows' | 'links'>, path: number[], count: number, off: number, minOff: number, rnd: Rnd): number[] {
+  const { off: offBy, root } = offPath(m, path)
+  const start = path[0]
+  const goal = path[path.length - 1]
+  const n = Math.min(count, m.cols * m.rows - 2)
+  const dists = new Map<number, number[]>()
+  const dist = (a: number, b: number) => {
+    if (!dists.has(a)) dists.set(a, distances(m, a))
+    return dists.get(a)![b]
+  }
+  const out: number[] = []
+  const take = (pool: number[], want: number, gap: number) => {
+    const left = pool.filter((c) => !out.includes(c))
+    while (want > 0 && left.length) {
+      const c = left.splice(ri(left.length, rnd), 1)[0]
+      if (out.every((x) => dist(x, c) >= gap)) {
+        out.push(c)
+        want--
+      }
+    }
+  }
+  const all = Array.from({ length: m.cols * m.rows }, (_, c) => c).filter((c) => c !== start && c !== goal)
+  const offCells = all.filter((c) => offBy[c] >= minOff)
+  const ends = offCells.filter((c) => degree(m.links, c) === 1)
+  const onPath = path.slice(1, -1)
+  const wantOff = Math.min(off, n)
+  take(ends, wantOff, 2)
+  take(offCells, wantOff - out.length, 2)
+  take(onPath, n - out.length, 2)
+  take(onPath, n - out.length, 1)
+  take(all.filter((c) => offBy[c] >= 1), n - out.length, 2)
+  take(all, n - out.length, 1)
+  const at = new Map(path.map((c, i) => [c, i]))
+  return out.sort((a, b) => at.get(root[a])! - at.get(root[b])! || offBy[a] - offBy[b])
+}
+
 /**
  * 出一個迷宮：大小照級數，路夠長、岔路和轉彎在這一級的範圍內，不跟最近幾個一樣；起點、終點、主題、終點的東西、恐龍都隨機
  * （主題、終點的東西不跟上一次一樣）。第 9、10 級另外放鑰匙／星星。找不到完全符合的（極少見）：用最接近的那一個。
  */
-export function makeMaze(level: MazeLevel, recent: { sigs?: readonly string[]; theme?: string; goal?: string } = {}, rnd: Rnd = Math.random): Maze {
+export interface MazeOpts {
+  /** 哪一種（沒給：plain） */
+  mode?: MazeMode
+  /** 數字小路到幾（numMaxOf，沒給：5） */
+  numMax?: number
+  /** 今天英文課上的字母（字母迷宮一定放它） */
+  letter?: string
+  /** 上一次字母迷宮撿的字母（不要完全一樣） */
+  lastLetters?: readonly string[]
+}
+
+export function makeMaze(level: MazeLevel, recent: { sigs?: readonly string[]; theme?: string; goal?: string } = {}, rnd: Rnd = Math.random, opts: MazeOpts = {}): Maze {
   const L = MAZE_LEVELS[level]
+  const mode = opts.mode ?? 'plain'
+  // 數字小路、字母迷宮不放鑰匙、星星（一次只找一種東西，LOAD-1）
+  const extra = mode === 'plain' ? L.extra : undefined
   const { cols, rows, choices, minLen } = L
   // 第 9、10 級的 sig 後面多了鑰匙、星星的位置：比的時候只比迷宮本身
   const avoid = new Set((recent.sigs ?? []).slice(-RECENT_MAZES).map((x) => x.split(':').slice(0, 3).join(':')))
@@ -428,8 +576,8 @@ export function makeMaze(level: MazeLevel, recent: { sigs?: readonly string[]; t
     const score = miss(links, path)
     if (best && score >= best.score) continue
     let items: number[] = []
-    if (L.extra) {
-      const placed = placeItems({ cols, rows, links }, path, L.extra, rnd)
+    if (extra) {
+      const placed = placeItems({ cols, rows, links }, path, extra, rnd, L.stars)
       if (!placed) continue
       items = placed
     }
@@ -455,8 +603,26 @@ export function makeMaze(level: MazeLevel, recent: { sigs?: readonly string[]; t
   const theme = pick(THEME_IDS.filter((t) => t !== recent.theme), rnd)
   // 終點的東西：對得上主題的那幾樣裡挑，不跟上一次一樣
   const goalId = pick(THEMES[theme].goals.filter((g) => g !== recent.goal), rnd)
-  const { links, start, goal, path, items } = best
-  const tour = items.length ? bestTour({ cols, rows, links }, start, items, goal).len : path.length - 1
+  const { links, start, goal, path } = best
+  let items = best.items
+  let labels: string[] | undefined
+  if (mode !== 'plain') {
+    const fp = findPlan(level, mode, opts.numMax)
+    items = placeFinds({ cols, rows, links }, path, fp.count, fp.off, fp.minOff, rnd)
+    if (mode === 'numbers') labels = items.map((_, i) => String(i + 1))
+    else {
+      // 字母：放的位置隨機（不用照順序撿）
+      const ls = pickLetters(items.length, rnd, opts.letter, opts.lastLetters)
+      const shuffled = [...ls]
+      for (let i = shuffled.length - 1; i > 0; i--) {
+        const j = ri(i + 1, rnd)
+        ;[shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]]
+      }
+      labels = shuffled
+    }
+  }
+  const ordered = mode === 'numbers'
+  const tour = !items.length ? path.length - 1 : ordered ? orderLen({ cols, rows, links }, start, items, goal) : items.length > 6 ? greedyLen({ cols, rows, links }, start, items, goal) : bestTour({ cols, rows, links }, start, items, goal).len
   return {
     level,
     cols,
@@ -465,14 +631,31 @@ export function makeMaze(level: MazeLevel, recent: { sigs?: readonly string[]; t
     start,
     goal,
     path,
-    ...(items.length && L.extra ? { extra: L.extra } : {}),
+    ...(items.length && extra ? { extra } : {}),
+    mode,
     items,
+    ...(labels ? { labels } : {}),
+    ...(ordered ? { ordered } : {}),
     tour,
     theme,
     goalId,
     dino: pick(WALKERS, rnd),
     sig: sigOf(cols, rows, links, start, goal) + (items.length ? `:${items.join('.')}` : ''),
   }
+}
+
+/** 東西很多時的路長（先去最近的）：跟 targetOf 的走法一樣 */
+function greedyLen(m: Pick<Maze, 'cols' | 'rows' | 'links'>, from: number, items: readonly number[], goal: number): number {
+  const left = [...items]
+  const order: number[] = []
+  let c = from
+  while (left.length) {
+    const d = distances(m, c)
+    const i = left.reduce((a, _, k) => (d[left[k]] < d[left[a]] ? k : a), 0)
+    c = left.splice(i, 1)[0]
+    order.push(c)
+  }
+  return orderLen(m, from, order, goal)
 }
 
 /**
@@ -524,6 +707,12 @@ export interface MazeState extends LevelState {
   sigs: string[]
   theme?: string
   goal?: string
+  /** 下一個出哪一種（T-171：plain → numbers → letters 輪流）。舊的進度沒有：已經走過迷宮的從數字小路開始（新東西先來），新的從一般的開始 */
+  mode?: MazeMode
+  /** 已經示範過的玩法（數字小路、字母迷宮第一次各示範一次） */
+  modes?: MazeMode[]
+  /** 上一次字母迷宮撿的字母 */
+  letters?: string[]
 }
 
 export function normalizeMaze(raw: unknown): MazeState {
@@ -532,18 +721,37 @@ export function normalizeMaze(raw: unknown): MazeState {
   const recent = Array.isArray(o.recent) ? o.recent.filter((x) => x && typeof x.date === 'string').map((x) => ({ date: x.date, ok: !!x.ok })) : []
   const taught = Array.isArray(o.taught) ? o.taught.filter((x) => Number.isInteger(x)) : []
   const sigs = Array.isArray(o.sigs) ? o.sigs.filter((x) => typeof x === 'string').slice(-RECENT_MAZES) : []
-  return { level, recent, taught, sigs, ...(typeof o.theme === 'string' ? { theme: o.theme } : {}), ...(typeof o.goal === 'string' ? { goal: o.goal } : {}) }
+  const isMode = (x: unknown): x is MazeMode => MAZE_MODES.includes(x as MazeMode)
+  const mode: MazeMode = isMode(o.mode) ? o.mode : sigs.length ? 'numbers' : 'plain'
+  const modes = Array.isArray(o.modes) ? [...new Set(o.modes.filter(isMode))] : []
+  const letters = Array.isArray(o.letters) ? o.letters.filter((x) => typeof x === 'string' && MAZE_LETTERS.includes(x) && x.length === 1) : []
+  return {
+    level,
+    recent,
+    taught,
+    sigs,
+    ...(typeof o.theme === 'string' ? { theme: o.theme } : {}),
+    ...(typeof o.goal === 'string' ? { goal: o.goal } : {}),
+    mode,
+    modes,
+    ...(letters.length ? { letters } : {}),
+  }
 }
+
+/** 這一種的下一種（輪流） */
+export const nextMode = (m: MazeMode): MazeMode => MAZE_MODES[(MAZE_MODES.indexOf(m) + 1) % MAZE_MODES.length]
 
 /**
  * 走完一個：記住這個迷宮、照結果升降級。
  * T-158（家長 2026-11-16：孩子覺得太簡單）：自己走、順利走完（smooth：第一次就對、而且沒有走很久）直接升一級；
  * 其他照邏輯遊戲同一套（最近 8 個 7 個對、分 3 天升一級；最近 6 個 ≤ 3 個對退一級）。已經有的進度照用，不重設。
  */
-export function afterMaze(s: MazeState, m: Pick<Maze, 'sig' | 'theme' | 'goalId'>, r: { date: string; ok: boolean; counted: boolean; smooth?: boolean }): MazeState {
+export function afterMaze(s: MazeState, m: Pick<Maze, 'sig' | 'theme' | 'goalId'> & Partial<Pick<Maze, 'mode' | 'labels'>>, r: { date: string; ok: boolean; counted: boolean; smooth?: boolean }): MazeState {
   const sigs = [...s.sigs.filter((x) => x !== m.sig), m.sig].slice(-RECENT_MAZES)
   const lv = r.counted && r.ok && r.smooth && s.level < MAZE_MAX ? { ...s, level: s.level + 1, recent: [] } : stepLevel(s, { date: r.date, first: r.ok, counted: r.counted }, MAZE_MAX)
-  return { ...s, ...lv, sigs, theme: m.theme, goal: m.goalId }
+  // T-171：走完一個就換下一種（中途離開的不換，下次還是同一種）
+  const mode = nextMode(m.mode ?? 'plain')
+  return { ...s, ...lv, sigs, theme: m.theme, goal: m.goalId, mode, ...(m.mode === 'letters' && m.labels ? { letters: [...m.labels].sort() } : {}) }
 }
 
 /** 孩子在「再一個」那裡自己選「難一點」：往上跳一級（最高 MAZE_MAX），這一級的紀錄重新算 */
@@ -581,7 +789,9 @@ export const mazeSmooth = (r: { ok: boolean; ms: number; shortest: number }) => 
 
 /**
  * 示範（手帶著恐龍走一步）只在新的玩法第一次出現時做：一般的迷宮教過一次就好（T-158 以前每一級都示範一次，示範的那一個不算升級），
- * 第 9 級的鑰匙、第 10 級的星星第一次各示範一次。
+ * 第 9 級的鑰匙、第 10 級的星星第一次各示範一次（第 11、12 級也是星星，不再示範）。
+ * T-171：數字小路、字母迷宮第一次各示範一次（記在 modes）。
  */
 export const demoKind = (level: MazeLevel) => MAZE_LEVELS[level].extra ?? 'plain'
-export const needsDemo = (taught: readonly number[], level: MazeLevel) => !taught.some((l) => l >= 1 && l <= MAZE_MAX && demoKind(l as MazeLevel) === demoKind(level))
+export const needsDemo = (taught: readonly number[], level: MazeLevel, mode: MazeMode = 'plain', modes: readonly MazeMode[] = []) =>
+  mode !== 'plain' ? !modes.includes(mode) : !taught.some((l) => l >= 1 && l <= MAZE_MAX && demoKind(l as MazeLevel) === demoKind(level))

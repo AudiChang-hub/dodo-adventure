@@ -5,6 +5,8 @@
 // 手指拖過去／點格子的走法（walkTo）不會穿牆；升降級照邏輯遊戲同一套；台詞都有。
 // T-158（迷宮加難度到 4～5 歲）：10 級、越高越大、路越長、岔路和轉彎越多；第 9 級鑰匙、第 10 級星星一定走得到、要繞進岔路才拿得到；
 // 照提示走一定拿完再到終點；順利走完直接升一級、「難一點」往上跳一級、示範只在新玩法第一次。
+// T-171（家長 2026-12-14）：第 11、12 級格子不再變大（10×7）、星星 4、5 顆；數字小路、字母迷宮跟一般的輪流出：
+// 數字照數學課教到哪（至少 5、最多 10）、照順序踩才算、照提示走步數 = 最短；字母只用 A～H、今天英文課的字母一定在；東西越高級越多藏在岔路裡。
 import assert from 'node:assert/strict'
 import { problemsOf } from '../src/art/storybook/layout'
 import { GRID, OK_WRONGS, PUZZLE_MAX, PUZZLE_PICS, RECENT_PICS, afterPuzzle, normalizePuzzle, picOf, pickPic, puzzleRound, puzzleSkill, themeOf, trayOrder, type PuzzleLevel } from '../src/games/puzzle/plan'
@@ -51,6 +53,20 @@ import {
   shortest,
   turnsOf,
   walkTo,
+  BIG_LEVEL,
+  LETTER_CAP,
+  MAZE_LETTERS,
+  MAZE_MODES,
+  NUM_CAP,
+  NUM_MIN,
+  NUM_TOP,
+  canTake,
+  findPlan,
+  nextInOrder,
+  nextMode,
+  numMaxOf,
+  orderLen,
+  pickLetters,
   type MazeLevel,
 } from '../src/games/maze/plan'
 import { MASTER_OF } from '../src/games/logic/sort-plan'
@@ -63,7 +79,7 @@ import { EMOJI } from '../src/art/emoji.generated'
 import { ITEMS } from '../src/art/storybook/meta'
 import { existsSync } from 'node:fs'
 import { picLineKey } from '../src/games/puzzle/lines'
-import { findKey, gotKey } from '../src/games/maze/lines'
+import { findKey, gotKey, letterKey, numFindKey, numKey } from '../src/games/maze/lines'
 import { EMOJI } from '../src/art/emoji.generated'
 
 function seeded(seed: number) {
@@ -210,6 +226,8 @@ function main() {
         assert.equal(m.cols, L.cols)
         assert.equal(m.rows, L.rows)
         assert.ok(lv <= 5 ? m.cols <= 5 && m.rows <= 5 : m.cols <= 10 && m.rows <= 7, '第 1～5 級最大 5×5、最高 10×7')
+        if (lv > BIG_LEVEL) assert.ok(m.cols === MAZE_LEVELS[BIG_LEVEL].cols && m.rows === MAZE_LEVELS[BIG_LEVEL].rows, '第 10 級以上不再放大格子')
+        assert.equal(m.mode, 'plain')
         assert.ok(m.cols >= m.rows, '橫的平板：欄 ≥ 列')
         // 每一格都走得到（完美迷宮），終點一定走得到
         const dist = distances(m, m.start)
@@ -228,7 +246,7 @@ function main() {
         assert.ok(fitsLevel(lv as MazeLevel, m))
         // 鑰匙、星星（只有第 9、10 級）：個數對、不在起點終點、不在主要的路上（要繞進岔路）、一定走得到；最短的走法 = 拿完再到終點
         assert.equal(m.extra, L.extra, `第 ${lv} 級的玩法`)
-        assert.equal(m.items.length, L.extra === 'key' ? 1 : L.extra === 'stars' ? STAR_COUNT : 0, `第 ${lv} 級東西的個數`)
+        assert.equal(m.items.length, L.extra === 'key' ? 1 : L.extra === 'stars' ? (L.stars ?? STAR_COUNT) : 0, `第 ${lv} 級東西的個數`)
         assert.equal(new Set(m.items).size, m.items.length, '東西不放在同一格')
         const { off } = offPath(m, m.path)
         for (const c of m.items) {
@@ -255,17 +273,20 @@ function main() {
     const lvs = Array.from({ length: MAZE_MAX }, (_, i) => MAZE_LEVELS[(i + 1) as MazeLevel])
     for (let i = 1; i < lvs.length; i++) {
       assert.ok(lvs[i].cols * lvs[i].rows >= lvs[i - 1].cols * lvs[i - 1].rows, `第 ${i + 1} 級格子不比上一級少`)
+      assert.ok((lvs[i].extra === 'stars' ? (lvs[i].stars ?? STAR_COUNT) : 0) >= (lvs[i - 1].extra === 'stars' ? (lvs[i - 1].stars ?? STAR_COUNT) : 0), `第 ${i + 1} 級星星不比上一級少`)
       assert.ok(lvs[i].minLen > lvs[i - 1].minLen, `第 ${i + 1} 級路比上一級長`)
       assert.ok(lvs[i].choices >= lvs[i - 1].choices, `第 ${i + 1} 級岔路上限不比上一級少`)
       assert.ok((lvs[i].minChoices ?? 0) >= (lvs[i - 1].minChoices ?? 0) && (lvs[i].minTurns ?? 0) >= (lvs[i - 1].minTurns ?? 0))
     }
     assert.deepEqual(
       lvs.map((l) => l.extra ?? null),
-      [null, null, null, null, null, null, null, null, 'key', 'stars'],
+      [null, null, null, null, null, null, null, null, 'key', 'stars', 'stars', 'stars'],
     )
+    assert.equal(MAZE_MAX, 12)
+    assert.deepEqual([MAZE_LEVELS[11].stars, MAZE_LEVELS[12].stars], [4, 5])
     const top = MAZE_LEVELS[MAZE_MAX]
     assert.ok((558 - 20) / (top.rows + 0.24) >= 70 && (1200 - 240 - 16) / (top.cols + 0.24) >= 70, '最高級一格 ≥ 70px')
-    console.log(`ok 11 越高越難（最高 ${top.cols}×${top.rows}、路 ≥ ${top.minLen} 格、岔路 ${top.minChoices}～${top.choices}、轉彎 ≥ ${top.minTurns}），最高 2 級才有鑰匙、星星`)
+    console.log(`ok 11 越高越難（最高 ${top.cols}×${top.rows}、路 ≥ ${top.minLen} 格、岔路 ${top.minChoices}～${top.choices}、轉彎 ≥ ${top.minTurns}），第 9 級鑰匙、第 10～12 級星星 3～5 顆、第 10 級以上不再變大`)
   }
   {
     // 起點、終點會換（不是每次都在角落）
@@ -416,6 +437,135 @@ function main() {
     console.log(`ok 13 主題 ${THEME_IDS.length} 種、終點 ${GOAL_IDS.length} 種、角色 ${WALKERS.length} 個（圖示都是 App 已有的、裝飾不撞終點和星星鑰匙、400 個都輪得到）`)
   }
 
+  // ── T-171 數字小路、字母迷宮 ──
+  {
+    // 數字到幾：跟著數學課教過的最大數字（next − 1），至少 5、最多 10
+    assert.equal(numMaxOf(null), NUM_MIN)
+    assert.equal(numMaxOf({ next: 1 }), 5)
+    assert.equal(numMaxOf({ next: 6 }), 5, '數學還在等熟練（next 6）：還是 1～5')
+    assert.equal(numMaxOf({ next: 7 }), 6, '數學上過 6：這裡也有 6')
+    assert.equal(numMaxOf({ next: 11 }), NUM_TOP, '1～10 都上完：到 10')
+    assert.equal(numMaxOf({ next: 'x' }), 5, '壞資料：5')
+    // 每一級：石頭個數、照 1、2、3… 排、不在起點終點、都走得到；第 1～5 級都在路上，第 6 級以上有的藏在岔路裡
+    for (const numMax of [5, 7, 10]) {
+      for (let lv = 1; lv <= MAZE_MAX; lv++) {
+        const L = MAZE_LEVELS[lv as MazeLevel]
+        const fp = findPlan(lv as MazeLevel, 'numbers', numMax)
+        assert.equal(fp.count, Math.min(numMax, NUM_CAP[lv as MazeLevel]))
+        const rnd = seeded(500 + lv * 7 + numMax)
+        let offOk = 0
+        const N = 60
+        for (let k = 0; k < N; k++) {
+          const m = makeMaze(lv as MazeLevel, {}, rnd, { mode: 'numbers', numMax })
+          assert.equal(m.mode, 'numbers')
+          assert.equal(m.cols, L.cols, '大小照等級')
+          assert.equal(m.extra, undefined, '數字小路不放鑰匙、星星')
+          assert.ok(m.ordered)
+          assert.equal(m.items.length, fp.count, `第 ${lv} 級 ${fp.count} 顆石頭`)
+          assert.deepEqual(m.labels, Array.from({ length: fp.count }, (_, i) => String(i + 1)), '石頭是 1、2、3…')
+          assert.equal(new Set(m.items).size, m.items.length)
+          const dist = distances(m, m.start)
+          const { off } = offPath(m, m.path)
+          for (const c of m.items) assert.ok(c !== m.start && c !== m.goal && dist[c] > 0, '石頭不在起點、終點，走得到')
+          const offN = m.items.filter((c) => off[c] >= fp.minOff).length
+          if (lv <= 5) assert.equal(m.items.filter((c) => off[c] > 0).length, 0, '第 1～5 級的石頭都在路上')
+          if (offN >= fp.off) offOk++
+          assert.equal(m.tour, orderLen(m, m.start, m.items, m.goal), '最短：照順序踩完再到終點')
+          // 照提示走：照順序踩、步數 = 最短；踩到還沒輪到的不算
+          let at = m.start
+          let got: number[] = []
+          let steps = 0
+          while (!(at === m.goal && readyFor(m, got)) && steps <= 8 * m.cols * m.rows) {
+            at = nextStep(m, at, got)
+            steps++
+            if (m.items.includes(at) && !got.includes(at)) {
+              assert.ok(canTake(m, got, at), '照提示走：踩到的就是下一顆')
+              got = [...got, at]
+            }
+          }
+          assert.deepEqual(got, m.items, '照 1、2、3… 的順序踩')
+          assert.equal(steps, m.tour)
+        }
+        if (lv >= 6) assert.ok(offOk >= N * 0.9, `第 ${lv} 級（到 ${numMax}）至少 ${fp.off} 顆藏在岔路裡：${offOk}/${N}`)
+      }
+    }
+    // 照順序：只有下一顆拿得到
+    const m = makeMaze(6, {}, seeded(3), { mode: 'numbers', numMax: 5 })
+    assert.equal(nextInOrder(m, []), m.items[0])
+    assert.ok(canTake(m, [], m.items[0]) && !canTake(m, [], m.items[1]), '還沒踩 1 就踩 2：不算')
+    assert.ok(canTake(m, [m.items[0]], m.items[1]))
+    assert.ok(!readyFor(m, m.items.slice(0, -1)), '沒踩完：終點還沒開')
+    console.log('ok 14 數字小路：到幾跟著數學課（5～10）、石頭 1、2、3… 照順序踩才算、第 1～5 級在路上、第 6 級以上藏進岔路、照提示走步數 = 最短')
+  }
+  {
+    // 字母迷宮：只用 A～H、不重複；今天英文課的字母一定在；不跟上一次完全一樣
+    assert.equal(MAZE_LETTERS, 'ABCDEFGH')
+    const rnd = seeded(21)
+    for (let k = 0; k < 300; k++) {
+      const n = 1 + (k % 6)
+      const ls = pickLetters(n, rnd, k % 2 ? 'c' : undefined, ['A', 'B'])
+      assert.equal(ls.length, n)
+      assert.equal(new Set(ls).size, n)
+      for (const l of ls) assert.ok(MAZE_LETTERS.includes(l))
+      assert.deepEqual(ls, [...ls].sort(), '照 ABC 排')
+      if (k % 2) assert.ok(ls.includes('C'), '今天的字母 C 一定在')
+      if (n === 2) assert.notDeepEqual(ls, ['A', 'B'], '不跟上一次一樣')
+    }
+    assert.ok(!pickLetters(3, rnd, 'K').includes('K'), '今天的字母不在 A～H：不放')
+    for (let lv = 1; lv <= MAZE_MAX; lv++) {
+      const r = seeded(900 + lv)
+      for (let k = 0; k < 40; k++) {
+        const m = makeMaze(lv as MazeLevel, {}, r, { mode: 'letters', letter: 'E' })
+        assert.equal(m.mode, 'letters')
+        assert.ok(!m.ordered && !m.extra)
+        assert.equal(m.items.length, LETTER_CAP[lv as MazeLevel])
+        assert.equal(m.labels?.length, m.items.length)
+        assert.ok(m.labels!.includes('E'), '今天的字母在迷宮裡')
+        assert.equal(new Set(m.labels).size, m.items.length)
+        for (const c of m.items) assert.ok(c !== m.start && c !== m.goal)
+        // 照提示走：撿完再到終點，步數 = 最短
+        let at = m.start
+        let got: number[] = []
+        let steps = 0
+        while (!(at === m.goal && readyFor(m, got)) && steps <= 8 * m.cols * m.rows) {
+          at = nextStep(m, at, got)
+          steps++
+          if (m.items.includes(at) && !got.includes(at)) got = [...got, at]
+        }
+        assert.ok(readyFor(m, got) && at === m.goal)
+        assert.equal(steps, m.tour, `第 ${lv} 級照提示走 = 最短`)
+      }
+    }
+    console.log('ok 15 字母迷宮：只用 A～H、不重複、今天英文課的字母一定在、不跟上一次一樣、照提示走 = 最短')
+  }
+  {
+    // 輪流出：一般 → 數字小路 → 字母迷宮 → 一般；舊的進度從數字小路開始；中途離開不換
+    assert.deepEqual(MAZE_MODES, ['plain', 'numbers', 'letters'])
+    assert.equal(nextMode('plain'), 'numbers')
+    assert.equal(nextMode('letters'), 'plain')
+    assert.equal(normalizeMaze(null).mode, 'plain', '新的：從一般的開始')
+    assert.equal(normalizeMaze({ level: 10, sigs: ['10x7:abc:1>2'] }).mode, 'numbers', '已經走過迷宮：新東西先來')
+    assert.equal(normalizeMaze({ level: 10, mode: 'letters' }).mode, 'letters')
+    assert.equal(normalizeMaze({ mode: 'bogus' }).mode, 'plain')
+    let s = normalizeMaze({ level: 10, sigs: ['x'] })
+    const seen: string[] = []
+    for (let i = 0; i < 6; i++) {
+      const m = makeMaze(s.level as MazeLevel, { sigs: s.sigs, theme: s.theme, goal: s.goal }, seeded(60 + i), { mode: s.mode, lastLetters: s.letters })
+      seen.push(m.mode)
+      assert.equal(m.cols, 10, '大小照現在的等級（不重來）')
+      s = afterMaze(s, m, { date: '2026-12-14', ok: false, counted: false })
+      if (m.mode === 'letters') assert.deepEqual(s.letters, [...m.labels!].sort(), '記住這次撿的字母')
+    }
+    assert.deepEqual(seen, ['numbers', 'letters', 'plain', 'numbers', 'letters', 'plain'])
+    // 示範：數字小路、字母迷宮第一次各一次；一般的照舊
+    assert.ok(needsDemo([1], 10, 'numbers', []))
+    assert.ok(!needsDemo([1], 10, 'numbers', ['numbers']))
+    assert.ok(needsDemo([1], 3, 'letters', ['numbers']))
+    assert.ok(!needsDemo([1, 9, 10], 11, 'plain', []), '第 11 級的星星：教過了')
+    assert.deepEqual(normalizeMaze({ modes: ['numbers', 'x', 'numbers'] }).modes, ['numbers'])
+    console.log('ok 16 三種輪流出（舊進度從數字小路開始、大小照現在的等級）、數字小路和字母迷宮第一次各示範一次')
+  }
+
   // ── 家長區、台詞 ──
   {
     assert.equal(LOGIC_GAME_NAME['logic-puzzle'], '拼圖')
@@ -431,6 +581,18 @@ function main() {
     const keys = ['pz.intro', 'pz.ask', 'pz.look', 'pz.here', 'pz.praise', 'pz.again', 'mz.ask', 'mz.way', 'mz.again', 'mz.harder', 'mz.key.first', 'mz.key.got', 'mz.stars.first', 'mz.stars.got', 'lg.pick.intro', 'teach.watch.dodo', 'teach.turn.dodo', 'd.next.home']
     for (const p of PUZZLE_PICS) keys.push(picLineKey(p.id))
     for (const g of GOAL_IDS) keys.push(findKey(g), gotKey(g))
+    // T-171：數字小路、字母迷宮（英文、豆豆說、≤ 6 個字）
+    const t171 = ['mz.num.first', 'mz.abc.first', 'mz.harder.more']
+    for (let n = 1; n <= NUM_TOP; n++) t171.push(numKey(n), numFindKey(n))
+    for (const l of MAZE_LETTERS) t171.push(letterKey(l))
+    for (const k of t171) {
+      assert.ok(hasLine(k), `台詞：${k}`)
+      assert.ok(line(k).text.split(/\s+/).length <= 6, `${k} ≤ 6 個字`)
+      assert.ok(!/[\u4e00-\u9fff]/.test(line(k).text), `${k} 不念中文`)
+    }
+    assert.equal(line(numKey(3)).text, 'Three!')
+    assert.equal(line(letterKey('C')).text, 'C.')
+    keys.push(...t171)
     for (const k of keys) assert.ok(hasLine(k), `台詞：${k}`)
     console.log(`ok 10 台詞都有（${keys.length} 句）`)
   }

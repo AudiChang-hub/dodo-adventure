@@ -18,9 +18,10 @@ import { bedtimeIfDue } from '../../lib/session'
 import { useLive } from '../logic/kit'
 import { useTaps } from '../../ui/tap'
 import { MazeAnimal, MazeHarderArt, MazePickArt, Padlock } from './art'
-import { MAZE_COPLAY } from './coplay'
-import { findKey, gotKey } from './lines'
+import { MAZE_COPLAY, MAZE_COPLAY_MODE } from './coplay'
+import { findKey, gotKey, letterKey, numFindKey, numKey } from './lines'
 import {
+  BIG_LEVEL,
   DX,
   DY,
   GOALS,
@@ -28,6 +29,7 @@ import {
   MAZE_LEVELS,
   MAZE_MAX,
   afterMaze,
+  canTake,
   choicesOf,
   decoFor,
   dirOf,
@@ -40,17 +42,20 @@ import {
   mazeSkill,
   mazeSmooth,
   needsDemo,
+  nextInOrder,
   nextStep,
   readyFor,
   step,
+  targetOf,
   turnsOf,
   walkTo,
   type Maze as MazeData,
   type MazeLevel,
+  type MazeMode,
   type MazeState,
   type ThemeId,
 } from './plan'
-import { loadMaze, saveMaze } from './progress'
+import { loadMaze, loadMazeLinks, saveMaze } from './progress'
 import '../draw/tools.css'
 import './maze.css'
 
@@ -65,6 +70,12 @@ const SIDE_COL = 240
 /** 第 9、10 級要先拿的東西：鑰匙、星星（Fluent Emoji） */
 const ITEM_ICON = { key: 'key', stars: 'star' } as const
 const FIRST_LINE = { key: 'mz.key.first', stars: 'mz.stars.first' } as const
+/** 數字小路、字母迷宮（T-171）：開始、還沒找完就到終點時說的 */
+const MODE_LINE: Record<Exclude<MazeMode, 'plain'>, string> = { numbers: 'mz.num.first', letters: 'mz.abc.first' }
+/** 踩到還沒輪到的數字石頭：多久內不再問一次 Where is two? */
+const WRONG_SAY_MS = 2500
+/** 字母迷宮的字母卡顏色（淺色底、深色字，紙感螢幕上也看得清楚；跟字母一一對應，同一個字母每次一樣） */
+const LETTER_TINT: Record<string, string> = { A: '#F6C1B4', B: '#BFD8F2', C: '#F7DD94', D: '#C8E2B2', E: '#E4C9EE', F: '#F9CFA0', G: '#B7E1DA', H: '#F3C4D6' }
 
 /** 主題的顏色：背景（牆）、走道（淺色，跟背景明暗拉開，紙感螢幕上也看得清楚） */
 const THEME_LOOK: Record<ThemeId, { bg: string; edge: string; path: string; pathEdge: string }> = {
@@ -92,14 +103,18 @@ const THEME_LOOK: Record<ThemeId, { bg: string; edge: string; path: string; path
 export function Maze() {
   const [maze, setMaze] = useState<MazeData | null>(null)
   const prog = useRef<MazeState | null>(null)
+  /** 數字小路到幾、今天英文課的字母（T-171，進來時讀一次） */
+  const links = useRef<{ numMax: number; letter?: string }>({ numMax: 5 })
   const [n, setN] = useState(0)
   const [resting, setResting] = useState(false)
-  const make = (p: MazeState) => makeMaze(p.level as MazeLevel, { sigs: p.sigs, theme: p.theme, goal: p.goal })
+  const make = (p: MazeState) =>
+    makeMaze(p.level as MazeLevel, { sigs: p.sigs, theme: p.theme, goal: p.goal }, Math.random, { mode: p.mode, numMax: links.current.numMax, letter: links.current.letter, lastLetters: p.letters })
   useEffect(() => {
     let on = true
-    void loadMaze().then((p) => {
+    void Promise.all([loadMaze(), loadMazeLinks().catch(() => links.current)]).then(([p, l]) => {
       if (!on || prog.current) return
       prog.current = p
+      links.current = l
       setMaze(make(p))
     })
     return () => {
@@ -122,7 +137,7 @@ export function Maze() {
     again()
   }
   return (
-    <Shell station="logic" mood="idle" onExit={() => go({ name: 'logic' }, { back: true })} hideHost hintText={resting ? MAZE_COPLAY.now : MAZE_COPLAY.play}>
+    <Shell station="logic" mood="idle" onExit={() => go({ name: 'logic' }, { back: true })} hideHost hintText={resting ? MAZE_COPLAY.now : maze && maze.mode !== 'plain' ? MAZE_COPLAY_MODE[maze.mode] : MAZE_COPLAY.play}>
       {maze && prog.current && <MazeView key={n} maze={maze} prog={prog} onDone={() => setResting(true)} onAgain={again} onHarder={harder} resting={resting} />}
     </Shell>
   )
@@ -195,7 +210,10 @@ const Board = memo(function Board({ maze }: { maze: MazeData }) {
 type HandState = { x: number; y: number; tap: number } | null
 
 function MazeView({ maze, prog, onDone, onAgain, onHarder, resting }: { maze: MazeData; prog: { current: MazeState | null }; onDone: () => void; onAgain: () => void; onHarder: () => void; resting: boolean }) {
-  const { level, cols, rows, start, goal, goalId, dino, extra, items } = maze
+  const { level, cols, rows, start, goal, goalId, dino, extra, items, mode, labels } = maze
+  /** 開始、還沒拿完就到終點時說的：鑰匙、星星、數字石頭、字母 */
+  const firstLine = extra ? FIRST_LINE[extra] : mode !== 'plain' ? MODE_LINE[mode] : null
+  const labelOf = (c: number) => labels?.[items.indexOf(c)] ?? ''
   const PAD = padOf(rows)
   const live = useLive()
   const flow = useFlow()
@@ -244,6 +262,8 @@ function MazeView({ maze, prog, onDone, onAgain, onHarder, resting }: { maze: Ma
   const [got, setGot] = useState<number[]>([])
   /** 東西沒拿完就走到終點：終點搖一下 */
   const [nudge, setNudge] = useState(0)
+  /** 數字小路：踩到還沒輪到的石頭，那一顆搖一下（不算錯） */
+  const [wig, setWig] = useState<{ c: number; k: number } | null>(null)
 
   const st = useRef({
     at: start,
@@ -265,8 +285,10 @@ function MazeView({ maze, prog, onDone, onAgain, onHarder, resting }: { maze: Ma
     pid: -1,
     lastBump: -1,
     got: [] as number[],
+    /** 上一次問 Where is two? 的時間 */
+    wrongAt: 0,
   })
-  const [firstTime] = useState(() => (prog.current ? needsDemo(prog.current.taught, level) : false))
+  const [firstTime] = useState(() => (prog.current ? needsDemo(prog.current.taught, level, mode, prog.current.modes) : false))
 
   const pct = (p: { x: number; y: number }) => {
     const g = geo.current
@@ -277,7 +299,11 @@ function MazeView({ maze, prog, onDone, onAgain, onHarder, resting }: { maze: Ma
   const startIdle = () => {
     setTurn(true)
     idle.start({
-      repeat: () => void say('mz.ask'),
+      // 數字小路：再問一次下一顆在哪（Where is two?）
+      repeat: () => {
+        const nx = nextInOrder(maze, st.current.got)
+        void say(nx >= 0 ? numFindKey(Number(labelOf(nx))) : 'mz.ask')
+      },
       hint: () => {
         // 發呆：手指著下一格、那一格亮起來（不說話）；之後走完記成一起做。第 9、10 級：往還沒拿的鑰匙、星星走
         const nx = nextStep(maze, st.current.at, st.current.got)
@@ -300,7 +326,7 @@ function MazeView({ maze, prog, onDone, onAgain, onHarder, resting }: { maze: Ma
     void logAttempt({
       station: 'logic',
       game: MAZE_GAME,
-      itemId: `maze:${cols}x${rows}:${goalId}`,
+      itemId: mode === 'plain' ? `maze:${cols}x${rows}:${goalId}` : `maze:${cols}x${rows}:${mode}:${goalId}`,
       skill: mazeSkill(level),
       phase,
       level,
@@ -370,12 +396,28 @@ function MazeView({ maze, prog, onDone, onAgain, onHarder, resting }: { maze: Ma
     setGlow(null)
     setHand(null)
     if (items.includes(c) && !s.got.includes(c)) {
+      if (!canTake(maze, s.got, c)) {
+        // 數字小路（T-171）：踩到還沒輪到的石頭，石頭搖一下、問下一顆在哪（不算錯、不扣分）
+        setWig({ c, k: performance.now() })
+        sfx.tap()
+        const now = performance.now()
+        const nx = nextInOrder(maze, s.got)
+        if (nx >= 0 && now - s.wrongAt > WRONG_SAY_MS) {
+          s.wrongAt = now
+          void say(numFindKey(Number(labelOf(nx))))
+        }
+        return
+      }
       // 拿到鑰匙、星星（T-158）：叮一聲；鑰匙、最後一顆星星再說一句
       s.got = [...s.got, c]
       setGot(s.got)
       sfx.pop()
-      if (extra === 'key') void say('mz.key.got')
-      else if (readyFor(maze, s.got)) void say('mz.stars.got')
+      const all = readyFor(maze, s.got)
+      // 數字小路：念 One!、Two!…；字母迷宮：念字母名字（T-171）。都找到了：再說一次要去拿什麼（終點亮起來）
+      if (mode === 'numbers') void (all ? say(numKey(Number(labelOf(c))), findKey(goalId)) : say(numKey(Number(labelOf(c)))))
+      else if (mode === 'letters') void (all ? say(letterKey(labelOf(c)), findKey(goalId)) : say(letterKey(labelOf(c))))
+      else if (extra === 'key') void say('mz.key.got')
+      else if (all) void say('mz.stars.got')
       return
     }
     sfx.tap()
@@ -400,7 +442,7 @@ function MazeView({ maze, prog, onDone, onAgain, onHarder, resting }: { maze: Ma
         s.moving = false
         setNudge((k) => k + 1)
         setHop((k) => k + 1)
-        if (extra) void say(FIRST_LINE[extra])
+        if (firstLine) void say(firstLine)
         startIdle()
         return
       }
@@ -455,11 +497,12 @@ function MazeView({ maze, prog, onDone, onAgain, onHarder, resting }: { maze: Ma
     const t0 = performance.now()
     await say(findKey(goalId))
     if (!ok()) return
-    if (extra) {
-      // 第一次有鑰匙、星星：手先指著它（亮起來），說「先去拿」
-      setGlow(items[0])
-      showHand(items[0], true)
-      await say(FIRST_LINE[extra])
+    if (firstLine && items.length) {
+      // 第一次有鑰匙、星星、數字石頭、字母：手先指著（數字小路是 1，其他是最順路的那一個），說「先去拿」
+      const first = maze.ordered ? items[0] : targetOf(maze, s.at, s.got)
+      setGlow(first)
+      showHand(first, true)
+      await say(firstLine)
       if (!ok()) return
       await wait(600)
       if (!ok()) return
@@ -476,7 +519,9 @@ function MazeView({ maze, prog, onDone, onAgain, onHarder, resting }: { maze: Ma
     if (!ok()) return
     showHand(nx, false)
     stepTo(nx, false)
-    await say('mz.way')
+    // 這一步剛好踩到石頭、撿到字母（T-171）：讓 One!、A. 念完，不再說 This way!
+    if (s.got.includes(nx)) await wait(1100)
+    else await say('mz.way')
     if (!ok()) return
     await wait(PACE.DEMO_HOLD)
     if (!ok()) return
@@ -485,7 +530,11 @@ function MazeView({ maze, prog, onDone, onAgain, onHarder, resting }: { maze: Ma
     if (!ok()) return
     void logTeach({ station: 'logic', game: MAZE_GAME, itemId: `maze:${cols}x${rows}:${goalId}`, skill: mazeSkill(level), level, ms: Math.round(performance.now() - t0) })
     const p = prog.current
-    if (p && !p.taught.includes(level)) {
+    if (p && mode !== 'plain' && !(p.modes ?? []).includes(mode)) {
+      // 數字小路、字母迷宮示範過了（T-171）
+      prog.current = { ...p, modes: [...(p.modes ?? []), mode] }
+      void saveMaze(prog.current)
+    } else if (p && mode === 'plain' && !p.taught.includes(level)) {
       prog.current = { ...p, taught: [...p.taught, level] }
       void saveMaze(prog.current)
     }
@@ -512,8 +561,8 @@ function MazeView({ maze, prog, onDone, onAgain, onHarder, resting }: { maze: Ma
         const ok = flow.begin(live)
         await say(findKey(goalId))
         if (!ok() || s.ended) return
-        if (extra && !readyFor(maze, s.got)) {
-          await say(FIRST_LINE[extra])
+        if (firstLine && !readyFor(maze, s.got)) {
+          await say(firstLine)
           if (!ok() || s.ended) return
         }
         startIdle()
@@ -589,7 +638,8 @@ function MazeView({ maze, prog, onDone, onAgain, onHarder, resting }: { maze: Ma
     }
     setHarderOn(true)
     setHarderSaid(true)
-    void say('mz.harder').then(() => {
+    // 第 10 級以上格子不再變大（T-171）：「難一點」是要找的東西變多
+    void say(lv >= BIG_LEVEL ? 'mz.harder.more' : 'mz.harder').then(() => {
       if (!on) return
       setHarderSaid(false)
       setChoicesOn(true)
@@ -625,7 +675,9 @@ function MazeView({ maze, prog, onDone, onAgain, onHarder, resting }: { maze: Ma
       data-sig={maze.sig}
       data-theme={maze.theme}
       data-extra={extra}
+      data-mode={mode}
       data-items={items.join(',') || undefined}
+      data-labels={labels?.join(',') || undefined}
       data-got={got.join(',') || undefined}
       data-demo={demo ? '1' : undefined}
       data-turn={turn ? '1' : undefined}
@@ -649,6 +701,45 @@ function MazeView({ maze, prog, onDone, onAgain, onHarder, resting }: { maze: Ma
             {Array.from({ length: cols * rows }, (_, c) => (
               <span key={c} className="mz-cell" data-cell={c} style={{ left: centerOf(c).x - cs / 2, top: centerOf(c).y - cs / 2, width: cs, height: cs }} />
             ))}
+            {/* 數字小路（T-171）：石頭上寫 1、2、3…，踩過的變金色（留在地上，看得出數到哪裡）；踩到還沒輪到的搖一下 */}
+            {mode === 'numbers' &&
+              items.map((c, i) => (
+                <motion.div
+                  key={wig?.c === c ? `w${wig.k}` : `s${c}`}
+                  className={`mz-stone${got.includes(c) ? ' is-on' : ''}`}
+                  data-find="number"
+                  data-label={labels?.[i]}
+                  data-cell={c}
+                  data-on={got.includes(c) ? '1' : undefined}
+                  style={{ left: centerOf(c).x - cs * 0.31, top: centerOf(c).y - cs * 0.31, width: cs * 0.62, height: cs * 0.62, fontSize: cs * (String(labels?.[i]).length > 1 ? 0.3 : 0.38) }}
+                  initial={false}
+                  animate={wig?.c === c ? { rotate: [0, -10, 10, -6, 0] } : got.includes(c) ? { scale: [1, 1.12, 1] } : { scale: 1 }}
+                  transition={{ duration: 0.45 }}
+                >
+                  {labels?.[i]}
+                </motion.div>
+              ))}
+            {/* 字母迷宮（T-171）：一路撿字母，撿到就飛走（右邊的格子亮起來） */}
+            <AnimatePresence>
+              {mode === 'letters' &&
+                items
+                  .filter((c) => !got.includes(c))
+                  .map((c) => (
+                    <motion.div
+                      key={c}
+                      className="mz-letter"
+                      data-find="letter"
+                      data-label={labelOf(c)}
+                      data-cell={c}
+                      style={{ left: centerOf(c).x - cs * 0.29, top: centerOf(c).y - cs * 0.29, width: cs * 0.58, height: cs * 0.58, fontSize: cs * 0.4, background: LETTER_TINT[labelOf(c)] }}
+                      initial={{ scale: 1, opacity: 1 }}
+                      animate={{ scale: 1, opacity: 1 }}
+                      exit={{ scale: 1.5, opacity: 0, transition: { duration: 0.45 } }}
+                    >
+                      {labelOf(c)}
+                    </motion.div>
+                  ))}
+            </AnimatePresence>
             {/* 第 9、10 級：鑰匙、星星（拿到就變大、淡掉） */}
             <AnimatePresence>
               {extra &&
@@ -717,6 +808,29 @@ function MazeView({ maze, prog, onDone, onAgain, onHarder, resting }: { maze: Ma
         <WaitShield on={hold && !resting && !done} />
         {notYet.view}
         {/* 第 9、10 級：右邊空的那一欄放「要拿的東西」的格子（鑰匙 1 格、星星 3 格），拿到一個亮一個；走完收起來（那一欄換成再一個／回首頁） */}
+        {/* 數字小路：1、2、3… 一顆一顆亮；字母迷宮：要撿的字母照 ABC 排，撿到一個亮一個（T-171） */}
+        {mode !== 'plain' && items.length > 0 && !done && (
+          <div className={`mz-tray is-${mode}${items.length > 5 ? ' is-two' : ''}`} data-tray={mode} aria-hidden="true">
+            {(mode === 'numbers' ? items : [...items].sort((a, b) => labelOf(a).localeCompare(labelOf(b)))).map((c) => (
+              <motion.span
+                key={c}
+                className={`mz-tray-mark${got.includes(c) ? ' is-got' : ''}`}
+                data-label={labelOf(c)}
+                style={mode === 'letters' ? { background: LETTER_TINT[labelOf(c)] } : undefined}
+                animate={got.includes(c) ? { scale: [1, 1.2, 1] } : { scale: 1 }}
+                transition={{ duration: 0.45 }}
+              >
+                {labelOf(c)}
+                {got.includes(c) && (
+                  <svg className="mz-tray-tick" viewBox="0 0 16 16" aria-hidden="true">
+                    <circle cx={8} cy={8} r={7.4} fill="#fbf8f2" />
+                    <path d="M4.6 8.3l2.3 2.3 4.5-4.8" fill="none" stroke="#2E2A25" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" />
+                  </svg>
+                )}
+              </motion.span>
+            ))}
+          </div>
+        )}
         {extra && !done && (
           <div className="mz-tray" data-tray={extra} aria-hidden="true">
             {items.map((c, i) => (

@@ -5,6 +5,14 @@
   width: 92%;
   height: 92%;
 }
+/* T-171：只剩迷宮、積木兩張，跟畫畫的「白紙／著色本」一樣兩張大卡並排（每張 ≥ 4 cm，中間隔開），最下緣 2 cm 不放（TOUCH-5） */
+.lg-pick.is-corner {
+  bottom: 88px;
+}
+.lg-pick.is-corner .lg-pick-card:focus-visible {
+  outline: 4px solid var(--ink, #2e2a25);
+  outline-offset: 6px;
+}
 
 /* ── 豆豆收拾 ── */
 .lg-sort,

@@ -9,7 +9,10 @@ import { Checker, centerOf, holdHome, waitLive } from './lib/flows'
  * 遊戲角的拼圖、迷宮（T-156，src/games/puzzle、src/games/maze）：從邏輯遊戲的「選玩法」進去。
  * 三歲孩子會做的事：示範時搶著點、連點、兩根手指、拖到一半放手、一直放錯、撞牆、發呆、亂點、隨時返回（1 步回選玩法）。
  * 名稱（TODDLER_GAMES）：puzzle、maze。
+ * T-171（家長 2026-12-14）：拼圖從孩子端選單拿掉（程式留著），拼圖的測試先跳過（PUZZLE_HIDDEN，要放回選單時改成 false）；
+ * 迷宮多了數字小路、字母迷宮，跟一般的輪流出（一般 → 數字 → 字母）：走到終點要先踩完／撿完（dragToGoal 照 data-items 走）。
  */
+const PUZZLE_HIDDEN = true
 const BASE_SEED = Number(process.env.TODDLER_SEED || 20261116)
 const only = (process.env.TODDLER_GAMES ?? '').split(',').map((s) => s.trim()).filter(Boolean)
 const want = (g: 'puzzle' | 'maze') => !only.length || only.includes(g)
@@ -62,7 +65,7 @@ const rowsOf = (page: Page, game: string) =>
     game,
   )
 
-async function setup(page: Page, info: Info, name: string, opts: { taught?: boolean } = {}) {
+async function setup(page: Page, info: Info, name: string, opts: { taught?: boolean; progress?: unknown } = {}) {
   const seed = hashSeed(BASE_SEED, 'puzzle-maze', name, info.project.name)
   const k = new Toddler(page, info, seed, info.project.name)
   const c = new Checker(k, page)
@@ -72,6 +75,7 @@ async function setup(page: Page, info: Info, name: string, opts: { taught?: bool
     await kvSet(page, 'puzzle.progress', { level: 1, recent: [], taught: [1], pics: [] })
     await kvSet(page, 'maze.progress', { level: 1, recent: [], taught: [1], sigs: [] })
   }
+  if (opts.progress) await kvSet(page, 'maze.progress', opts.progress)
   await page.evaluate(() => sessionStorage.setItem('dodo.resume', 'logic'))
   await page.reload()
   await page.waitForSelector('[data-logic-pick]', { timeout: 20_000 })
@@ -159,7 +163,7 @@ async function tapPlace(k: Toddler, i: number, j: number, label: string) {
 
 test.describe('拼圖', () => {
   test('第一次玩：示範中搶著點不算 → 拖過去吸附、點片再點位置 → 拼完停在再一張 → 換一張圖', async ({ page }, info) => {
-    test.skip(!want('puzzle'))
+    test.skip(!want('puzzle') || PUZZLE_HIDDEN, 'T-171：拼圖不在孩子端選單')
     test.setTimeout(6 * 60_000)
     const { k, c } = await setup(page, info, '拼圖第一次')
     try {
@@ -238,7 +242,7 @@ test.describe('拼圖', () => {
   })
 
   test('放錯（第 2 次亮、第 3 次手帶著）、拖到一半放手、兩根手指、發呆、亂點、中途返回', async ({ page }, info) => {
-    test.skip(!want('puzzle'))
+    test.skip(!want('puzzle') || PUZZLE_HIDDEN, 'T-171：拼圖不在孩子端選單')
     test.setTimeout(6 * 60_000)
     const { k, c } = await setup(page, info, '拼圖放錯', { taught: true })
     try {
@@ -360,17 +364,10 @@ async function wallNeighbor(page: Page) {
   return -1
 }
 
-/** 手指拖著恐龍照提示的方向一路走到終點（一筆畫完） */
-async function dragToGoal(k: Toddler, c: Checker) {
-  const page = k.page
-  const m = await mazeInfo(page)
-  // 照 data-next 算出整條路（data-next 是從現在位置往終點的下一格）
-  const pts: Pt[] = [(await cellPt(page, await atCell(page)))!]
-  const before = await atCell(page)
-  const cells: number[] = []
-  // 用 BFS 在測試這邊算路（只依賴畫面上的 data-links）
-  const prev = new Map<number, number>([[before, -1]])
-  const q = [before]
+/** 從 from 走到 to 的路（不含 from；用 BFS 在測試這邊算，只依賴畫面上的 data-links） */
+function route(m: { cols: number; links: number[] }, from: number, to: number): number[] {
+  const prev = new Map<number, number>([[from, -1]])
+  const q = [from]
   while (q.length) {
     const cur = q.shift()!
     const x = cur % m.cols
@@ -386,9 +383,31 @@ async function dragToGoal(k: Toddler, c: Checker) {
       if (!prev.has(nb)) prev.set(nb, cur), q.push(nb)
     }
   }
-  for (let cur = m.goal; cur !== before && cur >= 0; cur = prev.get(cur)!) cells.unshift(cur)
+  const cells: number[] = []
+  for (let cur = to; cur !== from && cur >= 0; cur = prev.get(cur)!) cells.unshift(cur)
+  return cells
+}
+const numsOf = async (page: Page, name: string) => ((await attr(page, name)) ?? '').split(',').filter(Boolean).map(Number)
+
+/**
+ * 手指拖著恐龍一路走到終點（一筆畫完）。要先拿的東西（鑰匙、星星、數字石頭、字母，data-items；數字小路照 1、2、3… 的順序）
+ * 還沒拿的先繞過去拿，再到終點。
+ */
+async function dragToGoal(k: Toddler, c: Checker) {
+  const page = k.page
+  const m = await mazeInfo(page)
+  const before = await atCell(page)
+  const pts: Pt[] = [(await cellPt(page, before))!]
+  const got = await numsOf(page, 'data-got')
+  const stops = [...(await numsOf(page, 'data-items')).filter((x) => !got.includes(x)), m.goal]
+  const cells: number[] = []
+  let at = before
+  for (const s of stops) {
+    cells.push(...route(m, at, s))
+    at = s
+  }
   for (const cell of cells) pts.push((await cellPt(page, cell))!)
-  await k.drag(pts, { stepMs: 22, label: `拖著恐龍走 ${cells.length} 格到終點` })
+  await k.drag(pts, { stepMs: 22, label: `拖著恐龍走 ${cells.length} 格（先拿 ${stops.length - 1} 個）到終點` })
   const ok = await until(page, async () => (await attr(page, 'data-done')) === '1', 5000)
   if (!ok) await c.once('mz-drag', '卡死', '拖著恐龍沿路走沒有走到終點', `停在 ${await atCell(page)}，終點 ${m.goal}`)
   return ok
@@ -440,7 +459,9 @@ test.describe('迷宮', () => {
       const sig1 = await attr(page, 'data-sig')
       const th1 = await attr(page, 'data-theme')
       c.outcome('再一個：迷宮不一樣、主題換了', !!sig1 && sig1 !== sig0 && th1 !== th0, `${th0} → ${th1}`)
-      c.outcome('再一個不再示範', !(await inDemo(page)), '')
+      // T-171：一般的走完，下一個輪到數字小路（大小一樣），第一次玩數字小路：手先示範
+      c.outcome('再一個：輪到數字小路、大小沿用', (await attr(page, 'data-mode')) === 'numbers' && (await attr(page, 'data-cols')) === String(m.cols), `${await attr(page, 'data-mode')} ${await attr(page, 'data-cols')}×${await attr(page, 'data-rows')}`)
+      c.outcome('數字小路第一次：示範', await until(page, () => inDemo(page), 4000), '')
       await shot(page, info, '10-迷宮-再一個')
       // 走完第二個，點回首頁
       await waitTurn(page)
@@ -538,6 +559,88 @@ test.describe('迷宮', () => {
       await c.flush()
     } finally {
       finish(k, c, '迷宮撞牆')
+    }
+  })
+
+  // T-171：數字小路、字母迷宮（家長 2026-12-14）。第 6 級（6×5）、兩種都示範過、下一個是數字小路
+  test('數字小路先踩 2 不算、沒踩完到終點不開、照順序踩完才開 → 字母迷宮撿完 → 連點、亂點、中途返回', async ({ page }, info) => {
+    test.skip(!want('maze'))
+    test.setTimeout(6 * 60_000)
+    const { k, c } = await setup(page, info, '數字字母迷宮', {
+      progress: { level: 6, recent: [], taught: [1, 6], sigs: ['x'], mode: 'numbers', modes: ['numbers', 'letters'] },
+    })
+    try {
+      await open(k, 'maze')
+      await waitTurn(page)
+      const m = await mazeInfo(page)
+      const items = await numsOf(page, 'data-items')
+      const labels = ((await attr(page, 'data-labels')) ?? '').split(',')
+      c.outcome('數字小路：大小照等級（6×5）、石頭是 1、2、3…', (await attr(page, 'data-mode')) === 'numbers' && m.cols === 6 && labels.join(',') === labels.map((_, i) => String(i + 1)).join(','), `${m.cols}×${m.rows} ${labels.join(',')}`)
+      c.outcome('數字到 1～5（數學還沒開 6）', labels.length === 5, labels.join(','))
+      await shot(page, info, '12-數字小路')
+      // 1. 先走到 2（路上沒經過 1 的話）：2 不會亮、不算拿到
+      k.behavior = '先踩 2'
+      const at0 = await atCell(page)
+      const to2 = route(m, at0, items[1])
+      if (!to2.includes(items[0])) {
+        await k.drag([(await cellPt(page, at0))!, ...(await Promise.all(to2.map((x) => cellPt(page, x)))).map((p) => p!)], { stepMs: 30, label: '直接走去 2' })
+        await until(page, async () => (await atCell(page)) === items[1], 4000)
+        c.outcome('先踩 2：不算拿到（要先踩 1）', (await numsOf(page, 'data-got')).length === 0, `got ${await attr(page, 'data-got')}`)
+      }
+      // 2. 不踩石頭直接去終點：終點不開
+      k.behavior = '直接去終點'
+      const at1 = await atCell(page)
+      const toGoal = route(m, at1, m.goal).filter((x) => x !== m.goal)
+      const passes = toGoal.some((x) => items[0] === x)
+      if (!passes) {
+        await k.drag([(await cellPt(page, at1))!, ...(await Promise.all([...toGoal, m.goal].map((x) => cellPt(page, x)))).map((p) => p!)], { stepMs: 30, label: '直接拖去終點' })
+        await k.wait(1200)
+        c.outcome('沒踩完就到終點：不算走完', (await attr(page, 'data-done')) !== '1', '')
+      }
+      // 3. 連點石頭、兩根手指：不亂走
+      const here = await atCell(page)
+      await k.spam((await cellPt(page, here))!, 5, '連點恐龍')
+      await k.wait(400)
+      c.outcome('連點：恐龍不亂走', (await atCell(page)) === here, '')
+      // 4. 照順序踩完再到終點
+      k.behavior = '照順序踩'
+      await dragToGoal(k, c)
+      const got = await numsOf(page, 'data-got')
+      c.outcome('照 1、2、3… 踩完才開、走到終點', got.join(',') === items.join(',') && (await attr(page, 'data-done')) === '1', `got ${got.join(',')}`)
+      await until(page, () => resting(page), 12_000)
+      const rows = await rowsOf(page, 'logic-maze')
+      c.outcome('作答紀錄：一個一筆', rows.length === 1, JSON.stringify(rows))
+      // 5. 再一個：輪到字母迷宮
+      await k.tap((await centerOf(page, '[data-next="again"]'))!, '再一個')
+      await k.wait(1200)
+      await waitTurn(page)
+      const letters = ((await attr(page, 'data-labels')) ?? '').split(',')
+      c.outcome('再一個：輪到字母迷宮、只用 A～H', (await attr(page, 'data-mode')) === 'letters' && letters.length >= 2 && letters.every((l) => 'ABCDEFGH'.includes(l) && l.length === 1), letters.join(','))
+      await shot(page, info, '13-字母迷宮')
+      // 6. 亂點、多指 8 秒（不點右邊那一欄）
+      k.behavior = '亂點多指'
+      const t0 = Date.now()
+      while (Date.now() - t0 < 8000 && (await snap(page)).live === 'logic-maze' && (await attr(page, 'data-done')) !== '1') {
+        const x = 200 + k.r.int(700)
+        const y = 170 + k.r.int(520)
+        if (k.r.int(2)) await k.twoFinger([{ x, y }], { x: 200 + k.r.int(700), y: 170 + k.r.int(520) }, 100)
+        else await k.tap({ x, y }, '亂點')
+        await k.wait(200 + k.r.int(300))
+      }
+      if ((await attr(page, 'data-done')) !== '1') {
+        await dragToGoal(k, c)
+        c.outcome('字母都撿到、走到終點', (await attr(page, 'data-done')) === '1' && (await numsOf(page, 'data-got')).length === letters.length, '')
+        await until(page, () => resting(page), 12_000)
+      }
+      // 7. 再一個（輪回一般的），中途返回：1 步回選玩法
+      await k.tap((await centerOf(page, '[data-next="again"]'))!, '再一個')
+      await k.wait(1200)
+      c.outcome('再一個：輪回一般的迷宮', (await attr(page, 'data-mode')) === 'plain', String(await attr(page, 'data-mode')))
+      await holdHome(k, c, '迷宮中途返回')
+      c.outcome('中途返回：回選玩法', (await snap(page)).live === 'logic', String((await snap(page)).live))
+      await c.flush()
+    } finally {
+      finish(k, c, '數字字母迷宮')
     }
   })
 })
