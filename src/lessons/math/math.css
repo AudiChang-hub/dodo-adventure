@@ -1246,3 +1246,14 @@
     transition: none;
   }
 }
+
+/* 有幾個的那一堆打散排（T-172）：位置是 plan.ts 的 pilePos（x、size 是寬的百分比，y 是高的百分比） */
+.ma-pile-scatter {
+  position: relative;
+  width: 100%;
+  height: 100%;
+}
+.ma-pile-scatter > div {
+  position: absolute;
+  translate: -50% -50%;
+}

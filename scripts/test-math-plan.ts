@@ -2,10 +2,11 @@
 // 拿給波波只用 1～5、描數字的次數、6 個以上排好再數。對照 docs/全球幼教指引-現況對照.md A1、A5、AI 小男生測試 #8。
 // 執行：npx tsx scripts/test-math-plan.ts
 import assert from 'node:assert/strict'
-import { FIRM, PARTS, compareQs, countIcons, countReady, gameQs, giveRounds, lineUp, range, resumePart, reviewQs, writeReps, type FirmAttempt, type Lesson } from '../src/lessons/math/plan'
+import { COMPARE_STREAK, FIRM, PARTS, PILE_ASPECT, compareQs, moreFirm, pilePos, countIcons, countReady, gameQs, giveRounds, lineUp, range, resumePart, reviewQs, writeReps, type FirmAttempt, type Lesson } from '../src/lessons/math/plan'
 import { FIND_DISTRACTORS, FIND_MAX, FIND_THINGS, FINGER_ORDER, WARM_PLAYS, findScene, fingersUp, homeTip, warmFor } from '../src/lessons/math/warmup'
-import { GIVE_PLAYS, PLAY_GAME, giveOptions } from '../src/lessons/math/plays'
+import { GIVE_PLAYS, PLAY_GAME, giveDemo, giveOptions, giveSeenFrom, type GiveRecord } from '../src/lessons/math/plays'
 import { WORLDS, worldOn } from '../src/lib/today-world'
+import { recordSkill } from '../src/lib/adaptive'
 import '../src/content/lines'
 import { hasLine } from '../src/content/registry'
 
@@ -225,6 +226,90 @@ function main() {
     assert.equal(resumePart({ pv: 2, part: 5, partId: 'done' }), PARTS.length)
     assert.equal(resumePart({ pv: 2, part: 2 }), 2)
     console.log('ok 15 進度：舊格式（沒有 pv）照舊的五段換算；新格式記 partId')
+  }
+  {
+    // T-172 重現（2026-12-14 匯出資料）：1～5 都上過以後，拿給波波／小火車／種花的 2～5 每次都先示範、記成一起做（guided），
+    // 熟練判斷只算自己答的，能算的只有 give:1，6 永遠不開。
+    type Rec = FirmAttempt & GiveRecord
+    const day = (d: number) => `2026-12-${String(d).padStart(2, '0')}`
+    let ts = 1
+    // 匯出資料的樣子：11/7、11/8 拿 1 個是自己答的；之後 2～5 全是示範過的一起做
+    const atts: Rec[] = [
+      ...range(0, 12).map((i): Rec => ({ game: 'm-give', skill: 'give:1', options: giveOptions(1), firstTryCorrect: true, date: day(1 + (i % 2)), ts: ts++, phase: 'quiz', heard: true })),
+      ...[2, 3, 4, 5].map((n, i): Rec => ({ game: ['m-give', 'm-plant', 'm-train', 'm-train'][i], skill: `give:${n}`, options: giveOptions(n), firstTryCorrect: true, date: day(3), ts: ts++, phase: 'guided', heard: true, metrics: { shown: 1 } })),
+    ]
+    assert.equal(countReady(atts).ready, false)
+    // 示範過一次的數量、玩法：下一次換他自己做（不再示範）
+    const seen = giveSeenFrom(atts)
+    for (const p of GIVE_PLAYS) for (const n of [2, 3, 4, 5]) assert.equal(giveDemo(seen, p, n), false, `${p} 拿 ${n} 個：示範過了，換他自己做`)
+    assert.equal(giveDemo(giveSeenFrom([]), 'give', 3), true, '從來沒拿過 3 個：先示範')
+    assert.equal(giveDemo(giveSeenFrom(atts.filter((a) => a.skill === 'give:1')), 'plant', 1), true, '種花從來沒玩過：先示範')
+    // 之後每天上一堂（1～5 混合複習），他每次都自己做對：兩週內要熟練、開 6
+    let opened = 0
+    for (let d = 4; d <= 18 && !opened; d++) {
+      const play = GIVE_PLAYS[d % 3]
+      const r = countReady(atts)
+      const g = giveRounds({ mode: 'mix', n: 1 + (d % FIRM), max: FIRM, part: 0, need: r.missing })[0]
+      assert.ok(g.n >= 1 && g.n <= FIRM)
+      const demo = giveDemo(giveSeenFrom(atts), play, g.n)
+      atts.push({ game: PLAY_GAME[play], skill: `give:${g.n}`, options: giveOptions(g.n), firstTryCorrect: true, date: day(d), ts: ts++, phase: demo ? 'guided' : 'quiz', heard: true, ...(demo ? { metrics: { shown: 1 } } : {}) })
+      if (countReady(atts).ready) opened = d
+    }
+    assert.ok(opened, `每天都自己做對，兩週還是沒熟練：${JSON.stringify(countReady(atts))}`)
+    console.log(`ok 16 T-172：示範過的數量、玩法不再示範；每天自己做對，第 ${opened - 3} 天就熟練、開 6`)
+  }
+  {
+    // T-172：混合複習時拿給波波從 2～5 挑（以前只挑 3～5，give:2 永遠不會自己答）；有缺的（還沒答對過）先挑缺的
+    const got = new Set<number>()
+    for (let run = 0; run < 300; run++) got.add(giveRounds(L('mix', 3, FIRM))[0].n)
+    assert.deepEqual([...got].sort(), [2, 3, 4, 5], '混合複習 2～5 都會出')
+    for (let run = 0; run < 100; run++) assert.equal(giveRounds({ ...L('mix', 3, FIRM), need: [2] })[0].n, 2, '缺 2：先拿 2 個')
+    for (let run = 0; run < 100; run++) assert.ok([4, 5].includes(giveRounds({ ...L('mix', 3, FIRM), need: [4, 5] })[0].n))
+    // 開了 6 以後（max 10）照舊 3～5
+    for (let run = 0; run < 100; run++) assert.ok(giveRounds(L('mix', 7, 10))[0].n >= 2)
+    console.log('ok 17 T-172：混合複習拿給波波 2～5 都出，缺的先出')
+  }
+  {
+    // T-172 變化：小遊戲的有幾個（count:N、3 選 1，算進熟練）、比多少「多」熟了一半問「少」、那一堆打散排不重疊
+    for (let run = 0; run < 200; run++) {
+      for (let n = 3; n <= FIRM; n++) {
+        const g = gameQs(L('new', n, n))
+        assert.ok(g.howmany && g.howmany.kind === 'howmany' && g.howmany.options.length === 3 && g.howmany.options.includes(g.howmany.n))
+        assert.ok(g.howmany!.options.every((o) => o >= 1 && o <= n), '有幾個的選項只用教過的')
+      }
+      assert.equal(gameQs(L('new', 2, 2)).howmany, null, '只教了 1、2 不出有幾個')
+      const m = gameQs(L('mix', 3, FIRM))
+      assert.ok(m.howmany && m.howmany.n >= 2 && m.howmany.n <= FIRM)
+    }
+    // 有幾個記成 count:N、3 選 1、自己答：countReady 算得到
+    const hm: FirmAttempt[] = range(0, 9).map((i) => ({ skill: `count:${(i % FIRM) + 1}`, options: ['1', '2', '3'], firstTryCorrect: true, date: `2026-12-0${(i % 3) + 1}`, ts: i, phase: 'quiz' }))
+    assert.equal(countReady(hm).ready, true)
+    // 「多」還沒熟：一律問多；熟了：多、少都會出
+    const asks = (k: number) => new Set(range(1, k).map(() => gameQs(L('new', 4, 4)).compare.ask))
+    assert.deepEqual(asks(50), new Set(['more']), '「多」還沒熟只問多')
+    for (let i = 0; i < COMPARE_STREAK; i++) recordSkill('compare:more', true)
+    assert.ok(moreFirm())
+    assert.deepEqual(asks(200), new Set(['more', 'less']), '「多」熟了以後多、少都會出')
+    // 打散排：n 個、不重疊、不超出那一塊
+    for (let run = 0; run < 300; run++)
+      for (let n = 1; n <= 10; n++) {
+        const ps = pilePos(n)
+        assert.equal(ps.length, n)
+        for (const p of ps) {
+          const hw = p.size / 2
+          const hh = (p.size * PILE_ASPECT) / 2
+          assert.ok(p.x - hw >= 0 && p.x + hw <= 100 && p.y - hh >= 0 && p.y + hh <= 100, `超出：${JSON.stringify(p)}`)
+        }
+        for (let a = 0; a < n; a++)
+          for (let b = a + 1; b < n; b++) {
+            const dx = Math.abs(ps[a].x - ps[b].x)
+            const dy = Math.abs(ps[a].y - ps[b].y) / PILE_ASPECT
+            assert.ok(dx >= ps[a].size || dy >= ps[a].size, `${n} 個裡第 ${a}、${b} 個疊在一起`)
+          }
+      }
+    const one = pilePos(5, () => 0.3)
+    assert.notDeepEqual(one.map((p) => p.y), [one[0].y, one[0].y, one[0].y, one[0].y, one[0].y], '不是排成一條')
+    console.log('ok 18 T-172：小遊戲加有幾個（3 選 1、算熟練）、「多」熟了也問「少」、那一堆打散排不重疊不超出')
   }
   console.log('ALL PASS')
 }

@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react'
 import { VisualView } from '../../ui/Visual'
 import { logAttempt } from '../../lib/record'
-import { reviewQs, type Lesson, type ReviewQ } from './plan'
+import { pilePos, reviewQs, type Lesson, type ReviewQ } from './plan'
+import { Emoji } from '../../art/Emoji'
+import { mastered } from '../../lib/adaptive'
 import { Balloon } from './skins'
 import { Fade, Quiz, useLive, type PartCtx, type QuizResult } from './kit'
 import { nextStep } from '../../ui/NextStep'
@@ -11,7 +13,26 @@ import { nextStep } from '../../ui/NextStep'
  * 兩題都是剛剛教過、數過、寫過的；一律 3 選 1，只教了 1、2 的那兩天沒有小複習（plan.ts 的 reviewQs）。
  * 兩種題型的泡泡樣子固定（數字／點點→數字卡）；這種題型還不會，手先做一次（kit.tsx 的 Quiz、../formats.ts）。
  */
-export function ReviewPart({ ctx, pick = reviewQs, skin }: { ctx: PartCtx; pick?: (l: Lesson) => ReviewQ[]; skin?: 'balloon' }) {
+/**
+ * 有幾個的那一堆：這個數量已經熟了（count:N 熟練）就打散排（T-172，ADAPT-5），還沒熟照舊排整齊（ui/Visual 的 group）。
+ * 位置在出題時就決定（plan.ts 的 pilePos），重畫不會亂跳。
+ */
+function Pile({ icon, n }: { icon: string; n: number }) {
+  const [pos] = useState(() => (mastered(`count:${n}`) ? pilePos(n) : null))
+  if (!pos) return <VisualView v={{ t: 'group', icon, count: n }} />
+  return (
+    <div className="ma-pile-scatter" data-scatter="">
+      {pos.map((p, k) => (
+        <div key={k} style={{ left: `${p.x}%`, top: `${p.y}%`, width: `${p.size}cqw`, height: `${p.size}cqw` }}>
+          <Emoji name={icon} />
+        </div>
+      ))}
+    </div>
+  )
+}
+
+/** skin：小遊戲裡的樣子（balloon：找數字的氣球；count：有幾個，T-172，數字卡照舊、上面那一堆） */
+export function ReviewPart({ ctx, pick = reviewQs, skin }: { ctx: PartCtx; pick?: (l: Lesson) => ReviewQ[]; skin?: 'balloon' | 'count' }) {
   const [qs] = useState(() => pick(ctx.lesson))
   const [i, setI] = useState(0)
   const [missed, setMissed] = useState(0)
@@ -95,7 +116,7 @@ export function ReviewPart({ ctx, pick = reviewQs, skin }: { ctx: PartCtx; pick?
           top:
             q.kind === 'howmany' ? (
               <div className="ma-pile">
-                <VisualView v={{ t: 'group', icon: q.icon, count: q.n }} />
+                <Pile icon={q.icon} n={q.n} />
               </div>
             ) : undefined,
           options: q.options.map((x, k) => ({

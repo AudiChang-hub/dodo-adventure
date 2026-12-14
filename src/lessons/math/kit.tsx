@@ -91,6 +91,11 @@ export interface QuizSpec {
    * 之後照共用的閒置規則。手指著答案時點的照舊算一起練（led）
    */
   nudgeMs?: number
+  /**
+   * 先聽完再點（T-172，比多少：以前中位數 0.4 秒就點，題目還沒聽完，2 選 1 用猜的）：念題目的時候點選項、點空白
+   * 只有「等一下」的圈圈，不停掉語音、不算一次作答；念完、選項外面的淡黃框亮了才收。示範、答錯的說明照舊可以搶。
+   */
+  listenFirst?: boolean
 }
 
 export interface QuizResult {
@@ -272,11 +277,23 @@ export function Quiz({ spec, host, onDone, showing }: { spec: QuizSpec; host: Pa
     if (!armed.current || phase.current === 'done' || phase.current === 'turn') return
     const p = localPoint(layer.current, e.clientX, e.clientY)
     notYet.ping(p.x, p.y)
-    takeOver()
+    if (!waitToHear()) takeOver()
   }
+
+  /** 先聽完再點（spec.listenFirst）：還在念題目，這一下不收 */
+  const waitToHear = () => !!spec.listenFirst && phase.current === 'ask'
 
   const tap = async (id: string) => {
     if (!armed.current || phase.current === 'done') return
+    if (waitToHear()) {
+      const el = tiles.current.get(id)
+      if (el && layer.current) {
+        const r = el.getBoundingClientRect()
+        const p = localPoint(layer.current, r.left + r.width / 2, r.top + r.height / 2)
+        notYet.ping(p.x, p.y)
+      }
+      return
+    }
     // 第一次點：題目的關鍵字念完了沒（要在 takeOver 停掉語音之前問）
     if (!taps.current.length) {
       heard.current = heardSince(spec.prompt[0], qStart.current)

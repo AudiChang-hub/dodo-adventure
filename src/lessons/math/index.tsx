@@ -23,8 +23,8 @@ import { GamePart } from './Game'
 import { WarmPart } from './Warm'
 import { homeTip, pickWarmPlay, warmFor, type WarmPlay } from './warmup'
 import { PathPart } from './Path'
-import { loadStage4, pickGameSet } from './stage4-store'
-import { GAME_SETS, NO_STAGE4, subAllowed, type GameSet, type MathToday } from './stage4'
+import { loadStage4, pickBaseSet, pickGameSet } from './stage4-store'
+import { NO_STAGE4, gameKinds, subAllowed, type BaseSet, type GameKind, type GameSet, type MathToday } from './stage4'
 import { TrainPart } from './Train'
 import { PlantPart } from './Plant'
 import { loadPlays, pickGivePlay, type GivePlay } from './plays'
@@ -42,12 +42,13 @@ const WARM_HINT: Record<WarmPlay, (n: number) => string> = {
   path: () => '請他點骰子、點小恐龍一格一格走；你也擲一次，輪流走，邊走邊說數字',
 }
 /** 小遊戲今天出的那兩題（T-150 M：一眼看出的門開了，三種輪兩種）的陪玩小字 */
-const GAME_HINT: Record<'compare' | 'find' | 'sub', string> = {
-  compare: '請他點東西比較多的那艘船',
+const GAME_HINT: Record<GameKind, string> = {
+  compare: '請他聽完波波問「多」還是「少」，再點那艘船',
   find: '氣球是點波波說的那個數字',
   sub: '點點只亮一下就蓋起來，請他點一樣多的那一張（不用數）',
+  howmany: '請他一個一個指著數上面那一堆，再點那個數字',
 }
-const gameHint = (set: GameSet | null) => (set ? GAME_SETS[set].map((k) => GAME_HINT[k]).join('；') : null)
+const gameHint = (kinds: readonly GameKind[]) => kinds.map((k) => GAME_HINT[k]).join('；')
 /** 「拿給波波」那一段今天的玩法（T-127，plays.ts） */
 const GIVE_VIEW: Record<GivePlay, typeof GivePart> = { give: GivePart, train: TrainPart, plant: PlantPart }
 const GIVE_HINT: Record<GivePlay, (n: number) => string> = {
@@ -75,7 +76,7 @@ const HINT: Record<(typeof PARTS)[number] | 'open', (n: number) => string> = {
   warm: (n) => `一起數到 ${n}`,
   count: (n) => (n === 1 ? '請他點一下畫面上那個東西，一起說「one」' : `請他一個一個點，邊點邊一起數到 ${n}`),
   give: () => '請他把東西拖到波波那裡，拿夠了按綠色勾勾',
-  game: () => '請他點東西比較多的那艘船；氣球是點波波說的那個數字',
+  game: () => gameHint(['compare', 'find']),
   write: () => '請他從綠點開始，沿著發亮的路描到星星',
 }
 
@@ -104,6 +105,8 @@ export function MathLesson({ onDone }: LessonProps) {
   /** 這一堂的 4 歲內容（T-150 M，./stage4.ts）和小遊戲今天的那一組 */
   const [today4, setToday4] = useState<MathToday>(NO_STAGE4)
   const [gameSet, setGameSet] = useState<GameSet | null>(null)
+  /** 3 歲的小遊戲今天那一組（T-172：船、氣球、數一數三種輪兩種） */
+  const [baseSet, setBaseSet] = useState<BaseSet>('boat+balloon')
   /** -1 是開場；PARTS.length 是下課 */
   const [part, setPart] = useState(-1)
   const [mood, setMood] = useState<Mood>('idle')
@@ -126,7 +129,9 @@ export function MathLesson({ onDone }: LessonProps) {
       const t4 = await loadStage4(firmSaved())
       const w = warmFor(await pickWarmPlay(undefined, t4.path), l.n)
       const set = subAllowed(t4, w) ? await pickGameSet() : null
+      const base = await pickBaseSet()
       if (!live.current) return
+      setBaseSet(base)
       setPlay(p)
       setWarm(w)
       setToday4(t4)
@@ -260,8 +265,8 @@ export function MathLesson({ onDone }: LessonProps) {
             ? GIVE_HINT[play](lesson.n)
             : name === 'warm'
               ? WARM_HINT[warm](lesson.n)
-              : name === 'game' && today4.sub && gameHint(gameSet)
-                ? gameHint(gameSet)!
+              : name === 'game'
+                ? gameHint(gameKinds(lesson.max >= 3, today4.sub ? gameSet : null, baseSet))
                 : HINT[name ?? 'open'](lesson.n)
       }
     >
@@ -286,7 +291,7 @@ export function MathLesson({ onDone }: LessonProps) {
               <WarmPart ctx={ctx} play={warm} />
             )
           ) : name === 'game' ? (
-            <GamePart ctx={ctx} today4={today4} set={gameSet} />
+            <GamePart ctx={ctx} today4={today4} set={gameSet} base={baseSet} />
           ) : View ? (
             <View ctx={ctx} />
           ) : (

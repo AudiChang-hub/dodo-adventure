@@ -10,6 +10,7 @@
 import { makeQuiz, type Question } from '../src/lessons/english/quiz-plan'
 import { LESSON_LETTERS, ORDER, lessonLetter, wordId } from '../src/lessons/english/data'
 import { FIRM, LAST, compareQs, countRounds, giveRounds, range, reviewQs, type Lesson, type ReviewQ } from '../src/lessons/math/plan'
+import { GIVE_PLAYS, giveDemo, giveSeenFrom } from '../src/lessons/math/plays'
 import { ZH_TEXTS, questionsOf, type ZhQuestion, type ZhText } from '../src/lessons/chinese/data'
 
 const RUNS = 40
@@ -77,11 +78,11 @@ function checkMath(review: MathMaker): Report {
         r.questions++
         if (!taught(c.n)) r.bad.push(`${day}：數數數到 ${c.n}，還沒教`)
       }
-      // 拿給波波：要的數量教過、在 1～5 裡；空的資料庫第一次拿一定先示範
+      // 拿給波波：要的數量教過、在 1～5 裡；空的資料庫第一次拿一定先示範（三種玩法都是，T-172：plays.ts 的 giveDemo）
       for (const g of giveRounds(l)) {
         r.questions++
         if (!taught(g.n) || g.n > FIRM) r.bad.push(`${day}：拿給波波要 ${g.n} 個，還沒教或超過 ${FIRM}`)
-        if (!g.demo) r.bad.push(`${day}：第一次拿 ${g.n} 個給波波之前沒有示範`)
+        for (const p of GIVE_PLAYS) if (!giveDemo(giveSeenFrom([]), p, g.n)) r.bad.push(`${day}：第一次拿 ${g.n} 個給波波（${p}）之前沒有示範`)
         if (g.supply <= g.n) r.bad.push(`${day}：拿給波波的東西只有 ${g.supply} 個，不夠拿 ${g.n} 個以外的數量`)
       }
       // 比多少：還沒學過「多」「少」（這裡是空的資料庫）時，第一次問一定先上教學卡

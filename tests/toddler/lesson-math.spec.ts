@@ -20,8 +20,10 @@ const LESSON = { id: 'lesson-math', station: 'math', kind: 'lesson', title: '數
 type GivePlay = 'give' | 'train' | 'plant'
 /** 開場「玩著數數」的三種玩法（T-147，src/lessons/math/warmup.ts） */
 type WarmPlay = 'hop' | 'fingers' | 'find'
+/** 小遊戲 3 歲那一組（T-172，src/lessons/math/stage4.ts 的 BASE_SETS） */
+type Game3 = 'boat+balloon' | 'boat+count' | 'count+balloon'
 
-async function setup(page: Page, info: Parameters<Parameters<typeof test>[2]>[1], name: string, lessonSticker?: boolean, autoNext = true, play: GivePlay = 'give', warm?: WarmPlay) {
+async function setup(page: Page, info: Parameters<Parameters<typeof test>[2]>[1], name: string, lessonSticker?: boolean, autoNext = true, play: GivePlay = 'give', warm?: WarmPlay, game3: Game3 = 'boat+balloon') {
   const seed = hashSeed(BASE_SEED, 'lesson-math', name, info.project.name)
   const k = new Toddler(page, info, seed, info.project.name)
   const c = new Checker(k, page)
@@ -30,6 +32,8 @@ async function setup(page: Page, info: Parameters<Parameters<typeof test>[2]>[1]
   await page.addInitScript((play) => localStorage.setItem('dodo:variety:math.give', play), play)
   // 開場玩著數數（T-147）：要測某一種就固定那一種，不然照 app 自己輪
   if (warm) await page.addInitScript((warm) => localStorage.setItem('dodo:variety:math.warm', warm), warm)
+  // 小遊戲 3 歲那一組（T-172：船、氣球、數一數三種輪兩種）：原本的測試固定船＋氣球，要測數一數再指定
+  await page.addInitScript((g) => localStorage.setItem('dodo:variety:math.game3', g), game3)
   await boot(page, seed, { to: 'home', lessonSticker, autoNext })
   await k.init()
   // 今天的數字：每個 seed 不一樣（1～10），10 是兩筆的「10」。
@@ -359,7 +363,9 @@ test.describe('數學課', () => {
       // 停一下、點答案：照常作答（原本的功能還在）
       if (held) {
         k.behavior = '停一下再點答案'
-        await k.wait(1500)
+        // 比多少要先聽完題目才收（T-172）：等選項外面的淡黃框亮了再點
+        await page.waitForFunction(() => !!document.querySelector('.ma-quiz .ma-tile.cue'), null, { timeout: 15_000 }).catch(() => {})
+        await k.wait(300)
         await k.tap((await at('.ma-quiz .ma-tile[data-answer]'))!, '點答案')
         let got = false
         for (let i = 0; i < 20 && !got; i++) {
@@ -1257,6 +1263,119 @@ test.describe('數學課', () => {
     } finally {
       await c.flush().catch(() => {})
       finish(k, c, '比多少示範搶點')
+    }
+  })
+
+  // ── T-172：比多少先聽完再點；小遊戲多一種「數一數」────────────────
+  test('比多少先聽完再點（T-172）：念題目時連點、多指不算作答，聽完才收', async ({ page }, info) => {
+    test.skip(!want())
+    test.setTimeout(3 * 60_000)
+    const { k, c } = await setup(page, info, '比多少先聽完')
+    try {
+      if (!(await toCompareDemo(page, k, c))) return
+      // 示範中點多的那一堆：直接換他（T-135），題目馬上開始念
+      await page.waitForFunction(() => [...document.querySelectorAll('.ma-teach .ma-tile[data-answer]')].some((e) => getComputedStyle(e).opacity === '1'), null, { timeout: 10_000 }).catch(() => {})
+      await k.tap((await box(page, '.ma-teach .ma-tile[data-answer]'))!, '示範中點多的那一堆')
+      const quiz = await page
+        .waitForFunction(() => !document.querySelector('[data-teach-demo]') && [...document.querySelectorAll('.ma-quiz .ma-tile')].some((e) => getComputedStyle(e).opacity === '1'), null, { timeout: 6000, polling: 30 })
+        .then(() => true)
+        .catch(() => false)
+      if (!quiz) return void (await c.once('listen-quiz', '卡死', '比多少示範收掉以後沒有出題目', ''))
+      // 念題目的時候：連點答案、兩指一起壓兩堆
+      k.behavior = '念題目時搶著點'
+      let early = 0
+      for (let i = 0; i < 3; i++) {
+        if (await page.evaluate(() => !!document.querySelector('.ma-quiz .ma-tile.cue'))) break
+        const ans = await box(page, '.ma-quiz .ma-tile[data-answer]')
+        const other = await box(page, '.ma-quiz .ma-tile:not([data-answer])')
+        if (i === 1 && ans && other) await k.twoFinger([ans], other, 150)
+        else if (ans) await k.tap(ans, '念題目時點答案')
+        early++
+        await k.wait(120)
+      }
+      const rows0 = (await attempts(page)).filter((a) => a.game === 'm-compare' && a.phase !== 'teach')
+      const ring = await page.evaluate(() => !!document.querySelector('.not-yet'))
+      c.outcome('念題目時點的不算作答、看得出要等一下', early === 0 || (rows0.length === 0 && ring), `點了 ${early} 下，作答 ${rows0.length} 筆，${ring ? '有' : '沒有'}等一下的圈圈`)
+      if (early && rows0.length) await c.once('listen-early', '誤記作答', '比多少題目還沒念完就點，被記成作答', JSON.stringify(rows0))
+      // 念完：黃框亮了，點答案照常作答（聽完才答）
+      const cue = await page.waitForFunction(() => !!document.querySelector('.ma-quiz .ma-tile.cue'), null, { timeout: 10_000 }).then(() => true).catch(() => false)
+      if (!cue) return void (await c.once('listen-cue', '卡死', '比多少念完題目，選項沒有亮起來', ''))
+      await k.tap((await box(page, '.ma-quiz .ma-tile[data-answer]'))!, '聽完點答案')
+      let rows: Awaited<ReturnType<typeof records>> = []
+      for (let i = 0; i < 20 && !rows.length; i++) {
+        await k.wait(250)
+        rows = (await records(page)).filter((a) => a.game === 'm-compare' && a.phase !== 'teach')
+      }
+      c.outcome('聽完點答案：記一筆自己答', rows.length === 1 && rows[0].phase === 'quiz', JSON.stringify(rows))
+      if (!rows.length) await c.once('listen-dead', '卡死', '比多少聽完點答案沒有反應', '')
+      // 連點不重複記；1 步回首頁
+      await checkDoubleRecords(k, c)
+      const h = await homeButton(page)
+      if (h) await pressBack(k, h)
+      const live = await waitLive(page, (l) => l === 'home', 4000)
+      c.outcome('比多少按返回 → 首頁', live === 'home', `到 ${live}`)
+      if (live !== 'home') await c.once('listen-back', '無法返回', '比多少按返回沒有回首頁', `停在 ${live}`)
+      await c.flush()
+    } finally {
+      finish(k, c, '比多少先聽完')
+    }
+  })
+
+  test('小遊戲數一數（T-172）：亂點、連點、多指、發呆，記成 count:N、3 選 1；下一步到氣球、1 步回首頁', async ({ page }, info) => {
+    test.skip(!want())
+    test.setTimeout(4 * 60_000)
+    const { k, c, n: seedN } = await setup(page, info, '小遊戲數一數', false, false, 'give', 'hop', 'count+balloon')
+    const n = 3 + (seedN % 3)
+    await setMath(page, { next: n, firm: true, day: await today(page), n, mode: 'new', max: n, part: 3, pv: 2, partId: 'game', asked: 0, missed: 0 })
+    try {
+      if (!(await enter(k, c, true))) return
+      for (let i = 0; i < 40 && (await partNow(page)) !== 'game'; i++) {
+        const arrow = await nextArrow(page)
+        if (arrow) await k.tap(arrow, '下一步')
+        await k.wait(500)
+      }
+      const stage = () => page.evaluate(() => [...document.querySelectorAll('[data-game-stage]')].pop()?.getAttribute('data-game-stage') ?? null)
+      const on = await page.waitForFunction(() => [...document.querySelectorAll('[data-game-stage]')].pop()?.getAttribute('data-game-stage') === 'count', null, { timeout: 15_000 }).then(() => true).catch(() => false)
+      c.outcome('小遊戲第一題是數一數', on, `${await stage()}`)
+      if (!on) return void (await c.once('howmany-on', '困惑', '指定數一數＋氣球，第一題不是數一數', `${await stage()}`))
+      await audit(k, c, '數學課 數一數')
+      // 示範中（第一次出這種題型，手先做一次）搶著點；之後亂點、連點、多指
+      k.behavior = '搶在示範時點'
+      await grabDuringTeach(k, c, LESSON)
+      k.behavior = '數一數亂點'
+      for (let i = 0; i < 14; i++) {
+        const recs = (await records(page)).filter((a) => a.game === 'm-match')
+        if (recs.length) break
+        const ans = await box(page, '.ma-quiz .ma-tile[data-answer]')
+        const wrong = await box(page, '.ma-quiz .ma-tile:not([data-answer]):not(.wrong)')
+        if (i === 0 && wrong) await k.spam(wrong, 3, '連點錯的')
+        else if (i === 1 && ans && wrong) await k.twoFinger([wrong], ans, 150)
+        else if (i === 2) await k.wait(3000)
+        else if (ans) await k.tap(ans, '點對的')
+        await k.wait(700)
+      }
+      const recs = (await records(page)).filter((a) => a.game === 'm-match')
+      const recOk = recs.length === 1 && recs[0].skill === `count:${n}` && recs[0].options.length === 3
+      c.outcome('數一數記一筆 count:N、3 選 1', recOk, JSON.stringify(recs))
+      if (!recOk) await c.once('howmany-record', '誤記作答', '小遊戲數一數的紀錄不對', JSON.stringify(recs), false)
+      // 下一步到氣球
+      let balloon = false
+      for (let i = 0; i < 6 && !balloon; i++) {
+        const arrow = await nextArrow(page)
+        if (arrow) await k.tap(arrow, '下一步')
+        balloon = await page.waitForFunction(() => [...document.querySelectorAll('[data-game-stage]')].pop()?.getAttribute('data-game-stage') === 'balloon', null, { timeout: 3000 }).then(() => true).catch(() => false)
+      }
+      c.outcome('下一步到氣球', balloon, `${await stage()}`)
+      if (!balloon) await c.once('howmany-next', '卡死', '數一數答完點下一步沒有到氣球', '')
+      await checkDoubleRecords(k, c)
+      const h = await homeButton(page)
+      if (h) await pressBack(k, h)
+      const live = await waitLive(page, (l) => l === 'home', 4000)
+      c.outcome('數一數按返回 → 首頁', live === 'home', `到 ${live}`)
+      if (live !== 'home') await c.once('howmany-back', '無法返回', '數一數按返回沒有回首頁', `停在 ${live}`)
+      await c.flush()
+    } finally {
+      finish(k, c, '小遊戲數一數')
     }
   })
 

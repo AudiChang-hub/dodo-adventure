@@ -268,14 +268,26 @@ export const GAME_SETS = { 'boat+dots': ['compare', 'sub'], 'dots+balloon': ['su
 export type GameSet = keyof typeof GAME_SETS
 export const GAME_SET_IDS = Object.keys(GAME_SETS) as GameSet[]
 export const GAME_VARIETY = 'math.game'
-export type GameKind = 'compare' | 'sub' | 'find'
+/** howmany：有幾個（數一數上面那一堆、點數字，count:N 3 選 1，T-172 放回來輪流出） */
+export type GameKind = 'compare' | 'sub' | 'find' | 'howmany'
+
+/**
+ * 3 歲的小遊戲（一眼看出的門沒開的日子）也三種輪兩種（T-172，ADAPT-5 換題型）：船（比多少）、氣球（找數字）、數一數（有幾個）。
+ * 連續兩天不一樣（lib/variety.ts）。數一數記成 count:N、3 選 1，算進 1～5 的熟練（plan.ts 的 countReady）。
+ */
+export const BASE_SETS = { 'boat+balloon': ['compare', 'find'], 'boat+count': ['compare', 'howmany'], 'count+balloon': ['howmany', 'find'] } as const
+export type BaseSet = keyof typeof BASE_SETS
+export const BASE_SET_IDS = Object.keys(BASE_SETS) as BaseSet[]
+export const BASE_VARIETY = 'math.game3'
 
 export const subAllowed = (t: MathToday, warm: string) => !!t.sub && !(t.fresh && warm === 'path')
 
-/** 這一堂小遊戲的題目順序。hasFind：今天有沒有找數字（只教了 1、2 的那兩天沒有） */
-export function gameKinds(hasFind: boolean, set: GameSet | null): GameKind[] {
-  const base: GameKind[] = hasFind ? ['compare', 'find'] : ['compare']
-  if (!set) return base
-  const kinds = GAME_SETS[set].filter((k) => k !== 'find' || hasFind) as GameKind[]
-  return kinds.length ? kinds : base
+/**
+ * 這一堂小遊戲的題目順序。hasFind：今天有沒有找數字、有幾個（只教了 1、2 的那兩天湊不到 3 選 1，都沒有，只有船）。
+ * set：一眼看出的門開了的那一組；沒有就用 3 歲的那一組（base）。
+ */
+export function gameKinds(hasFind: boolean, set: GameSet | null, base: BaseSet = 'boat+balloon'): GameKind[] {
+  const kinds: readonly GameKind[] = set ? GAME_SETS[set] : BASE_SETS[base]
+  const ok = kinds.filter((k) => hasFind || (k !== 'find' && k !== 'howmany'))
+  return ok.length ? ok : ['compare']
 }

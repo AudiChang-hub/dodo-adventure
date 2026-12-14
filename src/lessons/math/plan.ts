@@ -62,6 +62,8 @@ export interface Lesson {
   max: number
   /** 從第幾段開始（中途離開、同一天再進來：接著上） */
   part: number
+  /** 1～5 還沒熟練時，還沒自己答對過的數量（countReady 的 missing）：拿給波波先挑這些（T-172） */
+  need?: number[]
 }
 
 /** 存著的進度（給 resumePart 換算用的欄位） */
@@ -110,11 +112,11 @@ export function countReady(atts: readonly FirmAttempt[]): { ready: boolean; rece
   return { ready: last.length >= 10 && right >= 8 && days >= 3 && missing.length === 0, recent: last.length, right, days, missing }
 }
 
-async function firmNow(): Promise<boolean> {
+async function firmNow(): Promise<ReturnType<typeof countReady> | null> {
   try {
-    return countReady(await db.attempts.where('skill').anyOf(FIRM_SKILLS).toArray()).ready
+    return countReady(await db.attempts.where('skill').anyOf(FIRM_SKILLS).toArray())
   } catch {
-    return false
+    return null
   }
 }
 
@@ -140,7 +142,8 @@ export async function openLesson(): Promise<Lesson> {
     return { mode: prog.mode!, n, max, part: 0 }
   }
   // 1～5 都上過了：熟練了才開 6（開了就一直開著）
-  const firm = !!prog.firm || (next > FIRM && (await firmNow()))
+  const check = !prog.firm && next > FIRM ? await firmNow() : null
+  const firm = !!prog.firm || !!check?.ready
   const waiting = next > FIRM && !firm
   const mode: Mode = next > LAST || waiting ? 'mix' : 'new'
   const max = mode === 'new' ? next : waiting ? FIRM : LAST
@@ -148,7 +151,24 @@ export async function openLesson(): Promise<Lesson> {
   const n = mode === 'mix' ? pick(range(1, max).filter((x) => x !== prog.n)) : next
   prog = { next, firm, day: d, n, mode, max, part: 0, pv: PV, partId: PARTS[0], asked: 0, missed: 0 }
   void setKV(KV_KEY, prog)
-  return { mode, n, max, part: 0 }
+  return { mode, n, max, part: 0, ...(waiting && check?.missing.length ? { need: check.missing } : {}) }
+}
+
+/**
+ * 數學課現在數到哪裡（T-172，給積木自由蓋「一起數有幾塊」用）：教過的最大數字；1～5 還沒熟練就最多到 5。
+ * 還沒上過數學課也至少數到 3（指引 MA-2：3 歲一個一個點數 1～5，從小的數開始）。
+ */
+export const COUNT_FLOOR = 3
+export function countTop(p: { next?: number; firm?: boolean }): number {
+  const taught = Math.min(LAST, Math.max(1, p.next || 1) - 1)
+  return Math.max(COUNT_FLOOR, p.firm ? taught : Math.min(FIRM, taught))
+}
+export async function loadCountTop(): Promise<number> {
+  try {
+    return countTop(await getKV<Progress>(KV_KEY, { next: 1 }))
+  } catch {
+    return COUNT_FLOOR
+  }
 }
 
 /** 1～5 熟練過了（openLesson 以後讀；4 歲內容的門要看，./stage4-store.ts） */
@@ -229,19 +249,20 @@ export interface GiveRound {
   icon: string
   /** 左邊放幾個可以拿（比要的多 2 個，最多 7 個） */
   supply: number
-  /** 波波先示範一次（還沒拿過這個數量給波波） */
-  demo: boolean
 }
 
 /**
  * 拿給波波：一回合，「Give me three!」孩子把東西一個一個點進盤子、點勾勾交給波波（Give-N，MA-2）。
- * 數量只用 1～5（「拿 N 個」超過 5 是 4 歲的內容）：今天的數字在 5 以內就拿今天的數字，不然從教過的 3～5 挑。
+ * 數量只用 1～5（「拿 N 個」超過 5 是 4 歲的內容）：今天的數字在 5 以內就拿今天的數字，不然從教過的 2～5 挑；
+ * 1～5 還沒熟練、有還沒自己答對過的（l.need）就先挑那些（T-172：以前只挑 3～5，give:2 永遠不會自己答，1～5 永遠熟練不了）。
+ * 要不要先示範由玩法決定（plays.ts 的 needsGiveDemo）。
  */
 export function giveRounds(l: Lesson): GiveRound[] {
   const [icon] = countIcons(1)
   const top = Math.min(FIRM, l.max)
-  const n = l.mode !== 'mix' && l.n <= FIRM ? l.n : pick(range(Math.min(3, top), top))
-  return [{ n, icon, supply: Math.min(7, n + 2), demo: isNew(`give:${n}`) }]
+  const need = (l.need ?? []).filter((x) => x >= 2 && x <= top)
+  const n = l.mode !== 'mix' && l.n <= FIRM ? l.n : pick(need.length ? need : range(Math.min(2, top), top))
+  return [{ n, icon, supply: Math.min(7, n + 2) }]
 }
 
 export interface CompareQ {
@@ -351,12 +372,49 @@ export function reviewQs(l: Lesson): ReviewQ[] {
  * 小遊戲（T-147，設計稿 3-1）：比多少和找數字各 1 題，包成遊戲（換皮不換題，3-4 案 A）：
  * - 比多少：「哪艘船的魚多？」兩艘船，skill 照舊 compare:more|less（compareQs 的第一題，第一次問先示範）。
  * - 找數字：「Pop the three!」三顆氣球，skill 照舊 num:N、3 選 1（reviewQs 的 Where is N?）。只教了 1、2 的那兩天湊不到 3 選 1，只有比多少。
- * 「有幾個」（How many?）拿掉：熟練判斷的 count:N、give:N 照樣有拿給波波每堂一題。
+ * T-172（ADAPT-5，1～5 裡面換變化）：
+ * - 有幾個（How many?，count:N、3 選 1、上面那一堆打散排）放回來，跟船、氣球三種輪兩種（stage4.ts 的 BASE_SETS）。
+ * - 比多少：「多」熟了以後（moreFirm）一半的日子問「少」、差距小一點（compareQs 的第二題），不再每天都是差很多的「多」。
  */
 export interface GameQs {
   compare: CompareQ
   find: ReviewQ | null
+  howmany: ReviewQ | null
 }
 export function gameQs(l: Lesson): GameQs {
-  return { compare: compareQs(l)[0], find: reviewQs(l).find((q) => q.kind === 'find') ?? null }
+  const cq = compareQs(l)
+  const rq = reviewQs(l)
+  return {
+    compare: moreFirm() && cq.length > 1 && Math.random() < 0.5 ? cq[1] : cq[0],
+    find: rq.find((q) => q.kind === 'find') ?? null,
+    howmany: rq.find((q) => q.kind === 'howmany') ?? null,
+  }
+}
+
+/**
+ * 有幾個的那一堆打散排（T-172，MA-2：先排好再打散；ADAPT-5：會了就換樣子）：
+ * 5 欄 × 2 列的格子隨便挑 n 格，每一個在格子裡再歪一點，不會疊在一起、不會超出那一塊。
+ * aspect 是那一塊的寬／高（math.css 的 .ma-pile 是 1.9）。回傳每一個的中心（x 是寬的百分比、y 是高的百分比）和邊長（寬的百分比）。
+ */
+export const PILE_COLS = 5
+export const PILE_ROWS = 2
+export const PILE_ASPECT = 1.9
+export function pilePos(n: number, rnd: () => number = Math.random, aspect = PILE_ASPECT): { x: number; y: number; size: number }[] {
+  const cols = Math.max(PILE_COLS, Math.ceil(n / PILE_ROWS))
+  const cw = 100 / cols
+  const ch = 100 / PILE_ROWS
+  const size = Math.min(cw, ch / aspect) * 0.72
+  const cells = range(0, cols * PILE_ROWS - 1)
+  for (let i = cells.length - 1; i > 0; i--) {
+    const j = Math.floor(rnd() * (i + 1)) % (i + 1)
+    ;[cells[i], cells[j]] = [cells[j], cells[i]]
+  }
+  // 格子裡可以歪的範圍：格子剩下的空間的八成，相鄰兩格的東西不會碰到
+  const jx = ((cw - size) / 2) * 0.8
+  const jy = ((ch - size * aspect) / 2) * 0.8
+  return cells.slice(0, n).map((c) => ({
+    x: ((c % cols) + 0.5) * cw + (rnd() - 0.5) * 2 * jx,
+    y: (Math.floor(c / cols) + 0.5) * ch + (rnd() - 0.5) * 2 * jy,
+    size,
+  }))
 }

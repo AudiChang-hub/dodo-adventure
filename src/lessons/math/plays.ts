@@ -2,7 +2,7 @@
 // ① give：拿給波波（Give.tsx）；② train：小火車，一節車廂載一個（Train.tsx）；③ plant：種花，一個洞種一朵（Plant.tsx）。
 // 哪一天用哪一種由 lib/variety.ts 挑（連續兩天不一樣）。三種都記成 skill `give:N`、選項欄位一樣，countReady 的熟練判斷才一致；
 // game 各自不同（m-give、m-train、m-plant），家長區看得出是哪一種玩法。
-import { getKV, setKV } from '../../lib/db'
+import { db, type Attempt } from '../../lib/db'
 import { pickVariety } from '../../lib/variety'
 import { range } from './plan'
 
@@ -23,22 +23,54 @@ export const pickGivePlay = (date?: Date) => pickVariety<GivePlay>(GIVE_VARIETY,
  */
 export const giveOptions = (n: number) => range(0, Math.min(7, n + 2)).map(String)
 
-// ── 新玩法的示範（熟練前不教不考）：每一種玩法，孩子自己一次就做對 2 次以前，先看手做一次 ──────────
+// ── 要不要先示範（T-172）──────────────────────────────────
+// 以前：數量看 isNew（只算自己答的）、玩法看「自己一次就做對 2 次」。可是示範的那一回合記成一起做（guided），
+// 兩個都不會往前走，所以每次都示範、每次都記成一起做（死循環，2026-12-14 匯出資料：2～5 拿了 18 次全是 guided，6 永遠不開）。
+// 現在：這個數量、這種玩法出現過（示範過、一起做過、自己做過都算）就不再示範，換他自己做；做不好照舊有提示和手幫忙（記成一起做）。
 
-const SOLO_KEY = 'math-play-solo'
-export const PLAY_SOLO = 2
-let solo: Partial<Record<GivePlay, number>> | null = null
+/** 判斷示範用到的作答欄位 */
+export type GiveRecord = Pick<Attempt, 'skill' | 'game'>
 
-/** 上課前讀一次（讀不到就當作還不會，照樣示範） */
-export async function loadPlays() {
-  solo ??= await getKV<Partial<Record<GivePlay, number>>>(SOLO_KEY, {}).catch(() => ({}))
+/** 已經示範過、做過的數量和玩法（game） */
+export interface GiveSeen {
+  counts: Set<number>
+  games: Set<string>
 }
 
-export const needsPlayDemo = (p: GivePlay) => (solo?.[p] ?? 0) < PLAY_SOLO
+export function giveSeenFrom(atts: readonly GiveRecord[]): GiveSeen {
+  const counts = new Set<number>()
+  const games = new Set<string>()
+  for (const a of atts) {
+    const m = /^give:(\d+)$/.exec(a.skill)
+    if (!m) continue
+    counts.add(Number(m[1]))
+    games.add(a.game)
+  }
+  return { counts, games }
+}
 
-/** 這種玩法做完了：自己一次就做對（聽完才做、沒有手帶）才算一次 */
-export function notePlay(p: GivePlay, solo1: boolean) {
-  if (!solo1) return
-  solo = { ...solo, [p]: (solo?.[p] ?? 0) + 1 }
-  void setKV(SOLO_KEY, solo).catch(() => {})
+/** 這一回合（玩法 play、拿 n 個）要不要先看手做一次：這個數量、這種玩法（拿給波波以外）第一次出現才示範 */
+export function giveDemo(seen: GiveSeen, play: GivePlay, n: number): boolean {
+  return !seen.counts.has(n) || (play !== 'give' && !seen.games.has(PLAY_GAME[play]))
+}
+
+let seen: GiveSeen | null = null
+
+/** 每堂課上課前讀一次（家長區重置過也跟著變；讀不到就當作都還沒看過，照樣示範） */
+export async function loadPlays() {
+  try {
+    seen = giveSeenFrom(await db.attempts.where('skill').anyOf(range(1, 10).map((n) => `give:${n}`)).toArray())
+  } catch {
+    seen = { counts: new Set(), games: new Set() }
+  }
+}
+
+/** 這一回合要不要示範（loadPlays 以後讀） */
+export const needsGiveDemo = (play: GivePlay, n: number) => giveDemo(seen ?? { counts: new Set(), games: new Set() }, play, n)
+
+/** 這一回合做完了（不管示範、一起做、自己做）：記住這個數量和玩法出現過 */
+export function noteGive(play: GivePlay, n: number) {
+  seen ??= { counts: new Set(), games: new Set() }
+  seen.counts.add(n)
+  seen.games.add(PLAY_GAME[play])
 }

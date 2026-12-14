@@ -95,6 +95,8 @@ export function ComparePart({ ctx, pick = compareQs, skin }: { ctx: PartCtx; pic
             answer: String(q.ask === 'more' ? Math.max(q.a, q.b) : Math.min(q.a, q.b)),
             wide: true,
             nudgeMs: NUDGE_MS,
+            // 先聽完波波問「多」還是「少」才收（T-172）
+            listenFirst: true,
             ask: (
               <div className="ma-cue">
                 <CueArt cue={q.ask} icon={q.icon} />

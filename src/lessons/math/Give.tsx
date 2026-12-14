@@ -11,6 +11,7 @@ import { logAttempt, logTeach } from '../../lib/record'
 import { heardSince, say, sfx } from '../../lib/audio'
 import { FADE } from '../../ui/motion'
 import { giveRounds, range, type GiveRound } from './plan'
+import { needsGiveDemo, noteGive } from './plays'
 import { useLive, type PartCtx } from './kit'
 
 /** 左邊可以拿的東西：兩排（上 4、下 3），左下角留給波波 */
@@ -52,6 +53,8 @@ type Where = { at: 'pile'; i: number } | { at: 'plate'; i: number }
  */
 export function GivePart({ ctx }: { ctx: PartCtx }) {
   const [round] = useState<GiveRound>(() => giveRounds(ctx.lesson)[0])
+  /** 這個數量第一次出現才先示範（T-172：示範過一次就換他自己做，plays.ts 的 needsGiveDemo） */
+  const [demoNow] = useState(() => needsGiveDemo('give', round.n))
   const { n, icon, supply } = round
   /** 盤子裡是哪幾個（依放進去的順序） */
   const [plate, setPlate] = useState<number[]>([])
@@ -201,8 +204,8 @@ export function GivePart({ ctx }: { ctx: PartCtx }) {
 
   const start = async () => {
     const ok = flow.begin(live)
-    phase.current = round.demo ? 'demo' : 'intro'
-    if (round.demo) {
+    phase.current = demoNow ? 'demo' : 'intro'
+    if (demoNow) {
       const s = performance.now()
       showing(true)
       ctx.mood('happy')
@@ -235,7 +238,7 @@ export function GivePart({ ctx }: { ctx: PartCtx }) {
     if (!ok()) return
     open()
     // 剛示範完：手停在第一個可以拿的東西上（跟數數一樣），看得出要先「拿」
-    if (round.demo) void point(SUPPLY[0], 0)
+    if (demoNow) void point(SUPPLY[0], 0)
   }
 
   /** 閒置第二段、點波波：手指著下一步（還不夠：左邊的一個；太多：盤子裡的一個；剛好：勾勾） */
@@ -316,7 +319,8 @@ export function GivePart({ ctx }: { ctx: PartCtx }) {
   const finish = async (firstTry: boolean) => {
     // 手帶著做的（T-111）：這一段手剛示範過同一個數量（shown），或第一次交出去之前手出來指過下一步（led：發呆、點波波、示範中搶點）。
     // 記成一起練，不計入熟練和家長區的「聽完才答」，也不歡呼
-    const shownHere = !!round.demo
+    const shownHere = demoNow
+    noteGive('give', n)
     const ledHere = !shownHere && led.current
     void logAttempt({
       station: 'math',
