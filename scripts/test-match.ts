@@ -26,7 +26,16 @@ import {
   pickPics,
   type MemoryLevel,
   type MemoryState,
+  MEMORY_DECKS,
+  faceOf,
+  needsMemoryDemo,
+  nextDeck,
+  pairKey,
 } from '../src/games/memory/plan'
+import { bigKey, littleKey, numSayKey } from '../src/games/memory/lines'
+import { SCHOOL_LETTERS } from '../src/games/school'
+import { hasLine as hasLineT171, line as lineT171 } from '../src/content/registry'
+import '../src/content/lines'
 import {
   FLIP_FROM,
   LOOKALIKE_FROM,
@@ -231,6 +240,90 @@ function main() {
     live.current = false
     assert.ok(!kid2(), '離開畫面就不算數')
     console.log('ok 10 第一次玩的示範：手翻完一對示範還算數、之後孩子點牌照常搶點')
+  }
+
+  // ── T-171 翻翻牌的字母牌、數字牌（家長 2026-12-14） ──
+  {
+    for (let lv = 1; lv <= MEMORY_MAX; lv++) {
+      const level = lv as MemoryLevel
+      const rnd = seeded(300 + lv)
+      let s: MemoryState = normalizeMemory({ level })
+      let prev: string[] = []
+      for (let k = 0; k < 200; k++) {
+        const r = memoryRound(level, s, rnd, { deck: 'letters' })
+        assert.equal(r.deck, 'letters')
+        assert.equal(r.cards.length, PAIRS[level] * 2, '字母牌張數照這一級')
+        assert.equal(r.cols * r.rows, r.cards.length)
+        const keys = [...new Set(r.cards.map(pairKey))]
+        assert.equal(keys.length, PAIRS[level])
+        for (const p of keys) {
+          const two = r.cards.filter((c) => pairKey(c) === p).map(faceOf)
+          assert.equal(two.length, 2)
+          assert.ok(two.every((f) => f.kind === 'letter' && SCHOOL_LETTERS.includes(f.letter)), '只用 A～H')
+          assert.deepEqual(two.map((f) => (f.kind === 'letter' ? f.big : null)).sort(), [false, true], '一張大寫、一張小寫')
+        }
+        if (PAIRS[level] <= SCHOOL_LETTERS.length / 2) assert.ok(!keys.some((x) => prev.includes(x)), '字母不跟上一局重複（夠的話）')
+        prev = keys
+        s = afterMemory(s, { round: r, date: '2026-12-14', slips: 0, shown: false, counted: false })
+      }
+      for (const numMax of [5, 7, 10]) {
+        const r = memoryRound(level, normalizeMemory({ level }), seeded(400 + lv + numMax), { deck: 'numbers', numMax })
+        const pairs = Math.min(PAIRS[level], numMax)
+        assert.equal(r.deck, 'numbers')
+        assert.equal(r.cards.length, pairs * 2, `數字牌 ${pairs} 對（數學到 ${numMax}）`)
+        assert.equal(r.cols * r.rows, r.cards.length, '排得剛好')
+        for (const p of new Set(r.cards.map(pairKey))) {
+          const two = r.cards.filter((c) => pairKey(c) === p).map(faceOf)
+          assert.deepEqual(two.map((f) => f.kind).sort(), ['digit', 'dots'], '一張數字、一張點點')
+          const n = (two[0] as { n: number }).n
+          assert.ok(n >= 1 && n <= numMax, `數字在 1～${numMax}`)
+          assert.ok(two.every((f) => (f as { n: number }).n === n))
+        }
+      }
+    }
+    // 圖的牌組照舊
+    const pr = memoryRound(1, normalizeMemory(null), seeded(5))
+    assert.equal(pr.deck, 'pics')
+    assert.ok(pr.cards.every((c) => faceOf(c).kind === 'pic' && pairKey(c) === c))
+    console.log('ok 11 翻翻牌字母牌（A～H 大寫配小寫、張數照升降級、不跟上一局重複）、數字牌（數字配點點、只到數學教過的數字）')
+  }
+  {
+    // 輪流出：圖 → 字母 → 數字 → 圖；舊進度從字母開始；示範：字母、數字第一次各一次
+    assert.deepEqual(MEMORY_DECKS, ['pics', 'letters', 'numbers'])
+    assert.equal(nextDeck('numbers'), 'pics')
+    assert.equal(normalizeMemory(null).deck, 'pics')
+    assert.equal(normalizeMemory({ themes: ['farm'] }).deck, 'letters', '玩過的：新東西先來')
+    let s = normalizeMemory({ level: 3, themes: ['farm'], taught: [1] })
+    const seen: string[] = []
+    for (let i = 0; i < 6; i++) {
+      const r = memoryRound(s.level as MemoryLevel, s, seeded(70 + i), { deck: s.deck })
+      seen.push(r.deck)
+      s = afterMemory(s, { round: r, date: '2026-12-14', slips: 0, shown: false, counted: false })
+    }
+    assert.deepEqual(seen, ['letters', 'numbers', 'pics', 'letters', 'numbers', 'pics'])
+    assert.equal(s.level, 3, '換牌組不重來')
+    assert.ok(s.themes.every((t) => t !== 'abc' && t !== 'num'), '主題只記圖的')
+    assert.ok(needsMemoryDemo({ taught: [1], decks: [] }, 'letters'))
+    assert.ok(!needsMemoryDemo({ taught: [1], decks: ['letters'] }, 'letters'))
+    assert.ok(!needsMemoryDemo({ taught: [1], decks: [] }, 'pics'))
+    assert.ok(needsMemoryDemo({ taught: [], decks: [] }, 'pics'))
+    // 升降級照舊（字母牌一樣算）
+    let u = normalizeMemory({ level: 1, taught: [1] })
+    const lr = memoryRound(1, u, seeded(9), { deck: 'letters' })
+    for (let k = 0; k < 2; k++) u = afterMemory(u, { round: lr, date: '2026-12-14', slips: 0, shown: false, counted: true })
+    assert.equal(u.level, 2, '字母牌連續 2 局順利也升一級')
+    console.log('ok 12 翻翻牌三種牌組輪流出（舊進度從字母牌開始、等級不重來）、字母牌和數字牌第一次各示範一次、升降級照舊')
+  }
+  {
+    const keys = ['mm.abc.intro', 'mm.num.intro']
+    for (const L of SCHOOL_LETTERS) keys.push(bigKey(L), littleKey(L))
+    for (let n = 1; n <= 10; n++) keys.push(numSayKey(n))
+    for (const k of keys) {
+      assert.ok(hasLineT171(k), `台詞：${k}`)
+      assert.ok(lineT171(k).text.replace('|', '').split(/\s+/).filter(Boolean).length <= 6, `${k} ≤ 6 個字`)
+    }
+    assert.equal(lineT171(littleKey('B')).text, 'Little | b!')
+    console.log(`ok 13 字母牌、數字牌的台詞都有（${keys.length} 句，英文、≤ 6 個字）`)
   }
 
   console.log('ALL PASS')

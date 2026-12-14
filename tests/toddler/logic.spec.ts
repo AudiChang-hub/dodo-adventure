@@ -10,7 +10,11 @@ import { Checker, centerOf, holdHome, waitLive } from './lib/flows'
  * 首頁的入口是 P2 做的；這裡直接從「選玩法」開始（更新前記下的畫面 dodo.resume = logic）。
  * 三歲孩子會做的事：連點、兩根手指一起點兩張、示範時搶著點、拖到一半放手、一直點錯、發呆、亂點、隨時返回。
  * 每一層返回鍵點一下回上一層：玩到一半 → 選玩法 → 首頁。
+ * T-171（家長 2026-12-14，遊戲角少而精）：選玩法只剩迷宮、翻翻牌、積木、恐龍賽跑棋四張。豆豆收拾、串珠珠從孩子端入口拿掉（程式留著），
+ * 它們的測試先跳過（SORT_PATTERN_HIDDEN）；選玩法那一條改用這四張測。要放回選單時把 SORT_PATTERN_HIDDEN 改成 false。
+ * 翻翻牌加了字母牌（大寫配小寫）、數字牌（數字配點點），跟圖輪流出：最後一條測。
  */
+const SORT_PATTERN_HIDDEN = true
 const BASE_SEED = Number(process.env.TODDLER_SEED || 20261116)
 const only = (process.env.TODDLER_GAMES ?? '').split(',').map((s) => s.trim()).filter(Boolean)
 const want = () => !only.length || only.includes('logic')
@@ -200,31 +204,43 @@ test.describe('邏輯遊戲', () => {
     const { k, c } = await setup(page, info, '選玩法', { taught: true })
     try {
       const picks = await page.evaluate(() => [...document.querySelectorAll('[data-pick]')].map((e) => e.getAttribute('data-pick')).join(','))
-      // T-156 加上拼圖、迷宮（tests/toddler/puzzle-maze.spec.ts）
-      c.outcome('進來是四個大圖示：籃子、珠子、拼圖、迷宮', picks === 'sort,pattern,puzzle,maze', picks)
+      // T-171：只剩四個大圖示（豆豆收拾、串珠珠、拼圖等拿掉了），排 2×2
+      c.outcome('進來是四個大圖示：迷宮、翻翻牌、積木、賽跑棋', picks === 'maze,memory,blocks,race', picks)
+      const boxes = await page.evaluate(() =>
+        [...document.querySelectorAll('[data-pick]')].map((e) => {
+          const r = e.getBoundingClientRect()
+          return { w: Math.round(r.width), l: r.left, r: r.right, t: r.top, b: r.bottom }
+        }),
+      )
+      // 平板上每張 ≥ 4 cm（約 150px）、都在畫面裡、不重疊；手機直式只要求不跑版
+      const vw = page.viewportSize()?.width ?? 0
+      const vh = page.viewportSize()?.height ?? 0
+      const apart = boxes.every((a, i) => boxes.every((b, j) => i === j || a.r <= b.l || b.r <= a.l || a.b <= b.t || b.b <= a.t))
+      c.outcome('四張不重疊、都在畫面裡', apart && boxes.every((x) => x.l >= 0 && x.r <= vw && x.t >= 0 && x.b <= vh), JSON.stringify(boxes))
+      if (info.project.name === 'tab1200') c.outcome('四張都夠大（≥ 150px）', boxes.every((x) => x.w >= 150), boxes.map((x) => x.w).join(','))
       await shot(page, info, '01-選玩法')
-      // 連點籃子：只進一次
-      k.behavior = '連點豆豆收拾'
-      await k.spam((await centerOf(page, '[data-pick="sort"]'))!, 6, '豆豆收拾')
-      let l = await waitLive(page, (x) => x === 'logic-sort', 5000)
+      // 連點迷宮：只進一次
+      k.behavior = '連點迷宮'
+      await k.spam((await centerOf(page, '[data-pick="maze"]'))!, 6, '迷宮')
+      let l = await waitLive(page, (x) => x === 'logic-maze', 5000)
       await k.wait(1200)
       l = (await snap(page)).live
-      c.outcome('連點豆豆收拾：進到豆豆收拾', l === 'logic-sort', `到 ${l}`)
-      await c.screenOk('豆豆收拾')
+      c.outcome('連點迷宮：進到迷宮', l === 'logic-maze', `到 ${l}`)
+      await c.screenOk('迷宮')
       // 玩到一半返回：回選玩法；再返回：回首頁
       k.behavior = '返回'
-      await holdHome(k, c, '豆豆收拾 → 選玩法')
-      c.outcome('豆豆收拾點返回：回到選玩法', (await snap(page)).live === 'logic', String((await snap(page)).live))
+      await holdHome(k, c, '迷宮 → 選玩法')
+      c.outcome('迷宮點返回：回到選玩法', (await snap(page)).live === 'logic', String((await snap(page)).live))
       await settle(page, 4000)
       // 兩根手指一起點兩張：只進一個
       k.behavior = '兩根手指'
-      const a = (await centerOf(page, '[data-pick="pattern"]'))!
-      const b = (await centerOf(page, '[data-pick="sort"]'))!
+      const a = (await centerOf(page, '[data-pick="race"]'))!
+      const b = (await centerOf(page, '[data-pick="memory"]'))!
       await k.twoFinger([a], b, 120)
-      l = await waitLive(page, (x) => x === 'logic-sort' || x === 'logic-pattern', 5000)
+      l = await waitLive(page, (x) => x === 'logic-race' || x === 'logic-memory', 5000)
       await k.wait(1500)
       const l2 = (await snap(page)).live
-      c.outcome('兩根手指一起點兩張：只進一個、不跳兩次', (l2 === 'logic-sort' || l2 === 'logic-pattern') && l2 === l, `${l} → ${l2}`)
+      c.outcome('兩根手指一起點兩張：只進一個、不跳兩次', (l2 === 'logic-race' || l2 === 'logic-memory') && l2 === l, `${l} → ${l2}`)
       await holdHome(k, c, '玩法 → 選玩法')
       await settle(page, 4000)
       // 剛返回的 1 秒內同一個位置再點不算（lib/nav.ts 的 BACK_LOCK_MS，連點不多跳一層）：像孩子一樣停一下再點
@@ -242,7 +258,7 @@ test.describe('邏輯遊戲', () => {
     const name = g === 'sort' ? '豆豆收拾' : '串珠珠'
 
     test(`${name}：第一次玩（示範中搶著點不算）→ 一起做 → 自己做 → 停在再一局`, async ({ page }, info) => {
-      test.skip(!want())
+      test.skip(!want() || SORT_PATTERN_HIDDEN, 'T-171：豆豆收拾、串珠珠不在孩子端選單')
       test.setTimeout(6 * 60_000)
       const { k, c } = await setup(page, info, `${name}第一次`)
       try {
@@ -322,7 +338,7 @@ test.describe('邏輯遊戲', () => {
     })
 
     test(`${name}：一直點錯（第 2 次亮、第 3 次手帶著）、發呆、亂點多指、中途返回`, async ({ page }, info) => {
-      test.skip(!want())
+      test.skip(!want() || SORT_PATTERN_HIDDEN, 'T-171：豆豆收拾、串珠珠不在孩子端選單')
       test.setTimeout(7 * 60_000)
       const { k, c } = await setup(page, info, `${name}點錯`, { taught: true })
       try {
@@ -413,7 +429,7 @@ test.describe('邏輯遊戲', () => {
   for (const g of ['sort', 'pattern'] as const) {
     const name = g === 'sort' ? '豆豆收拾' : '串珠珠'
     test(`${name}：較高級連玩三局，情境每局換、不跟最近兩局一樣，中途連點、返回`, async ({ page }, info) => {
-      test.skip(!want())
+      test.skip(!want() || SORT_PATTERN_HIDDEN, 'T-171：豆豆收拾、串珠珠不在孩子端選單')
       test.setTimeout(7 * 60_000)
       const recent = g === 'sort' ? ['toys', 'farm'] : ['necklace', 'train']
       const lv = (level: number) => ({ level, recent: [], taught: Array.from({ length: level }, (_, i) => i + 1) })
@@ -465,7 +481,8 @@ test.describe('邏輯遊戲', () => {
   }
 
   test('時間到：玩完這一局才進睡覺畫面', async ({ page }, info) => {
-    test.skip(!want() || info.project.name !== 'tab1200')
+    // T-171：用豆豆收拾測「玩完這一局才睡覺」，豆豆收拾不在選單上就跳過（迷宮的時間到在 lib/session 同一套）
+    test.skip(!want() || info.project.name !== 'tab1200' || SORT_PATTERN_HIDDEN, 'T-171：豆豆收拾不在孩子端選單')
     test.setTimeout(5 * 60_000)
     const { k, c } = await setup(page, info, '時間到', { taught: true, settings: { dailyMinutes: 1 } })
     try {
@@ -484,6 +501,79 @@ test.describe('邏輯遊戲', () => {
       await c.flush()
     } finally {
       finish(k, c, '時間到')
+    }
+  })
+  // T-171：翻翻牌的字母牌（大寫配小寫）、數字牌（數字配點點），跟圖輪流出。兩種都示範過、第 2 級（6 張）
+  test('翻翻牌字母牌、數字牌：連點只翻一張、配錯蓋回去、大寫配小寫、數字配點點、玩完輪到下一種、中途返回', async ({ page }, info) => {
+    test.skip(!want())
+    test.setTimeout(5 * 60_000)
+    const { k, c } = await setup(page, info, '翻翻牌字母數字')
+    try {
+      await kvSet(page, 'memory.progress', { level: 2, recent: [], taught: [1], streak: 0, themes: ['farm'], backs: [], pics: [], deck: 'letters', decks: ['letters', 'numbers'] })
+      await k.tap((await centerOf(page, '[data-pick="memory"]'))!, '翻翻牌')
+      await waitLive(page, (x) => x === 'logic-memory', 6000)
+      await waitTurn(k)
+      const cards = () =>
+        page.evaluate(() =>
+          [...document.querySelectorAll<HTMLElement>('[data-logic-game="memory"] [data-card]')].map((e) => ({ i: Number(e.dataset.card), pic: e.dataset.pic ?? '', pair: e.dataset.pair ?? '', state: e.dataset.state ?? '' })),
+        )
+      let cs = await cards()
+      const deckOf = () => attr(page, '[data-logic-game]', 'data-deck')
+      const pairsOk = (xs: typeof cs, a: string, b: string) => [...new Set(xs.map((x) => x.pair))].every((p) => xs.filter((x) => x.pair === p).map((x) => x.pic.split(':')[2]).sort().join() === [a, b].sort().join())
+      c.outcome('字母牌：6 張、每一對是大寫配小寫、只用 A～H', (await deckOf()) === 'letters' && cs.length === 6 && pairsOk(cs, 'big', 'small') && cs.every((x) => 'ABCDEFGH'.includes(x.pair.split(':')[1])), cs.map((x) => x.pic).join(','))
+      await shot(page, info, '20-翻翻牌字母')
+      // 1. 連點一張：只翻開它一張
+      k.behavior = '連點一張牌'
+      await k.spam((await centerOf(page, `[data-card="${cs[0].i}"]`))!, 6, '連點牌')
+      await k.wait(500)
+      cs = await cards()
+      c.outcome('連點一張：只翻開一張', cs.filter((x) => x.state === 'open').length === 1, cs.map((x) => x.state).join(','))
+      // 2. 配錯：第二張點不同一對的，停一下蓋回去
+      const wrong = cs.find((x) => x.pair !== cs[0].pair)!
+      await k.tap((await centerOf(page, `[data-card="${wrong.i}"]`))!, '翻錯的')
+      await k.wait(2400)
+      cs = await cards()
+      c.outcome('配錯：兩張都蓋回去', cs.every((x) => x.state === 'closed'), cs.map((x) => x.state).join(','))
+      // 3. 一對一對翻：大寫配小寫配得起來
+      const playAll = async () => {
+        for (let guard = 0; guard < 12; guard++) {
+          const left = (await cards()).filter((x) => x.state !== 'matched')
+          if (!left.length) break
+          const a = left[0]
+          const b = left.find((x) => x.i !== a.i && x.pair === a.pair)!
+          await waitTurn(k, 5000)
+          await k.tap((await centerOf(page, `[data-card="${a.i}"]`))!, `翻 ${a.pic}`)
+          await k.wait(500)
+          await k.tap((await centerOf(page, `[data-card="${b.i}"]`))!, `翻 ${b.pic}`)
+          await k.wait(700)
+        }
+        return (await attr(page, '[data-logic-game]', 'data-done')) === '1'
+      }
+      c.outcome('字母牌：大寫配小寫、全部配完', await playAll(), '')
+      c.outcome('玩完停在再一局', await (async () => {
+        const end = Date.now() + 12_000
+        while (Date.now() < end && !(await page.evaluate(() => !!document.querySelector('[data-next="again"]')))) await page.waitForTimeout(200)
+        return page.evaluate(() => !!document.querySelector('[data-next="again"]'))
+      })(), '')
+      // 4. 再一局：輪到數字牌（數字配點點，數學還在 1～5）
+      await k.tap((await centerOf(page, '[data-next="again"]'))!, '再一局')
+      await k.wait(1200)
+      await waitTurn(k)
+      cs = await cards()
+      c.outcome('再一局：輪到數字牌、數字配點點、1～5', (await deckOf()) === 'numbers' && pairsOk(cs, 'digit', 'dots') && cs.every((x) => Number(x.pair.split(':')[1]) <= 5), cs.map((x) => x.pic).join(','))
+      await shot(page, info, '21-翻翻牌數字')
+      c.outcome('數字牌：全部配完', await playAll(), '')
+      // 5. 再一局（輪回圖），中途返回：1 步回選玩法
+      const end = Date.now() + 12_000
+      while (Date.now() < end && !(await page.evaluate(() => !!document.querySelector('[data-next="again"]')))) await page.waitForTimeout(200)
+      await k.tap((await centerOf(page, '[data-next="again"]'))!, '再一局')
+      await k.wait(1200)
+      c.outcome('再一局：輪回圖', (await deckOf()) === 'pics', String(await deckOf()))
+      await holdHome(k, c, '翻翻牌中途返回')
+      c.outcome('中途返回：回選玩法', (await snap(page)).live === 'logic', String((await snap(page)).live))
+      await c.flush()
+    } finally {
+      finish(k, c, '翻翻牌字母數字')
     }
   })
 })

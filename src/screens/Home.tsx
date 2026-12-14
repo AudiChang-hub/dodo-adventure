@@ -16,6 +16,7 @@ import type { Speaker } from '../content/lines'
 import { BoardStickers } from './StickerBook'
 import { GATE_ORDER, gateHint, markOpenAnnounced, usePlayGate, type GateSubject, type HomeGate } from '../lib/play-gate'
 import { HandArt } from '../games/Demo'
+import { MazePickArt } from '../games/maze/art'
 import './school.css'
 
 let greeted = false
@@ -99,13 +100,14 @@ const TINT: Record<Speaker, { door: string; deep: string; glass: string }> = {
 }
 
 /**
- * 遊戲角（T-152，設計稿第四節版面 A）：畫畫（進去先選白紙還是著色本）、邏輯遊戲（選豆豆收拾還是串珠珠）兩扇並排的圓窗，
+ * 遊戲角（T-152，設計稿第四節版面 A）：畫畫（進去先選白紙還是著色本）、遊戲（選迷宮、翻翻牌、積木、賽跑棋）兩扇並排的圓窗，
  * 上面掛三盞門燈（ABC／中／123），上完一堂亮一盞。三堂課今天各上完一次才開（lib/play-gate.ts）；預設上鎖（家長 2026-11-19，T-170）；家長區可以今天先打開或一直開著。
  * T-147（2026-11-14 親師晤談：英文故事太難）拿掉了故事門；故事書的程式、路由和進度這一版都還留著，下一版才刪。
  */
-const CORNER: { id: 'draw' | 'logic'; label: string; icon: string; to: Route }[] = [
-  { id: 'draw', label: '畫畫', icon: 'artist-palette', to: { name: 'draw' } },
-  { id: 'logic', label: '邏輯遊戲', icon: 'puzzle-piece', to: { name: 'logic' } },
+const CORNER: { id: 'draw' | 'logic'; label: string; art: () => ReactNode; to: Route }[] = [
+  { id: 'draw', label: '畫畫', art: () => <Emoji name="artist-palette" />, to: { name: 'draw' } },
+  // T-171（家長 2026-12-14）：窗叫「遊戲」、窗裡畫迷宮（跟選玩法的迷宮卡同一張圖）
+  { id: 'logic', label: '遊戲', art: () => <span className="side-art is-maze"><MazePickArt /></span>, to: { name: 'logic' } },
 ]
 
 /** 門燈裡的字：跟門上的窗一樣 */
@@ -295,7 +297,7 @@ export function Home() {
         // 陪玩小字（PARENT-1，給大人看）：遊戲角鎖住時才出現；孩子點了也沒反應
         <p className={`install-hint school-hint corner-hint${!install.standalone && !install.installed ? ' below' : ''}`} data-corner-hint="">
           <span>
-            陪玩　今天三堂課各上完一次，就能畫畫、玩邏輯遊戲。
+            陪玩　今天三堂課各上完一次，就能畫畫、玩遊戲。
             <br />
             中文課要大人一起念；沒辦法陪的日子，家長區可以「今天先打開」。
           </span>
@@ -464,7 +466,7 @@ function PlayCorner(p: {
             {...tap(x.id, () => (shut ? p.onShut() : p.onOpen(x.to)))}
           >
             <span className="side-window">
-              <Emoji name={x.icon} />
+              {x.art()}
               {/* 窗簾：點了不晃（T-169：左右晃像搖頭說不行），只在三盞都亮的那一刻拉開一次 */}
               <span className="curtains" aria-hidden="true">
                 <span className="curtain curtain-l" />

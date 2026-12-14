@@ -2,7 +2,7 @@
 // content/lines.ts import 這個檔，npm run audio 才會產生音檔（只產這個檔的：python scripts/gen_audio.py --only mz.）。
 // 「Watch me!」「Your turn!」「Or go home?」沿用 teach.watch.dodo、teach.turn.dodo、d.next.home。
 import { def } from '../../content/registry'
-import { GOALS } from './plan'
+import { GOALS, MAZE_LETTERS, NUM_TOP } from './plan'
 
 def('mz.ask', 'dodo', 'Which way?')
 /** 示範、發呆提示：手指著下一格 */
@@ -24,3 +24,23 @@ for (const [id, g] of Object.entries(GOALS)) {
   def(findKey(id), 'dodo', g.find)
   def(gotKey(id), 'dodo', g.got)
 }
+
+// ── T-171 數字小路、字母迷宮（家長 2026-12-14） ──
+const NUM = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten']
+const cap = (w: string) => w[0].toUpperCase() + w.slice(1)
+/** 數字小路：開始、沒踩完就到終點 */
+def('mz.num.first', 'dodo', 'Count the stones first!')
+/** 字母迷宮：開始、沒撿完就到終點 */
+def('mz.abc.first', 'dodo', 'Get the letters first!')
+/** 第 10 級以上「難一點」不是變大，是要找的東西變多 */
+def('mz.harder.more', 'dodo', 'More things to find?')
+/** 踩到石頭：One!、Two!…；發呆、踩到還沒輪到的石頭：Where is two? */
+export const numKey = (n: number) => `mz.num.${n}`
+export const numFindKey = (n: number) => `mz.num.find.${n}`
+for (let n = 1; n <= NUM_TOP; n++) {
+  def(numKey(n), 'dodo', `${cap(NUM[n])}!`)
+  def(numFindKey(n), 'dodo', `Where is ${NUM[n]}?`)
+}
+/** 撿到字母：念字母的名字（跟字母音台詞的念法一樣，大寫加句點，edge-tts 念成字母名） */
+export const letterKey = (l: string) => `mz.abc.${l.toLowerCase()}`
+for (const l of MAZE_LETTERS) def(letterKey(l), 'dodo', `${l}.`)
