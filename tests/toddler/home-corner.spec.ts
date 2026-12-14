@@ -6,11 +6,11 @@ import { Toddler, hashSeed } from './lib/toddler'
 import { Checker, centerOf, doorAt, linesSince, pressBack, toHome, waitLive } from './lib/flows'
 
 /**
- * 首頁的遊戲角（T-152 P2，src/screens/Home.tsx 的 PlayCorner、src/lib/play-gate.ts）：畫畫、邏輯遊戲兩扇圓窗＋三盞門燈。
+ * 首頁的遊戲角（T-152 P2，src/screens/Home.tsx 的 PlayCorner、src/lib/play-gate.ts）：畫畫、遊戲兩扇圓窗＋三盞門燈。
  * 三堂課今天各上完一次才開（預設，家長 2026-11-19 決定，T-170）；家長區可以設成一直開著。
  * 三歲孩子會做的事：鎖住時亂點、連點、多指點窗和門燈 → 停在首頁、還沒上的那扇門亮著、手指指著、那一隻恐龍說
  * Let's visit Momo first!（T-169）、8 秒內只說一次、恐龍不一直跳、手指不疊；
- * 點完馬上點課門 → 正常進課、那句話不帶進課裡；三盞都亮的那一刻窗簾拉開、只說一次；進去畫畫、邏輯遊戲都 1 步回首頁。
+ * 點完馬上點課門 → 正常進課、那句話不帶進課裡；三盞都亮的那一刻窗簾拉開、只說一次；進去畫畫、遊戲都 1 步回首頁。
  * 共用 helper（lib/app.ts 的 boot）預設把遊戲角設成一直開著；鎖住的情境在這裡自己把它關掉（freePlay: 'after'）。
  */
 const BASE_SEED = Number(process.env.TODDLER_SEED || 20261116)
@@ -189,7 +189,7 @@ test.describe('遊戲角', () => {
       const draw = (await doorAt(page, 'draw'))!
       const logic = (await doorAt(page, 'logic'))!
       const lamps = (await centerOf(page, '[data-corner-lamps]'))!
-      await k.spam(logic, 6, '邏輯遊戲（鎖住）連點')
+      await k.spam(logic, 6, '遊戲（鎖住）連點')
       await k.spam(lamps, 4, '門燈連點')
       await k.palm([draw, logic], 300)
       for (let i = 0; i < 6; i++) {
@@ -249,7 +249,7 @@ test.describe('遊戲角', () => {
       // 點鎖住的窗：亮的是數學的門（還沒上的第一扇），波波說；減少動態效果時手指只淡入、不往下落
       await page.emulateMedia({ reducedMotion: 'reduce' })
       const tb = await now(page)
-      await k.tap((await doorAt(page, 'logic'))!, '邏輯遊戲（鎖住）')
+      await k.tap((await doorAt(page, 'logic'))!, '遊戲（鎖住）')
       await k.wait(300)
       s = await corner(page)
       c.outcome('兩堂上完時點：亮的是數學的門、手指指著數學的門', !!s && s.named.join() === 'math' && s.hands.join() === 'math', JSON.stringify(s))
@@ -294,9 +294,9 @@ test.describe('遊戲角', () => {
       fs.mkdirSync(SHOTS, { recursive: true })
       await page.screenshot({ path: path.join(SHOTS, `${info.project.name}-三盞都亮-打開.png`) })
 
-      // 開著：畫畫、邏輯遊戲都進得去、1 步回首頁
+      // 開著：畫畫、遊戲都進得去、1 步回首頁
       await enterAndBack(k, c, 'draw', '畫畫')
-      await enterAndBack(k, c, 'logic', '邏輯遊戲')
+      await enterAndBack(k, c, 'logic', '遊戲')
       await c.flush()
     } finally {
       finish(k, c, '三盞都亮')
@@ -376,7 +376,7 @@ test.describe('遊戲角', () => {
       await k.wait(800)
       s = await corner(page)
       c.outcome('一直開著：開、沒有陪玩小字', s?.state === 'open' && !s.hint, JSON.stringify(s))
-      await enterAndBack(k, c, 'logic', '邏輯遊戲')
+      await enterAndBack(k, c, 'logic', '遊戲')
       await c.flush()
     } finally {
       finish(k, c, '家長區設定')
@@ -426,7 +426,7 @@ test.describe('遊戲角', () => {
       s = await corner(page)
       c.outcome('開著的時候點門燈：停在首頁、不說話、門不亮、沒有手指', (await snap(page)).live === 'home' && (await said(page, t0, ANY_NEXT)) === 0 && !!s && !s.named.length && !s.hands.length, `${(await snap(page)).live} ${JSON.stringify(s)}`)
       await enterAndBack(k, c, 'draw', '畫畫')
-      await enterAndBack(k, c, 'logic', '邏輯遊戲')
+      await enterAndBack(k, c, 'logic', '遊戲')
 
       // 版面：平板橫向、手機直式（鎖住、打開），不出現水平捲動、遊戲角整個看得到
       k.behavior = '遊戲角版面'

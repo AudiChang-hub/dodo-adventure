@@ -247,9 +247,18 @@
     0 0 0 10px rgba(251, 248, 242, 0.7);
   transition: transform 0.16s var(--ease-out), box-shadow 0.16s var(--ease-out);
 }
-.side-window svg {
+.side-window > svg {
   width: 58%;
   height: auto;
+}
+/* 「遊戲」窗裡的迷宮（T-171）：橫的長方形，比圓的 emoji 寬一點才看得清楚小路 */
+.side-art.is-maze {
+  display: block;
+  width: 70%;
+  aspect-ratio: 240 / 200;
+}
+.side-art.is-maze > svg {
+  display: block;
 }
 .side-door:active .side-window {
   transform: translateY(5px);
@@ -263,7 +272,7 @@
   padding: 4px 16px;
 }
 
-/* ── 遊戲角（T-152）：門燈一排＋畫畫、邏輯遊戲兩扇並排的圓窗 ─────────────
+/* ── 遊戲角（T-152）：門燈一排＋畫畫、遊戲兩扇並排的圓窗 ─────────────
    兩扇窗站在地面線上、字跟門下的字同一條線；門燈掛在兩扇窗的正上方，一看就知道「這一區一起開」。
    平常都不動（MOTION-2）：門燈不呼吸、不閃；窗簾只在孩子點了晃一下、三盞都亮的那一刻拉開一次。 */
 .play-corner {
