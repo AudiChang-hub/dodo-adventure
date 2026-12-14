@@ -1,0 +1,161 @@
+/* ── 新的熟練（試算）（ConceptTrial.tsx，T-173 A1）──────────────── */
+.parent .concept-card {
+  border-left: 5px solid #e8c07a;
+}
+.parent .concept-tag {
+  display: inline-block;
+  margin-left: 8px;
+  padding: 1px 8px;
+  border-radius: 6px;
+  background: #f8e7c4;
+  color: #7a4f12;
+  font-size: 12.5px;
+  font-weight: 600;
+  vertical-align: 2px;
+}
+.parent .concept-sub {
+  margin-bottom: 8px;
+}
+.parent .concept-legend {
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  margin: 10px 0 6px;
+  padding: 0;
+  font-size: 13px;
+  color: var(--ink-soft);
+}
+.parent .concept-legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.parent .concept-group {
+  padding: 14px 0 4px;
+  border-top: 1px dashed var(--paper-edge);
+  margin-top: 10px;
+}
+.parent .concept-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 12px;
+}
+.parent .concept-head h4 {
+  margin: 0;
+  font-size: 15px;
+}
+.parent .concept-count {
+  font-size: 13px;
+  color: var(--ink-soft);
+}
+.parent .concept-rule {
+  margin: 4px 0 10px;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--ink-soft);
+}
+.parent .concept-cells {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(76px, 1fr));
+  gap: 8px;
+}
+.parent .concept-cell {
+  display: grid;
+  gap: 2px;
+  justify-items: center;
+  min-height: 56px;
+  padding: 7px 4px;
+  border: 1.5px solid var(--paper-edge);
+  border-radius: 10px;
+  background: var(--card);
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+  transition:
+    border-color 0.2s,
+    box-shadow 0.2s;
+}
+.parent .concept-cell:hover {
+  border-color: #c9b89c;
+}
+.parent .concept-cell:focus-visible {
+  outline: 3px solid #4a7fb5;
+  outline-offset: 2px;
+}
+.parent .concept-cell.is-open {
+  box-shadow: 0 0 0 2px var(--ink);
+}
+.parent .concept-name {
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+.parent .concept-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 12px;
+}
+.parent .concept-mark {
+  display: inline-grid;
+  place-items: center;
+  min-width: 14px;
+  font-weight: 700;
+}
+/* 每個狀態：底色＋記號（不只靠顏色）；文字都是深色，對比 ≥ 4.5 */
+.parent .is-none.concept-cell {
+  border-style: dashed;
+  background: transparent;
+  color: #6b645a;
+}
+.parent .is-seen.concept-cell {
+  background: var(--paper);
+}
+.parent .is-practice.concept-cell {
+  background: #fbefe2;
+  border-color: #e9c9a6;
+  color: #6e3f17;
+}
+.parent .is-almost.concept-cell {
+  background: #f8e7c4;
+  border-color: #e3c27f;
+  color: #6a4510;
+}
+.parent .is-mastered.concept-cell {
+  background: #dcefe3;
+  border-color: #9fcfb1;
+  color: #22603f;
+}
+.parent .concept-legend .is-practice .concept-mark {
+  color: #8a5222;
+}
+.parent .concept-legend .is-almost .concept-mark {
+  color: #8a5c12;
+}
+.parent .concept-legend .is-mastered .concept-mark {
+  color: #2f7a52;
+}
+.parent .concept-hint {
+  margin: 8px 0 0;
+  font-size: 13px;
+  color: var(--ink-soft);
+}
+.parent .concept-detail {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--paper);
+  font-size: 14px;
+  line-height: 1.6;
+}
+.parent .concept-detail p {
+  margin: 4px 0 0;
+}
+@media (prefers-reduced-motion: reduce) {
+  .parent .concept-cell {
+    transition: none;
+  }
+}

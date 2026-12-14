@@ -360,6 +360,16 @@ export function distractors(n: number, k: number, max: number): number[] {
 export const REVIEW_FROM = 3
 
 /**
+ * 數完問有幾個（T-173 A1，設計稿第五節「學一學」）：最後一回合自己數完，波波不先說「There are three!」，
+ * 改問「How many?」，點數字 3 選 1（數到最後一個數字就是有幾個，MA-2；數數本身每一下都算對，不算證據）。
+ * 只用教過的數字當選項；教過的不到 3 個（前兩天）湊不到 3 選 1，不問，回傳 null。選項一定有答案。
+ */
+export function countHowMany(l: Lesson, n: number): number[] | null {
+  if (l.max < REVIEW_FROM) return null
+  return shuffle([n, ...distractors(n, 2, Math.max(l.max, n))])
+}
+
+/**
  * 小複習：兩題。「Where is N?」（找出今天的數字）和「How many?」（數一數、點數字）。一律 3 選 1
  * （AI 小男生測試 #8：2 選 1 用猜的也有一半，會高估程度；熟練只算 3 選 1 以上的題目）。
  * 只教了 1、2 的那兩天：選項湊不到 3 個（不能用還沒教的數字），不出小複習——那兩天的數字「拿給波波」已經考過（index.tsx 跳過這一段）。

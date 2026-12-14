@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type CSSProperties, type MutableRefObject,
 import { AnimatePresence, motion, useIsPresent } from 'motion/react'
 import { Hand } from '../../games/Demo'
 import { WaitShield, firstFinger, localPoint, nearest, useNotYet } from '../../games/NotYet'
-import { onBlank, sayRevealing, useFlow } from '../../games/barge'
+import { onBlank, sayRevealing, useFlow, useListenGate } from '../../games/barge'
 import { praiseKey, retryKey, wait } from '../../games/lines'
 import { useIdle } from '../../games/idle'
 import { PACE } from '../../games/pace'
@@ -91,11 +91,6 @@ export interface QuizSpec {
    * 之後照共用的閒置規則。手指著答案時點的照舊算一起練（led）
    */
   nudgeMs?: number
-  /**
-   * 先聽完再點（T-172，比多少：以前中位數 0.4 秒就點，題目還沒聽完，2 選 1 用猜的）：念題目的時候點選項、點空白
-   * 只有「等一下」的圈圈，不停掉語音、不算一次作答；念完、選項外面的淡黃框亮了才收。示範、答錯的說明照舊可以搶。
-   */
-  listenFirst?: boolean
 }
 
 export interface QuizResult {
@@ -113,6 +108,8 @@ export interface QuizResult {
    * 記成一起練（metrics.led），不計入熟練和家長區的「聽完才答」，也不給叮咚和 Yes!
    */
   led: boolean
+  /** 題目念完以前點了幾次（T-173 聽完才算：不算對也不算錯，寫進作答紀錄的 metrics.early） */
+  early: number
 }
 
 /**
@@ -162,10 +159,13 @@ export function Quiz({ spec, host, onDone, showing }: { spec: QuizSpec; host: Pa
   const tiles = useRef(new Map<string, HTMLElement>())
   const layer = useRef<HTMLDivElement | null>(null)
   const notYet = useNotYet()
+  /** 聽完才算（T-173，games/barge.ts）：題目整句念完選項才醒，念完以前點的不算 */
+  const lg = useListenGate()
 
   /** 輪到孩子（念完、或被搶掉）：黃框亮、開始計時 */
   const openTurn = () => {
     phase.current = 'turn'
+    lg.wake()
     setOpts(true)
     if (!taps.current.length) setReady(true)
     if (!t0.current) t0.current = performance.now()
@@ -224,7 +224,7 @@ export function Quiz({ spec, host, onDone, showing }: { spec: QuizSpec; host: Pa
       await wait(400)
       if (!ok()) return
       await say('teach.turn.bobo')
-    } else await sayRevealing(reveal, ...spec.prompt)
+    } else await lg.ask(reveal, spec.prompt, ok)
     if (!ok()) return
     openTurn()
   }
@@ -277,23 +277,14 @@ export function Quiz({ spec, host, onDone, showing }: { spec: QuizSpec; host: Pa
     if (!armed.current || phase.current === 'done' || phase.current === 'turn') return
     const p = localPoint(layer.current, e.clientX, e.clientY)
     notYet.ping(p.x, p.y)
-    if (!waitToHear()) takeOver()
+    // 還在念題目（聽完才算）：點空白只有圈圈，不停掉題目（不然點一下空白就繞過去了）
+    if (!lg.listening) takeOver()
   }
-
-  /** 先聽完再點（spec.listenFirst）：還在念題目，這一下不收 */
-  const waitToHear = () => !!spec.listenFirst && phase.current === 'ask'
 
   const tap = async (id: string) => {
     if (!armed.current || phase.current === 'done') return
-    if (waitToHear()) {
-      const el = tiles.current.get(id)
-      if (el && layer.current) {
-        const r = el.getBoundingClientRect()
-        const p = localPoint(layer.current, r.left + r.width / 2, r.top + r.height / 2)
-        notYet.ping(p.x, p.y)
-      }
-      return
-    }
+    // 題目還沒念完（T-173 聽完才算）：晃一下；這一題第一次再說 Listen first! 重念，不算對也不算錯
+    if (lg.early(tiles.current.get(id), 'bobo', flow, live, reveal, spec.prompt, openTurn)) return
     // 第一次點：題目的關鍵字念完了沒（要在 takeOver 停掉語音之前問）
     if (!taps.current.length) {
       heard.current = heardSince(spec.prompt[0], qStart.current)
@@ -314,7 +305,7 @@ export function Quiz({ spec, host, onDone, showing }: { spec: QuizSpec; host: Pa
       idle.stop()
       setMarks((m) => ({ ...m, [id]: 'correct' }))
       setHint(false)
-      const r = { firstTry: taps.current.length === 1, taps: taps.current, ms: Math.round(performance.now() - t0.current), hinted: hinted.current, shown: shown.current, heard: heard.current, led: led.current }
+      const r = { firstTry: taps.current.length === 1, taps: taps.current, ms: Math.round(performance.now() - t0.current), hinted: hinted.current, shown: shown.current, heard: heard.current, led: led.current, early: lg.gate.early }
       // 題型會了沒只看聽完才答、自己答的（猜對、跟著手點對都不代表懂這種題目在問什麼）
       if (spec.format && r.heard && !r.led) noteFormat(spec.format, r.firstTry)
       // 好玩的回饋只留給「聽完才答、一次就對」（T-109）：叮咚、Yes!。
@@ -384,7 +375,7 @@ export function Quiz({ spec, host, onDone, showing }: { spec: QuizSpec; host: Pa
           {spec.ask}
         </div>
       )}
-      <div className={`ma-options${spec.wide ? ' wide' : ''}${teach ? ' is-demo' : ''}`} data-dim={teach ? 'true' : undefined}>
+      <div className={`ma-options lg-wakeable${spec.wide ? ' wide' : ''}${teach ? ' is-demo' : ''}${lg.listening ? ' lg-listening' : ''}`} data-dim={teach ? 'true' : undefined}>
         {spec.options.map((o, i) => (
           <motion.button
             key={o.id}

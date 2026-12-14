@@ -2,13 +2,14 @@ import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } f
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { Hand } from '../../games/Demo'
 import { useIdle } from '../../games/idle'
-import { onBlank, sayRevealing, useFlow } from '../../games/barge'
+import { onBlank, sayRevealing, useFlow, useListenGate } from '../../games/barge'
 import { firstFinger, localPoint, nearest, useNotYet } from '../../games/NotYet'
 import { PACE } from '../../games/pace'
 import { praiseKey, retryKey, wait } from '../../games/lines'
 import { heardSince, say, sfx, stopSpeech } from '../../lib/audio'
 import { hasLine } from '../../content/lines'
 import { logAttempt } from '../../lib/record'
+import { withMetrics } from '../../lib/listen-gate'
 import { nextStep } from '../../ui/NextStep'
 import { pointIn } from '../math/kit'
 import { needsDemo, noteFormat, type Format } from '../formats'
@@ -188,6 +189,8 @@ export function Quiz({
   const armTimer = useRef(0)
   const flow = useFlow()
   const notYet = useNotYet()
+  /** 聽完才算（T-173，games/barge.ts）：題目整句念完選項才醒，念完以前點的不算（晃一下、Listen first! 再念一次） */
+  const lg = useListenGate()
   /** 現在是第幾題（搶點時要知道念的是哪一題） */
   const cur = useRef(start)
   const tries = useRef(0)
@@ -209,6 +212,7 @@ export function Quiz({
   /** 輪到孩子（念完、或被搶掉）：黃框亮、開始計時 */
   const openTurn = (qk: Question) => {
     phase.current = 'turn'
+    lg.wake()
     setOpts(true)
     if (!taps.current.length) setCue(true)
     if (!t0.current) t0.current = performance.now()
@@ -267,6 +271,7 @@ export function Quiz({
     setCue(false)
     setSolved(null)
     setOpts(false)
+    lg.reset()
     qStart.current = performance.now()
     heard.current = false
     led.current = false
@@ -309,7 +314,7 @@ export function Quiz({
       await wait(400)
       if (!ok()) return
       await say('teach.turn.dodo')
-    } else await sayRevealing(() => setOpts(true), ...qk.prompt)
+    } else await lg.ask(() => setOpts(true), qk.prompt, ok)
     if (!ok()) return
     openTurn(qk)
   }
@@ -350,7 +355,14 @@ export function Quiz({
     // 點錯過、等他點答案：點空白處，答案再跳一下、手再按一下（「點這裡」）
     if (phase.current === 'turn') return void (beckon && nudge.current())
     notYet.ping(p.x, p.y)
-    takeOver()
+    // 還在念題目（聽完才算）：點空白只有圈圈，不停掉題目（不然點一下空白就繞過去了）
+    if (!lg.listening) takeOver()
+  }
+
+  /** 題目還沒念完就點了選項（T-173 聽完才算）：晃一下；這一題第一次再說 Listen first! 重念。回傳 true＝擋下來了，不判對錯 */
+  const early = (el: Element | null | undefined) => {
+    const qk = list.current[cur.current]
+    return lg.early(el, 'dodo', flow, live, () => setOpts(true), qk.prompt, () => openTurn(qk))
   }
 
   /**
@@ -365,6 +377,7 @@ export function Quiz({
       }
       return false
     }
+    if (early(document.elementFromPoint?.(at.clientX, at.clientY)?.closest('.en-opt'))) return false
     if (!taps.current.length && !gripped.current) {
       heard.current = heardSince(q.prompt[0], qStart.current)
       led.current = hint || show === 'answer'
@@ -382,6 +395,7 @@ export function Quiz({
       const p = localPoint(layer.current, at.clientX, at.clientY)
       return notYet.ping(p.x, p.y)
     }
+    if (early(tiles.current.get(o.id))) return
     // 第一次點：題目的關鍵字念完了沒（要在 takeOver 停掉語音之前問）
     if (!taps.current.length && !gripped.current) {
       heard.current = heardSince(q.prompt[0], qStart.current)
@@ -470,7 +484,8 @@ export function Quiz({
       responseMs: ms,
       hintUsed: hint || beckon || together,
       heard: h,
-      ...(shown.current ? { metrics: { shown: 1 } } : byHand ? { metrics: { led: 1 } } : {}),
+      // 念完以前點了幾次（聽完才算，metrics.early）
+      ...withMetrics({ ...(shown.current ? { shown: 1 } : byHand ? { led: 1 } : {}), ...lg.gate.metrics() }),
     })
     onProgress?.(i + 1, results.current.slice())
     // 最後一題（T-113，盲測 8948054：打勾之後要等 4 秒才慶祝、4.5 秒才下課，孩子等不及按返回）：
@@ -533,7 +548,7 @@ export function Quiz({
     q,
     i,
     still: !!still,
-    boxClass: `is-${q.kind} n${q.options.length} q${i % 3}${show && !solved ? ' is-demo' : ''}${solved ? ' is-solved' : ''}${solved === 'plain' ? ' is-plain' : ''}`,
+    boxClass: `lg-wakeable${lg.listening ? ' lg-listening' : ''} is-${q.kind} n${q.options.length} q${i % 3}${show && !solved ? ' is-demo' : ''}${solved ? ' is-solved' : ''}${solved === 'plain' ? ' is-plain' : ''}`,
     accept,
     ready: opts || !!solved,
     state,

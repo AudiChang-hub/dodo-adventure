@@ -84,6 +84,8 @@ for (const s of SPEAKERS) {
   retry[s].forEach((t, i) => def(`retry.${s}.${i}`, s, t))
   def(`idle.${s}`, s, 'Which one?')
 }
+// 聽完才算（T-173 A1，lib/listen-gate.ts）：題目還沒念完就點，恐龍說這一句再念一次題目。中文課不出聲，莫莫不用
+for (const s of ['dodo', 'bobo'] as const) def(`listen.first.${s}`, s, 'Listen first!')
 // 舊版遊戲會用到的英文稱讚，沿用豆豆的句子
 praise.dodo.forEach((t, i) => def(`praise.en.${i}`, 'dodo', t))
 

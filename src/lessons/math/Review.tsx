@@ -17,7 +17,7 @@ import { nextStep } from '../../ui/NextStep'
  * 有幾個的那一堆：這個數量已經熟了（count:N 熟練）就打散排（T-172，ADAPT-5），還沒熟照舊排整齊（ui/Visual 的 group）。
  * 位置在出題時就決定（plan.ts 的 pilePos），重畫不會亂跳。
  */
-function Pile({ icon, n }: { icon: string; n: number }) {
+export function Pile({ icon, n }: { icon: string; n: number }) {
   const [pos] = useState(() => (mastered(`count:${n}`) ? pilePos(n) : null))
   if (!pos) return <VisualView v={{ t: 'group', icon, count: n }} />
   return (
@@ -64,7 +64,7 @@ export function ReviewPart({ ctx, pick = reviewQs, skin }: { ctx: PartCtx; pick?
       responseMs: r.ms,
       hintUsed: r.hinted,
       heard: r.heard,
-      metrics: { lesson: ctx.lesson.n, ...(r.hinted ? { retaught: 1 } : {}), ...(r.shown ? { shown: 1 } : r.led ? { led: 1 } : {}) },
+      metrics: { lesson: ctx.lesson.n, ...(r.early ? { early: r.early } : {}), ...(r.hinted ? { retaught: 1 } : {}), ...(r.shown ? { shown: 1 } : r.led ? { led: 1 } : {}) },
     })
     // 一起練（手示範過）的本來就照樣算進來；沒聽完就點的不算
     const m = missed + (r.heard && !r.firstTry ? 1 : 0)

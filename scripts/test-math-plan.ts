@@ -2,7 +2,7 @@
 // 拿給波波只用 1～5、描數字的次數、6 個以上排好再數。對照 docs/全球幼教指引-現況對照.md A1、A5、AI 小男生測試 #8。
 // 執行：npx tsx scripts/test-math-plan.ts
 import assert from 'node:assert/strict'
-import { COMPARE_STREAK, FIRM, PARTS, PILE_ASPECT, SAME_TOP, compareAsks, compareQs, moreFirm, pilePos, countIcons, countReady, gameQs, giveRounds, lineUp, range, resumePart, reviewQs, writeReps, type FirmAttempt, type Lesson } from '../src/lessons/math/plan'
+import { COMPARE_STREAK, FIRM, PARTS, PILE_ASPECT, SAME_TOP, compareAsks, compareQs, countHowMany, moreFirm, pilePos, countIcons, countReady, gameQs, giveRounds, lineUp, range, resumePart, reviewQs, writeReps, type FirmAttempt, type Lesson } from '../src/lessons/math/plan'
 import { FIND_DISTRACTORS, FIND_MAX, FIND_THINGS, FINGER_ORDER, WARM_PLAYS, findScene, fingersUp, homeTip, warmFor } from '../src/lessons/math/warmup'
 import { GIVE_PLAYS, PLAY_GAME, giveDemo, giveOptions, giveSeenFrom, type GiveRecord } from '../src/lessons/math/plays'
 import { WORLDS, worldOn } from '../src/lib/today-world'
@@ -69,6 +69,19 @@ function main() {
     for (const q of reviewQs(L('mix', 2, FIRM))) assert.ok(q.n <= FIRM && q.options.every((o) => o <= FIRM))
   }
   console.log('ok 5 小複習：一律 3 選 1，只教了 1、2 的時候不出；1～5 混合複習不出 6 以上')
+  for (let run = 0; run < 200; run++) {
+    assert.equal(countHowMany(L('new', 1, 1), 1), null, '只教了 1：數完不問 How many?')
+    assert.equal(countHowMany(L('new', 2, 2), 2), null, '只教了 1、2：湊不到 3 選 1，不問')
+    for (let max = 3; max <= 10; max++)
+      for (let n = 1; n <= max; n++) {
+        const o = countHowMany(L('mix', n, max), n)!
+        assert.equal(o.length, 3, `教到 ${max}、數 ${n} 個：3 選 1`)
+        assert.ok(o.includes(n), '選項有答案')
+        assert.equal(new Set(o).size, 3, '選項不重複')
+        assert.ok(o.every((x) => x >= 1 && x <= max), `只用教過的數字（1～${max}）`)
+      }
+  }
+  console.log('ok 5b 數完問 How many?（T-173）：教過 3 個數字以上才問、3 選 1、只用教過的數字、一定有答案')
   for (let run = 0; run < 200; run++) {
     for (let n = 1; n <= 10; n++)
       for (const mode of ['new', 'review'] as const) {

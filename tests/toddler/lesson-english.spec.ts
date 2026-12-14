@@ -2020,7 +2020,8 @@ const pairNow = (page: Page) =>
       const r = e.getBoundingClientRect()
       return { x: r.left + r.width / 2, y: r.top + r.height / 2, key: e.dataset.id ?? '', w: e.getAttribute('aria-label') ?? '', no: e.classList.contains('is-no'), yes: e.classList.contains('is-yes') }
     })
-    return { L, answer: root.getAttribute('data-answer') ?? '', round: Number(root.getAttribute('data-round')), accepting: root.getAttribute('data-accepting') !== 'false', demo: !!root.querySelector('.demo-hand'), basket: { x: b.left + b.width / 2, y: b.top + b.height / 2 }, opts }
+    // listening（T-173 聽完才算）：題目還在念，點了不算
+    return { L, answer: root.getAttribute('data-answer') ?? '', round: Number(root.getAttribute('data-round')), accepting: root.getAttribute('data-accepting') !== 'false', listening: !!root.querySelector('.lg-listening'), demo: !!root.querySelector('.demo-hand'), basket: { x: b.left + b.width / 2, y: b.top + b.height / 2 }, opts }
   })
 /** 放進籃子（聽字找圖，T-147）：要找的字在 .en-pair 的 data-answer */
 const rightOf = (p: NonNullable<Awaited<ReturnType<typeof pairNow>>>) => p.opts.find((o) => o.key === p.answer) ?? null
@@ -2031,7 +2032,7 @@ async function untilPair(page: Page, r: number, ms = 25_000) {
   let last = ''
   while (Date.now() < end) {
     const p = await pairNow(page)
-    if (p && p.round === r && p.accepting && !p.demo && !p.opts.some((o) => o.yes)) {
+    if (p && p.round === r && p.accepting && !p.listening && !p.demo && !p.opts.some((o) => o.yes)) {
       const sig = p.opts.map((o) => `${Math.round(o.x)},${Math.round(o.y)}`).join('|')
       if (sig === last) return p
       last = sig
@@ -2568,6 +2569,8 @@ const onsetNow = (page: Page) =>
       led: root.getAttribute('data-led') === '1',
       round: Number(root.getAttribute('data-round')),
       accepting: root.getAttribute('data-accepting') !== 'false',
+      // 聽完才算（T-173）：念圖名、念題目的時候點了不算
+      listening: !!root.querySelector('.lg-listening'),
       mouth: !!root.querySelector('.en-basket-mouth') && !root.querySelector('.en-basket-letter'),
       basket: { x: b.left + b.width / 2, y: b.top + b.height / 2 },
       opts,
@@ -2578,7 +2581,7 @@ async function untilOnset(page: Page, r: number, naming = false, ms = 30_000) {
   const end = Date.now() + ms
   while (Date.now() < end) {
     const p = await onsetNow(page)
-    if (p && p.round === r && p.accepting && !p.opts.some((o) => o.yes) && (!naming || p.opts.some((o) => o.named))) return p
+    if (p && p.round === r && p.accepting && !p.opts.some((o) => o.yes) && (naming ? p.opts.some((o) => o.named) : !p.listening)) return p
     if (p && p.round === r && naming && p.accepting && !p.opts.some((o) => o.named) && !p.opts.some((o) => o.yes)) return p
     await page.waitForTimeout(120)
   }
@@ -2691,9 +2694,17 @@ test.describe('英文課：4 歲內容（T-150 E，門開了）', () => {
         c.outcome('第 1 回合是一起做（2 選 1）', n0.led && n0.opts.length === 2, `${n0.opts.length} 張`)
         k.behavior = '念圖名的時候搶點'
         const pick = n0.opts.find((o) => o.key !== n0.answer) ?? n0.opts[0]
+        const tTap = await page.evaluate(() => performance.now())
         await k.tap(pick, `搶點 ${pick.w}`)
-        await page.waitForTimeout(2500)
-        const p = await onsetNow(page)
+        // 聽完才算（T-173）：念完以前點的不算，豆豆說 Listen first! 再念一次題目；念完才放
+        await page.waitForTimeout(700)
+        const early = (await rawAttempts(page)).filter((a) => a.game === 'abc-onset' && a.ts >= t0)
+        c.outcome('念圖名時搶點：不算答', early.length === 0, `${early.length} 筆`)
+        if (early.length) await c.once('t173-onset-early', '誤記作答', '聽開頭念圖名的時候點，被記成作答', `${early.length} 筆`)
+        const back = await untilOnset(page, 0, false, 15_000)
+        const said = await page.evaluate((t) => window.__toddler.voices.filter((v) => v.t >= t && v.text).map((v) => v.text!), tTap)
+        c.outcome('搶點：豆豆說 Listen first! 再念一次', said.some((v) => /Listen first!/.test(v)), said.join('、'))
+        const p = back ?? (await onsetNow(page))
         const right = p?.opts.find((o) => o.key === p.answer && !o.yes)
         if (right) await k.tap(right, `放對 ${right.w}`)
       } else await c.once('t150-onset-0', '卡死', '聽開頭第 1 回合讀不到題目', '')

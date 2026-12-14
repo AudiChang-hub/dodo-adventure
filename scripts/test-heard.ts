@@ -7,7 +7,7 @@ import { hasLine, line } from '../src/content/registry'
 import { keywordWords } from '../src/content/keywords'
 import type { Attempt } from '../src/lib/db'
 import { GUESS_CEILING, HEARD_WINDOW, KeywordClock, choicesOf, guessTail, heardFirm, heardNeed, keywordEnd, pushHeard } from '../src/lib/heard'
-import { listenLine, listenStats } from '../src/lib/listen-report'
+import { listenItem, listenLine, listenStats } from '../src/lib/listen-report'
 import { afterChecks, askFor, checkCards, heardMastered, mergeChecks } from '../src/lib/parent-check'
 import { counts, mastery } from '../src/lib/readiness'
 import { lessonLetter, LESSON_LETTERS } from '../src/lessons/english/data'
@@ -298,5 +298,12 @@ ok('手帶著做的（一起練、手示範過、第一次點的時候手正指�
   assert.equal(st.rows.find((r) => r.label === '找大 S')?.heard, 3)
 }
 ok('英文課三種玩法（lesson-en、lesson-en-bubbles、lesson-en-feed）的作答都算進家長區的「聽完才答」')
+
+{
+  // T-173 A1：數完馬上問有幾個（m-count-many）跟小複習的有幾個（m-match）同一行
+  assert.deepEqual(listenItem({ game: 'm-count-many', skill: 'count:3' }), listenItem({ game: 'm-match', skill: 'count:3' }))
+  assert.equal(listenItem({ game: 'm-count', skill: 'count:3' }), null, '數數本身（每一下都對）不是要聽懂才答的題目')
+}
+ok('數完問 How many?（m-count-many）算進家長區的「聽完才答」')
 
 console.log('ALL PASS')

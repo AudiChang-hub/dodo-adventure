@@ -3,7 +3,7 @@ import { AnimatePresence, motion } from 'motion/react'
 import { Emoji } from '../../art/Emoji'
 import { Hand } from '../../games/Demo'
 import { WaitShield, firstFinger, localPoint, nearest, useNotYet } from '../../games/NotYet'
-import { onBlank, sayRevealing, useFlow } from '../../games/barge'
+import { onBlank, sayRevealing, useFlow, useListenGate, wiggle } from '../../games/barge'
 import { wait } from '../../games/lines'
 import { useIdle } from '../../games/idle'
 import { PACE } from '../../games/pace'
@@ -85,6 +85,8 @@ export function GivePart({ ctx }: { ctx: PartCtx }) {
   const since = useRef(performance.now())
   const heard = useRef(false)
   const live = useLive()
+  /** 聽完才算（T-173，games/barge.ts）：波波整句說完要幾個才收，說完以前拿的不算（晃一下、Listen first! 再說一次） */
+  const lg = useListenGate()
   /** 交出去以後、道謝的時候點畫面：灰掉的勾勾左右晃一下（還沒好，T-124）；減少動態效果時不晃（圈圈照常出現） */
   const nope = () => {
     const el = doneRef.current
@@ -129,9 +131,10 @@ export function GivePart({ ctx }: { ctx: PartCtx }) {
 
   /** 波波說要幾個：泡泡跳一下 */
   const askKey = `m.ask.num.${n}`
+  const askLines = [askKey, `ma.give.${n}`]
   const ask = () => {
     setWant((w) => w + 1)
-    return sayRevealing(reveal, askKey, `ma.give.${n}`)
+    return sayRevealing(reveal, ...askLines)
   }
 
   /** 手把盤子放成剛好 n 個，邊放邊數（示範、錯兩次的時候） */
@@ -179,6 +182,7 @@ export function GivePart({ ctx }: { ctx: PartCtx }) {
   /** 輪到孩子（說完、或被搶掉） */
   const open = () => {
     phase.current = 'turn'
+    lg.wake()
     setThings(true)
     if (!t0.current) t0.current = performance.now()
     idle.start({ repeat: () => void ask(), hint: nudge })
@@ -234,7 +238,10 @@ export function GivePart({ ctx }: { ctx: PartCtx }) {
       void logTeach({ station: 'math', game: 'm-give', itemId: String(n), skill: `give:${n}`, level: 1, ms: Math.round(performance.now() - s) })
       // 示範完只說「Your turn!」，不再重說一次 Give me three（上面的大數字一直在，15 秒沒動會再說）
       await say('teach.turn.bobo')
-    } else await ask()
+    } else {
+      setWant((w) => w + 1)
+      await lg.ask(reveal, askLines, ok)
+    }
     if (!ok()) return
     open()
     // 剛示範完：手停在第一個可以拿的東西上（跟數數一樣），看得出要先「拿」
@@ -291,12 +298,16 @@ export function GivePart({ ctx }: { ctx: PartCtx }) {
     }
     const p = localPoint(box.current, e.clientX, e.clientY)
     notYet.ping(p.x, p.y)
+    // 波波還在說要幾個（聽完才算）：點空白只有圈圈，不停掉
+    if (lg.listening) return
     takeOver()
     nudge()
   }
 
-  const tapThing = (k: number) => {
+  const tapThing = (k: number, el?: Element) => {
     if (!armed.current || phase.current === 'done') return
+    // 波波還沒說完要幾個（T-173 聽完才算）：晃一下；第一次再說 Listen first! 重說，不拿、不算
+    if (lg.early(el, 'bobo', flow, live, reveal, askLines, open)) return
     if (phase.current !== 'turn') takeOver()
     idle.poke()
     setHand(null)
@@ -338,7 +349,7 @@ export function GivePart({ ctx }: { ctx: PartCtx }) {
       responseMs: Math.round(performance.now() - t0.current),
       hintUsed: helped.current,
       heard: heard.current,
-      metrics: { lesson: ctx.lesson.n, supply, ...(over.current ? { over: over.current } : {}), ...(checks.current.length > 1 ? { retaught: 1 } : {}), ...(shownHere ? { shown: 1 } : ledHere ? { led: 1 } : {}) },
+      metrics: { lesson: ctx.lesson.n, supply, ...lg.gate.metrics(), ...(over.current ? { over: over.current } : {}), ...(checks.current.length > 1 ? { retaught: 1 } : {}), ...(shownHere ? { shown: 1 } : ledHere ? { led: 1 } : {}) },
     })
     const full = firstTry && !over.current && heard.current && !led.current
     if (full) {
@@ -361,6 +372,8 @@ export function GivePart({ ctx }: { ctx: PartCtx }) {
 
   const check = async () => {
     if (!armed.current || phase.current === 'done') return
+    // 波波還在說要幾個（聽完才算）：勾勾晃一下，不停掉
+    if (lg.listening) return wiggle(doneRef.current)
     // 說明、示範的時候點勾勾：停掉語音，手馬上指著下一步（不算交出去）
     if (phase.current !== 'turn') {
       takeOver()
@@ -428,13 +441,13 @@ export function GivePart({ ctx }: { ctx: PartCtx }) {
           <motion.button
             key={k}
             type="button"
-            className={`ma-thing ma-give-thing${extra.includes(k) ? ' is-extra' : ''}`}
+            className={`ma-thing ma-give-thing lg-wakeable${lg.listening ? ' lg-listening' : ''}${extra.includes(k) ? ' is-extra' : ''}`}
             aria-label={plate.includes(k) ? `拿回第 ${k + 1} 個` : `拿第 ${k + 1} 個給波波`}
             initial={{ opacity: 0, left: `${p.x}%`, top: `${p.y}%` }}
             animate={{ opacity: things ? 1 : 0, left: `${p.x}%`, top: `${p.y}%` }}
             style={things ? undefined : { pointerEvents: 'none' }}
             transition={{ ...FADE, left: { duration: 0.35 }, top: { duration: 0.35 } }}
-            onPointerDown={(e) => firstFinger(e.nativeEvent) && tapThing(k)}
+            onPointerDown={(e) => firstFinger(e.nativeEvent) && tapThing(k, e.currentTarget)}
           >
             <Emoji name={icon} />
           </motion.button>
