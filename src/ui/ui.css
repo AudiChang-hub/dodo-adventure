@@ -493,3 +493,27 @@
     width: 112px;
   }
 }
+
+/*
+ * 聽完才算（T-173 A1，games/barge.ts 的 useListenGate）：念題目的時候選項是淡的、小一點（不只靠顏色，DISPLAY-2），
+ * 整句念完變回正常大小和顏色（≤ 5% 的縮放、不閃，MOTION-1）。用 scale 屬性，不跟 motion 寫在元素上的 transform 打架。
+ * 外框一直掛著 lg-wakeable（有過渡），念的時候再加 lg-listening。
+ */
+.lg-listening {
+  /* 用 filter 的 opacity：motion 會把 opacity 寫在元素上，蓋掉 class 的 opacity */
+  filter: opacity(0.55) saturate(0.6);
+  scale: 0.96;
+}
+.lg-wakeable {
+  transition:
+    scale 0.28s var(--ease-out),
+    filter 0.28s var(--ease-out);
+}
+@media (prefers-reduced-motion: reduce) {
+  .lg-wakeable {
+    transition: filter 0.2s linear;
+  }
+  .lg-listening {
+    scale: 1;
+  }
+}

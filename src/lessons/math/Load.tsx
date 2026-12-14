@@ -3,7 +3,7 @@ import { AnimatePresence, motion } from 'motion/react'
 import { Emoji } from '../../art/Emoji'
 import { Hand } from '../../games/Demo'
 import { WaitShield, firstFinger, localPoint, nearest, useNotYet } from '../../games/NotYet'
-import { onBlank, sayRevealing, useFlow } from '../../games/barge'
+import { onBlank, sayRevealing, useFlow, useListenGate, wiggle } from '../../games/barge'
 import { wait } from '../../games/lines'
 import { useIdle } from '../../games/idle'
 import { PACE } from '../../games/pace'
@@ -96,6 +96,8 @@ export function LoadPart({ ctx, skin }: { ctx: PartCtx; skin: LoadSkin }) {
   const phase = useRef<'demo' | 'intro' | 'fb' | 'help' | 'turn' | 'done'>('intro')
   const armed = useRef(false)
   const flow = useFlow()
+  /** 聽完才算（T-173，games/barge.ts）：波波整句說完要幾個才收，說完以前動手的不算（晃一下、Listen first! 再說一次） */
+  const lg = useListenGate()
   const notYet = useNotYet()
   const box = useRef<HTMLDivElement | null>(null)
   const checks = useRef<{ pick: string; ms: number }[]>([])
@@ -116,9 +118,10 @@ export function LoadPart({ ctx, skin }: { ctx: PartCtx; skin: LoadSkin }) {
   }
 
   const askKey = `m.ask.num.${n}`
+  const askLines = [askKey, skin.askLine(n)]
   const ask = () => {
     setWant((w) => w + 1)
-    return sayRevealing(reveal, askKey, skin.askLine(n))
+    return sayRevealing(reveal, ...askLines)
   }
 
   /** 第一個空的位置 */
@@ -178,6 +181,7 @@ export function LoadPart({ ctx, skin }: { ctx: PartCtx; skin: LoadSkin }) {
 
   const open = () => {
     phase.current = 'turn'
+    lg.wake()
     setThings(true)
     if (!t0.current) t0.current = performance.now()
     idle.start({ repeat: () => void ask(), hint: nudge })
@@ -229,7 +233,10 @@ export function LoadPart({ ctx, skin }: { ctx: PartCtx; skin: LoadSkin }) {
       phase.current = 'intro'
       void logTeach({ station: 'math', game, itemId: String(n), skill: `give:${n}`, level: 1, ms: Math.round(performance.now() - s) })
       await say('teach.turn.bobo')
-    } else await ask()
+    } else {
+      setWant((w) => w + 1)
+      await lg.ask(reveal, askLines, ok)
+    }
     if (!ok()) return
     open()
     if (demoNow) void point(skin.source ? skin.sourcePos(0) : skin.slotPos(0, n, false), 0)
@@ -284,13 +291,19 @@ export function LoadPart({ ctx, skin }: { ctx: PartCtx; skin: LoadSkin }) {
     }
     const p = localPoint(box.current, e.clientX, e.clientY)
     notYet.ping(p.x, p.y)
+    // 波波還在說要幾個（聽完才算）：點空白只有圈圈，不停掉
+    if (lg.listening) return
     takeOver()
     nudge()
   }
 
+  /** 這一下點到的東西（聽完才算擋下來時晃它） */
+  const hit = useRef<Element | null>(null)
   /** 開始動手之前的共同檢查；回傳 false 是這一下不算 */
   const touch = () => {
     if (!armed.current || phase.current === 'done') return false
+    // 波波還沒說完要幾個（T-173 聽完才算）：晃一下；第一次再說 Listen first! 重說，不動、不算
+    if (lg.early(hit.current, 'bobo', flow, live, reveal, askLines, open)) return false
     if (phase.current !== 'turn') takeOver()
     idle.poke()
     setHand(null)
@@ -353,7 +366,7 @@ export function LoadPart({ ctx, skin }: { ctx: PartCtx; skin: LoadSkin }) {
       responseMs: Math.round(performance.now() - t0.current),
       hintUsed: helped.current,
       heard: heard.current,
-      metrics: { lesson: ctx.lesson.n, supply, slots: n, ...(over.current ? { over: over.current } : {}), ...(checks.current.length > 1 ? { retaught: 1 } : {}), ...(shownHere ? { shown: 1 } : ledHere ? { led: 1 } : {}) },
+      metrics: { lesson: ctx.lesson.n, supply, slots: n, ...lg.gate.metrics(), ...(over.current ? { over: over.current } : {}), ...(checks.current.length > 1 ? { retaught: 1 } : {}), ...(shownHere ? { shown: 1 } : ledHere ? { led: 1 } : {}) },
     })
     const full = firstTry && !over.current && heard.current && !led.current
     noteGive(skin.play, n)
@@ -384,6 +397,8 @@ export function LoadPart({ ctx, skin }: { ctx: PartCtx; skin: LoadSkin }) {
 
   const check = async () => {
     if (!armed.current || phase.current === 'done') return
+    // 波波還在說要幾個（聽完才算）：勾勾晃一下，不停掉
+    if (lg.listening) return wiggle(doneRef.current)
     if (phase.current !== 'turn') {
       takeOver()
       return nudge()
@@ -456,13 +471,16 @@ export function LoadPart({ ctx, skin }: { ctx: PartCtx; skin: LoadSkin }) {
           <motion.button
             key={`slot-${i}`}
             type="button"
-            className={`ma-slot${filled ? ' is-full' : ''}${plantHere ? ' ma-give-thing' : ''}${plantHere && bloom ? ' is-bloom' : ''}`}
+            className={`ma-slot lg-wakeable${lg.listening ? ' lg-listening' : ''}${filled ? ' is-full' : ''}${plantHere ? ' ma-give-thing' : ''}${plantHere && bloom ? ' is-bloom' : ''}`}
             aria-label={skin.slotLabel(i, filled)}
             initial={{ opacity: 0, left: `${p.x}%`, top: `${p.y}%` }}
             animate={{ opacity: things ? 1 : 0, left: `${p.x}%`, top: `${p.y}%` }}
             style={things && !(skin.source && filled) ? undefined : { pointerEvents: 'none' }}
             transition={slide}
-            onPointerDown={(e) => firstFinger(e.nativeEvent) && tapSlot(i)}
+            onPointerDown={(e) => {
+              hit.current = e.currentTarget
+              if (firstFinger(e.nativeEvent)) tapSlot(i)
+            }}
           >
             {skin.emptySlot(i)}
             {plantHere && filled && (
@@ -484,13 +502,16 @@ export function LoadPart({ ctx, skin }: { ctx: PartCtx; skin: LoadSkin }) {
             <motion.button
               key={k}
               type="button"
-              className={`ma-thing ma-give-thing${at >= 0 ? ' is-on' : ''}${extra.includes(k) ? ' is-extra' : ''}`}
+              className={`ma-thing ma-give-thing lg-wakeable${lg.listening ? ' lg-listening' : ''}${at >= 0 ? ' is-on' : ''}${extra.includes(k) ? ' is-extra' : ''}`}
               aria-label={skin.sourceLabel(k, at >= 0)}
               initial={{ opacity: 0, left: `${p.x}%`, top: `${p.y}%` }}
               animate={{ opacity: show ? 1 : 0, left: `${p.x}%`, top: `${p.y}%` }}
               style={show ? undefined : { pointerEvents: 'none' }}
               transition={slide}
-              onPointerDown={(e) => firstFinger(e.nativeEvent) && tapSource(k)}
+              onPointerDown={(e) => {
+                hit.current = e.currentTarget
+                if (firstFinger(e.nativeEvent)) tapSource(k)
+              }}
             >
               <Emoji name={skin.icon} />
             </motion.button>

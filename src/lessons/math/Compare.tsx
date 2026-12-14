@@ -77,7 +77,7 @@ export function ComparePart({ ctx, pick = compareQs, skin }: { ctx: PartCtx; pic
       responseMs: r.ms,
       hintUsed: r.hinted,
       heard: r.heard,
-      metrics: { lesson: ctx.lesson.n, gap: Math.abs(q.a - q.b), ...(q.challenge ? { challenge: 1 } : {}), ...(r.hinted ? { retaught: 1 } : {}), ...(r.shown ? { shown: 1 } : r.led ? { led: 1 } : {}) },
+      metrics: { lesson: ctx.lesson.n, ...(r.early ? { early: r.early } : {}), gap: Math.abs(q.a - q.b), ...(q.challenge ? { challenge: 1 } : {}), ...(r.hinted ? { retaught: 1 } : {}), ...(r.shown ? { shown: 1 } : r.led ? { led: 1 } : {}) },
     })
     // 挑戰題（一樣多）答錯不算：不算進「錯很多隔天重上」（T-172）
     const counts = r.heard && !q.challenge
@@ -113,8 +113,6 @@ export function ComparePart({ ctx, pick = compareQs, skin }: { ctx: PartCtx; pic
             answer: String(targetOf(q)),
             wide: true,
             nudgeMs: NUDGE_MS,
-            // 先聽完波波問「多」還是「少」才收（T-172）
-            listenFirst: true,
             ask: <CompareCue q={q} />,
             options: [q.a, q.b].map((c, k) => {
               const pile = <VisualView v={{ t: 'group', icon: q.icon, count: c }} fit={fit} />

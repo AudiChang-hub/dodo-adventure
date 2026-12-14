@@ -3,13 +3,14 @@ import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { Emoji } from '../../art/Emoji'
 import { Hand } from '../../games/Demo'
 import { useIdle } from '../../games/idle'
-import { onBlank, useFlow } from '../../games/barge'
+import { onBlank, useFlow, useListenGate } from '../../games/barge'
 import { firstFinger, localPoint, useNotYet } from '../../games/NotYet'
 import { PACE } from '../../games/pace'
 import { praiseKey, wait } from '../../games/lines'
 import { heardSince, say, sfx, stopSpeech } from '../../lib/audio'
 import { hasLine } from '../../content/lines'
 import { logAttempt } from '../../lib/record'
+import { withMetrics } from '../../lib/listen-gate'
 import { Sparkles } from '../../ui/Sparkles'
 import { nextStep } from '../../ui/NextStep'
 import { pointIn } from '../math/kit'
@@ -81,6 +82,8 @@ export function Pair({
   const armed = useRef(false)
   const armTimer = useRef(0)
   const flow = useFlow()
+  /** 聽完才算（T-173，games/barge.ts）：題目整句念完才收，念完以前點的不算（晃一下、Listen first! 再念一次） */
+  const lg = useListenGate()
   const notYet = useNotYet()
   const idle = useIdle()
   const tries = useRef(0)
@@ -128,6 +131,7 @@ export function Pair({
 
   const openTurn = (q: PairRound) => {
     phase.current = 'turn'
+    lg.wake()
     if (!t0.current) t0.current = performance.now()
     let asked = false
     idle.start(
@@ -184,6 +188,7 @@ export function Pair({
     heard.current = false
     led.current = false
     gripped.current = false
+    lg.reset()
     idle.stop()
     const q = rounds[k]
     qStart.current = performance.now()
@@ -213,8 +218,10 @@ export function Pair({
       if (!ok()) return
       await say('teach.turn.dodo')
     } else {
+      // 聽開頭：念每張圖的名字也是題目的一部分，一起等（聽完才算）
+      lg.hold()
       if (!(await nameAll(q, ok))) return
-      await say(prompt(q))
+      await lg.ask(() => {}, [prompt(q)], ok)
     }
     if (!ok()) return
     // 聽開頭的一起做：問完手就指著答案，等他照著放（記 guided）
@@ -250,8 +257,12 @@ export function Pair({
     return true
   }
 
+  /** 題目還沒念完就點了（T-173 聽完才算）：晃一下；這一題第一次再說 Listen first! 重念題目。回傳 true＝擋下來了，不判對錯 */
+  const early = (el: Element | null | undefined) => lg.early(el, 'dodo', flow, live, () => {}, [prompt(r)], () => openTurn(r))
+
   const choose = async (o: PairOpt, at?: { clientX: number; clientY: number }) => {
     if (at ? blocked(at) : !armed.current || phase.current === 'done') return
+    if (early(els.current.get(o.id))) return
     first()
     if (phase.current !== 'turn') takeOver()
     idle.poke()
@@ -317,7 +328,8 @@ export function Pair({
       responseMs: ms,
       hintUsed: hint || beckon || together,
       heard: h,
-      ...(shown.current ? { metrics: { shown: 1 } } : byHand ? { metrics: { led: 1 } } : {}),
+      // 念完以前點了幾次（聽完才算，metrics.early）
+      ...withMetrics({ ...(shown.current ? { shown: 1 } : byHand ? { led: 1 } : {}), ...lg.gate.metrics() }),
     })
     doneN.current = i + 1
     onRound(i + 1, full && !shown.current)
@@ -356,6 +368,7 @@ export function Pair({
   const down = (e: ReactPointerEvent<HTMLButtonElement>, o: PairOpt) => {
     if (!firstFinger(e.nativeEvent) || grip.current || fly || state[o.id] === 'no') return
     if (blocked(e)) return
+    if (early(e.currentTarget)) return
     first()
     gripped.current = true
     if (phase.current !== 'turn') takeOver()
@@ -392,7 +405,8 @@ export function Pair({
     if (!armed.current || phase.current === 'done') return notYet.ping(p.x, p.y)
     if (phase.current === 'turn') return
     notYet.ping(p.x, p.y)
-    takeOver()
+    // 還在念題目（聽完才算）：點空白只有圈圈，不停掉題目
+    if (!lg.listening) takeOver()
   }
 
   const x = letterOf(r.L)
@@ -425,7 +439,7 @@ export function Pair({
       <AnimatePresence mode="wait" initial={false}>
         <motion.div
           key={i}
-          className={`en-pair-opts n${r.options.length}`}
+          className={`en-pair-opts lg-wakeable n${r.options.length}${lg.listening ? ' lg-listening' : ''}`}
           initial={{ opacity: 0, x: still ? 0 : 80 }}
           animate={{ opacity: 1, x: 0, transition: { duration: 0.4, ease: [0.22, 1, 0.36, 1] } }}
           exit={{ opacity: 0, transition: { duration: 0.25 } }}

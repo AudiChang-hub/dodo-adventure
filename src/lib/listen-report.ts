@@ -39,7 +39,8 @@ export function listenItem(a: Pick<Attempt, 'game' | 'skill'>): { lesson: Listen
   }
   if (a.game === 'm-compare') return { lesson: 'math', label: v === 'less' ? '哪邊比較少' : '哪邊比較多', order: v === 'less' ? 1 : 0 }
   if (a.game === 'm-find') return { lesson: 'math', label: `找數字 ${v}`, order: 2 }
-  if (a.game === 'm-match') return { lesson: 'math', label: `有幾個（${v} 個）`, order: 3 }
+  // 數完馬上問有幾個（T-173 A1，m-count-many）跟小複習的有幾個是同一種題目
+  if (a.game === 'm-match' || a.game === 'm-count-many') return { lesson: 'math', label: `有幾個（${v} 個）`, order: 3 }
   if (a.game === 'm-give') return { lesson: 'math', label: `拿 ${v} 個給波波`, order: 4 }
   return null
 }

@@ -43,7 +43,7 @@ const WARM_HINT: Record<WarmPlay, (n: number) => string> = {
 }
 /** 小遊戲今天出的那兩題（T-150 M：一眼看出的門開了，三種輪兩種）的陪玩小字 */
 const GAME_HINT: Record<GameKind, string> = {
-  compare: '請他聽完波波問「多」「少」還是「一樣多」（跟波波泡泡裡的一樣多），再點那艘船',
+  compare: '請他聽完波波問「多」「少」還是「一樣多」（跟波波泡泡裡的一樣多），再點那艘船；還沒聽完就點，波波會說 Listen first! 再問一次',
   find: '氣球是點波波說的那個數字',
   sub: '點點只亮一下就蓋起來，請他點一樣多的那一張（不用數）',
   howmany: '請他一個一個指著數上面那一堆，再點那個數字',
@@ -74,7 +74,8 @@ function WorldBackdrop() {
 const HINT: Record<(typeof PARTS)[number] | 'open', (n: number) => string> = {
   open: (n) => `今天的數字是 ${n}`,
   warm: (n) => `一起數到 ${n}`,
-  count: (n) => (n === 1 ? '請他點一下畫面上那個東西，一起說「one」' : `請他一個一個點，邊點邊一起數到 ${n}`),
+  // 數完問有幾個（T-173 A1）：波波不先說總數，等他自己點數字
+  count: (n) => (n === 1 ? '請他點一下畫面上那個東西，一起說「one」' : `請他一個一個點，邊點邊一起數到 ${n}；數完波波問 How many?，等他自己點數字，不用幫他說`),
   give: () => '請他把東西拖到波波那裡，拿夠了按綠色勾勾',
   game: () => gameHint(['compare', 'find']),
   write: () => '請他從綠點開始，沿著發亮的路描到星星',

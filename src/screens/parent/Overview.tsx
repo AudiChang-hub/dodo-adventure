@@ -3,6 +3,7 @@ import { game } from '../../content/games'
 import { lastDays, minutesByDay, pct, skillLabel, STATION_NAME, type ParentData } from './data'
 import { isScored } from '../../lib/engine'
 import { NextStep } from './NextStep'
+import { ConceptTrial } from './ConceptTrial'
 import { LearnedCheck } from './LearnedCheck'
 import { logicSummary } from '../../games/logic/report'
 
@@ -85,6 +86,8 @@ export function Overview({ d }: { d: ParentData }) {
       <p className="sub">{d.source === 'cloud' ? '資料來源：雲端' : '資料來源：這台裝置'}</p>
       <LearnedCheck d={d} />
       <NextStep d={d} />
+      {/* 新的熟練（試算，T-173 A1）：只給家長對照，孩子端照舊 */}
+      <ConceptTrial d={d} />
       {/* 四張數字卡：平板橫向一排放得下，手機自動換行 */}
       <div className="grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))' }}>
         <div className="card stat">

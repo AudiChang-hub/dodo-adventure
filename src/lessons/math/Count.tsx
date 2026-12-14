@@ -13,8 +13,9 @@ import { logAttempt, logTeach } from '../../lib/record'
 import { mastered } from '../../lib/adaptive'
 import { say, sfx } from '../../lib/audio'
 import { FADE } from '../../ui/motion'
-import { FIRM, countRounds, lineUp, type CountRound } from './plan'
-import { Fade, useLive, type PartCtx } from './kit'
+import { FIRM, countHowMany, countRounds, lineUp, type CountRound } from './plan'
+import { Fade, Quiz, useLive, type PartCtx, type QuizResult } from './kit'
+import { Pile } from './Review'
 
 interface Round extends CountRound {
   pos: { x: number; y: number }[]
@@ -46,12 +47,18 @@ const order = (r: Round) =>
 
 const countLine = (r: CountRound) => (r.n === 1 ? 'ma.count' : `ma.count.${r.icon}`)
 
+/** 數完問有幾個的作答 id（T-173 A1）：跟小複習的有幾個（m-match）分開，家長區看得出是數完馬上問的 */
+export const COUNT_MANY_GAME = 'm-count-many'
+
 /**
  * 數數（點點數數 CountGame 的做法）：一個一個點，每點一下波波念一個數字，最後一個強調「There are three!」。
  * 新的數字第一回合波波先示範（手指一個一個點、邊點邊數）。
  * 搶點（T-108，games/barge.ts）：示範中、說「Let's count…」的時候點了東西：停掉語音、示範收掉，他點的那一個就是 1；
  * 點空白：停掉語音，手馬上指著第一個要數的。數到最後一個之後的總數、稱讚不能搶。
  * 點過的再點：輕輕一聲，不重算。
+ * 數完問有幾個（T-173 A1）：最後一回合是他自己數的（沒有先示範）、教過 3 個數字以上，數到最後一個不說「There are three!」，
+ * 換成「How many?」點數字 3 選 1（kit.tsx 的 Quiz：聽完才算、點錯的說明、閒置都一樣），記成 count:N 3 選 1（m-count-many），
+ * 是能拿來判斷熟練的證據；數數本身每一下都算對，照舊記 m-count。答對錯不算進「錯很多隔天重上」（孩子端的進度照舊）。
  */
 export function CountPart({ ctx }: { ctx: PartCtx }) {
   const [rounds] = useState(() => countRounds(ctx.lesson).map(place))
@@ -71,6 +78,8 @@ export function CountPart({ ctx }: { ctx: PartCtx }) {
   const [tapAgain, setTapAgain] = useState(0)
   /** 數完了：最後一個號碼牌跳一下 */
   const [last, setLast] = useState(false)
+  /** 數完了問有幾個：選項（null＝還在數、或這一回合不問） */
+  const [how, setHow] = useState<number[] | null>(null)
   const live = useLive()
   /** demo 示範、intro 說明（這兩段可以搶）；turn 輪到孩子；done 數完了（不能搶） */
   const phase = useRef<'demo' | 'intro' | 'turn' | 'done'>('intro')
@@ -258,6 +267,13 @@ export function CountPart({ ctx }: { ctx: PartCtx }) {
     if (!live.current) return
     setLast(true)
     ctx.ping()
+    // 最後一回合、自己數的：不先說總數，問「How many?」（T-173 A1）
+    const ask = r + 1 >= rounds.length && !round.demo ? countHowMany(ctx.lesson, round.n) : null
+    if (ask) {
+      await wait(450)
+      if (!live.current) return
+      return setHow(ask)
+    }
     await say(`m.total.${round.n}`)
     if (!live.current) return
     ctx.mood('cheer')
@@ -271,6 +287,66 @@ export function CountPart({ ctx }: { ctx: PartCtx }) {
     setR(r + 1)
     start(r + 1)
   }
+
+  /** 數完問有幾個，答完了：記 count:N 3 選 1，這一段做完（不算進錯很多隔天重上，跟以前一樣） */
+  const answeredHow = (q: QuizResult) => {
+    void logAttempt({
+      station: 'math',
+      game: COUNT_MANY_GAME,
+      itemId: String(round.n),
+      skill: `count:${round.n}`,
+      phase: q.shown || q.led ? 'guided' : 'quiz',
+      level: 1,
+      options: (how ?? []).map(String),
+      answer: String(round.n),
+      taps: q.taps,
+      firstTryCorrect: q.firstTry,
+      attempts: q.taps.length,
+      responseMs: q.ms,
+      hintUsed: q.hinted,
+      heard: q.heard,
+      metrics: { lesson: ctx.lesson.n, ...(q.early ? { early: q.early } : {}), ...(q.hinted ? { retaught: 1 } : {}), ...(q.shown ? { shown: 1 } : q.led ? { led: 1 } : {}) },
+    })
+    if (live.current) ctx.done(rounds.length, 0)
+  }
+
+  if (how)
+    return (
+      <Fade id="how">
+        <Quiz
+          host={ctx.host}
+          onDone={answeredHow}
+          showing={ctx.demo}
+          spec={{
+            id: 'how',
+            format: 'ma-howmany',
+            // 波波頭上的泡泡：點點 → 空的數字卡（跟小複習的有幾個一樣）
+            ask: (
+              <div className="ma-cue">
+                <span className="ma-ask-many">
+                  <span className="ma-dots">
+                    <i />
+                    <i />
+                    <i />
+                  </span>
+                  <span className="ma-ask-card" />
+                </span>
+              </div>
+            ),
+            prompt: ['m.howmany'],
+            correction: [`m.total.${round.n}`],
+            wrong: (picked) => [`m.thisis.${picked}`],
+            answer: String(round.n),
+            top: (
+              <div className="ma-pile">
+                <Pile icon={round.icon} n={round.n} />
+              </div>
+            ),
+            options: how.map((x) => ({ id: String(x), label: String(x), view: <span className="glyph num">{x}</span> })),
+          }}
+        />
+      </Fade>
+    )
 
   const path = order(round)
   const nextObj = lead ? path.find((i) => !counted.includes(i)) : undefined

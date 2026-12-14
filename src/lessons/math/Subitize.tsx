@@ -135,7 +135,7 @@ export function SubitizePart({ ctx, level, demo, flash, onDone }: { ctx: PartCtx
       responseMs: r.ms,
       hintUsed: r.hinted,
       heard: r.heard,
-      metrics: { lesson: ctx.lesson.n, flash, ...(peeked.current ? { peek: 1 } : {}), ...(r.hinted ? { retaught: 1 } : {}), ...(r.shown ? { shown: 1 } : r.led ? { led: 1 } : {}) },
+      metrics: { lesson: ctx.lesson.n, ...(r.early ? { early: r.early } : {}), flash, ...(peeked.current ? { peek: 1 } : {}), ...(r.hinted ? { retaught: 1 } : {}), ...(r.shown ? { shown: 1 } : r.led ? { led: 1 } : {}) },
     })
     if (demo) noteSubDemo()
     const ok = flow.begin(live)
