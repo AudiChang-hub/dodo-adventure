@@ -1,0 +1,202 @@
+/* 數學課「今天的小主題」（T-174 A2）：放放看（Place.tsx）、撿撿看（PickAll.tsx）、點選（TopicChoose.tsx）。
+   左下角留給波波（Shell 的 stage-host），作答區從左邊 19cqw 開始；平板橫向約 1200×786 為準，手機直式只求不跑版。 */
+.tp-place,
+.tp-pick,
+.tp-choose {
+  position: absolute;
+  inset: 0;
+}
+
+/* 紙感螢幕護眼：跟課裡其他圖一樣降彩度、偏暖（math.css 的 .ma-thing > svg） */
+.tp-art,
+.tp-item > svg,
+.tp-bin svg,
+.tp-bin-front svg {
+  filter: saturate(0.5) sepia(0.12);
+}
+
+/* ── 放放看 ─────────────────────────────────────────────── */
+.tp-board-wrap {
+  position: absolute;
+  inset: 1cqh 2cqw 1cqh 19cqw;
+  display: grid;
+  place-items: center;
+}
+.tp-board {
+  position: relative;
+  /* 場景是 1000×680：高度放得下就盡量大 */
+  width: min(100%, calc(98cqh * 1000 / 680));
+}
+.tp-board > svg {
+  position: absolute;
+  inset: 0;
+  display: block;
+}
+/* 每個位置一大塊透明的可點區；小動物選起來以後淡淡的虛線框（靜態，不閃），看得出「可以放這裡」 */
+.tp-spot,
+.tp-animal-hit {
+  position: absolute;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  border-radius: 28px;
+  touch-action: manipulation;
+  outline: 0 solid transparent;
+  outline-offset: -6px;
+  transition: outline-color 0.25s var(--ease-out);
+}
+.tp-board.is-picked .tp-spot {
+  outline: 4px dashed color-mix(in srgb, var(--ma-deep, #f0b088) 80%, transparent);
+}
+/* 提示（閒置、錯兩次）：對的位置一圈粗黃框，淡入一次就停（MOTION-3） */
+.tp-board .tp-spot.hint {
+  outline: 6px solid var(--hint);
+  background: color-mix(in srgb, var(--hint) 16%, transparent);
+  animation: hint-in 1.2s var(--ease-out) both;
+}
+/* 放對了：綠框 */
+.tp-board .tp-spot.is-right {
+  outline: 6px solid var(--good);
+  background: transparent;
+}
+.tp-animal-hit {
+  border-radius: 50%;
+}
+.tp-spot:focus-visible,
+.tp-animal-hit:focus-visible,
+.tp-item:focus-visible {
+  outline: 4px solid var(--ink);
+}
+
+/* ── 撿撿看 ─────────────────────────────────────────────── */
+.tp-item {
+  position: absolute;
+  width: max(96px, 22cqmin);
+  aspect-ratio: 1;
+  translate: -50% -50%;
+  padding: 0;
+  border: 0;
+  border-radius: 24px;
+  background: none;
+  touch-action: manipulation;
+}
+.tp-pick.is-shape .tp-item {
+  width: max(96px, 19cqmin);
+}
+.tp-pick.is-shape .tp-item > svg {
+  padding: 7%;
+  box-sizing: border-box;
+}
+.tp-item > svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+/* 手指著的那一個：外面一圈黃框（淡入一次就停） */
+.tp-item.hint::after {
+  content: '';
+  position: absolute;
+  inset: -8px;
+  border-radius: 30px;
+  border: 6px solid var(--hint);
+  animation: hint-in 1.2s var(--ease-out) both;
+  pointer-events: none;
+}
+.tp-item.is-in.hint::after {
+  display: none;
+}
+/* 箱子：後半（開口）在東西後面，前板蓋在撿進去的東西前面（東西的下半部看起來在箱子裡） */
+.tp-bin,
+.tp-bin-front {
+  position: absolute;
+  width: min(40cqw, 70cqh);
+  translate: -50% 0;
+  pointer-events: none;
+}
+.tp-bin {
+  height: 31cqh;
+  z-index: 1;
+}
+.tp-bin-back {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 9.5cqh;
+}
+.tp-bin-front {
+  margin-top: 6.7cqh;
+  height: 24.3cqh;
+  z-index: 3;
+}
+.tp-bin-front.is-glad svg {
+  filter: saturate(0.7) sepia(0.05);
+}
+
+/* ── 點選 ───────────────────────────────────────────────── */
+.tp-opt {
+  width: 100%;
+  height: 100%;
+  display: grid;
+  place-items: center;
+}
+.tp-opt > svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.tp-choose.is-shape .tp-opt {
+  padding: 6%;
+  box-sizing: border-box;
+}
+/* 長短：三條上下排、左邊對齊（一眼比得出誰長），每一條都是一大塊可點的卡 */
+.tp-choose.is-len .ma-options {
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 4cqh;
+  padding: 2cqh 5cqw 2cqh 22cqw;
+}
+.tp-choose.is-len .ma-tile {
+  width: min(66cqw, 150cqh);
+  height: 21cqh;
+  min-height: 96px;
+  aspect-ratio: auto;
+}
+.tp-choose.is-len .ma-tile .tile-in {
+  inset: 10% 4%;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tp-board .tp-spot.hint,
+  .tp-item.hint::after {
+    animation: none;
+  }
+  .tp-spot,
+  .tp-animal-hit {
+    transition: none;
+  }
+}
+
+@media (orientation: portrait) {
+  /* 手機直式（家長遠端看）：波波在下面，作答區往上、左右放滿 */
+  .tp-board-wrap {
+    inset: 2cqh 3cqw 24cqh;
+  }
+  .tp-board {
+    width: min(100%, calc(74cqh * 1000 / 680));
+  }
+  .tp-item,
+  .tp-pick.is-shape .tp-item {
+    width: 15cqw;
+  }
+  .tp-bin,
+  .tp-bin-front {
+    width: 46cqw;
+  }
+  .tp-choose.is-len .ma-options {
+    padding: 2cqh 5cqw 24cqh;
+  }
+  .tp-choose.is-len .ma-tile {
+    width: 88cqw;
+    height: 14cqh;
+  }
+}

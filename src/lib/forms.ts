@@ -33,6 +33,19 @@ export const FORMS: Readonly<Record<string, Form | null>> = {
   'm-give': { id: 'm-give', kind: 'make', name: '拿給波波' },
   'm-train': { id: 'm-train', kind: 'make', name: '小火車' },
   'm-plant': { id: 'm-plant', kind: 'make', name: '種花' },
+  // T-174 A2：做出來加積木蓋 N 層、賽跑棋走 N 步
+  'm-stack': { id: 'm-stack', kind: 'make', name: '積木蓋 N 層' },
+  'm-hop': { id: 'm-hop', kind: 'make', name: '賽跑棋走 N 步' },
+  // T-174 A2 小主題（lessons/math/topic-plan.ts）：比一比的船是 2 選 1，只當練習（countable 會擋掉）
+  'm-compare': { id: 'm-boat', kind: 'choose', name: '比多少的船' },
+  'm-tower': { id: 'm-tower', kind: 'make', name: '積木比一比' },
+  'm-place': { id: 'm-place', kind: 'make', name: '放放看' },
+  'm-where': { id: 'm-where', kind: 'choose', name: '在哪裡' },
+  'm-sort': { id: 'm-sort', kind: 'make', name: '收拾大小' },
+  'm-tap-size': { id: 'm-tap-size', kind: 'choose', name: '點大小長短高矮' },
+  'm-train-len': { id: 'm-train-len', kind: 'make', name: '積木排長長' },
+  'm-pick-shape': { id: 'm-pick-shape', kind: 'make', name: '撿形狀' },
+  'm-tap-shape': { id: 'm-tap-shape', kind: 'choose', name: '點形狀' },
   // 中文（莫莫）：找一樣的字（T-117，App 不出聲）
   'zh-glyph': { id: 'zh-card', kind: 'choose', name: '字卡找一樣的' },
 }
@@ -58,6 +71,12 @@ export function conceptOfSkill(skill: string, level = 1): string | null {
   if (kind === 'count' || kind === 'give') return /^\d+$/.test(v) ? `qty:${v}` : null
   if (kind === 'num') return /^\d+$/.test(v) ? `num:${v}` : null
   if (kind === 'zhglyph') return `zhsame:${level}`
+  // T-174 A2 小主題：skill 就是概念
+  if (kind === 'compare') return ['more', 'less', 'same'].includes(v) ? skill : null
+  if (kind === 'pos') return ['on', 'under', 'in', 'front', 'behind'].includes(v) ? skill : null
+  if (kind === 'size') return ['big', 'small'].includes(v) ? skill : null
+  if (kind === 'len') return ['long', 'short', 'tall', 'low'].includes(v) ? skill : null
+  if (kind === 'shape') return ['circle', 'square', 'triangle'].includes(v) ? skill : null
   return null
 }
 
@@ -68,7 +87,28 @@ export function conceptOf(a: Pick<Attempt, 'game' | 'station' | 'skill' | 'level
 }
 
 /** 這個概念要不要「做出來」才算熟練：字母（迷宮、積木框、家裡指認）和數量要；數字的樣子、中文找一樣的字不要（設計稿第三～五節） */
-export const needsMake = (concept: string) => concept.startsWith('letter:') || concept.startsWith('qty:')
+export const needsMake = (concept: string) => ['letter:', 'qty:', 'compare:', 'pos:', 'size:', 'len:', 'shape:'].some((p) => concept.startsWith(p))
+
+/** 小主題概念的中文名字 */
+const TOPIC_WORD: Record<string, string> = {
+  'compare:more': '比較多',
+  'compare:less': '比較少',
+  'compare:same': '一樣多',
+  'pos:on': '上面',
+  'pos:under': '下面',
+  'pos:in': '裡面',
+  'pos:front': '前面',
+  'pos:behind': '後面',
+  'size:big': '大',
+  'size:small': '小',
+  'len:long': '長',
+  'len:short': '短',
+  'len:tall': '高',
+  'len:low': '矮',
+  'shape:circle': '圓形',
+  'shape:square': '正方形',
+  'shape:triangle': '三角形',
+}
 
 /** 家長看的名字 */
 export function conceptLabel(concept: string): string {
@@ -77,5 +117,5 @@ export function conceptLabel(concept: string): string {
   if (kind === 'qty') return `${v} 個`
   if (kind === 'num') return `數字 ${v}`
   if (kind === 'zhsame') return `第 ${v} 級`
-  return concept
+  return TOPIC_WORD[concept] ?? concept
 }

@@ -1257,3 +1257,14 @@
   position: absolute;
   translate: -50% -50%;
 }
+
+/* 星星挑戰題（T-174 A2，Star.tsx）：題目旁邊一顆星，是「這題比較難」的記號，不是獎品；不動、不閃 */
+.ma-star .ma-star-mark {
+  position: absolute;
+  left: 3%;
+  top: 4%;
+  width: clamp(40px, 6cqw, 72px);
+  height: auto;
+  pointer-events: none;
+  z-index: 2;
+}

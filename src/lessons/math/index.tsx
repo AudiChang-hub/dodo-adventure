@@ -19,7 +19,10 @@ import { loadFormats } from '../formats'
 import { CountPart } from './Count'
 import { GivePart } from './Give'
 import { WritePart } from './Write'
-import { GamePart } from './Game'
+import { GamePart, playKinds } from './Game'
+import { StarPart } from './Star'
+import { HopPart, StackPart } from './MakeCount'
+import { pickTopic, type TopicQ } from './topic-plan'
 import { WarmPart } from './Warm'
 import { homeTip, pickWarmPlay, warmFor, type WarmPlay } from './warmup'
 import { PathPart } from './Path'
@@ -32,7 +35,7 @@ import { getTodayWorld } from '../../lib/today-world'
 import { Scene } from '../../art/storybook/scenes'
 import './math.css'
 
-const PART_VIEW = { count: CountPart, give: GivePart, write: WritePart }
+const PART_VIEW = { count: CountPart, star: StarPart, write: WritePart }
 /** 開場「玩著數數」今天的玩法（T-147，warmup.ts）的陪玩小字 */
 const WARM_HINT: Record<WarmPlay, (n: number) => string> = {
   hop: (n) => `請他點青蛙，一下跳一片荷葉，一起數到 ${n}`,
@@ -48,13 +51,27 @@ const GAME_HINT: Record<GameKind, string> = {
   sub: '點點只亮一下就蓋起來，請他點一樣多的那一張（不用數）',
   howmany: '請他一個一個指著數上面那一堆，再點那個數字',
 }
-const gameHint = (kinds: readonly GameKind[]) => kinds.map((k) => GAME_HINT[k]).join('；')
+/** 今天的小主題（T-174 A2，topic-plan.ts）的陪玩小字：位置詞只有英文，請大人用中文說一次（設計稿第五之二節） */
+const TOPIC_HINT: Record<TopicQ['kind'], (q: TopicQ) => string> = {
+  boat: () => GAME_HINT.compare,
+  tower: () => '請他看波波的塔，蓋自己的：比較高、比較矮或一樣高，好了按綠色勾勾（一塊對一塊比，不用數）',
+  place: () => '請他把小動物放到波波說的位置；可以用中文說一次「上面、下面、裡面、前面、後面」',
+  where: () => '請他點波波說的那一張；可以用中文說一次「上面、下面、裡面、前面、後面」',
+  sort: () => '請他只撿波波說的那種球（大的或小的）放進箱子；可以說「這個比較大」',
+  tapsize: () => '請他點波波說的那一個（大／小、長／短、高／矮）；可以用中文說一次「這個比較長」',
+  trainlen: () => '請他看波波的火車，排一列比較長或比較短的，好了按綠色勾勾',
+  pickshape: () => '請他只撿波波說的那種形狀；可以說「圓圓的」「三個角」',
+  tapshape: () => '請他點波波說的那個形狀；可以說「圓圓的」「四個邊」「三個角」',
+}
+const gameHint = (kinds: readonly (GameKind | 'topic')[], topic?: TopicQ | null) => kinds.map((k) => (k === 'topic' ? (topic ? TOPIC_HINT[topic.kind](topic) : '') : GAME_HINT[k])).join('；')
 /** 「拿給波波」那一段今天的玩法（T-127，plays.ts） */
-const GIVE_VIEW: Record<GivePlay, typeof GivePart> = { give: GivePart, train: TrainPart, plant: PlantPart }
+const GIVE_VIEW: Record<GivePlay, typeof GivePart> = { give: GivePart, train: TrainPart, plant: PlantPart, stack: StackPart, hop: HopPart }
 const GIVE_HINT: Record<GivePlay, (n: number) => string> = {
   give: () => '請他把東西拖到波波那裡，拿夠了按綠色勾勾',
   train: (n) => `請他點東西坐上火車，${n} 節車廂坐滿了按綠色勾勾`,
   plant: (n) => `請他點洞種花，${n} 個洞都種好了按綠色勾勾`,
+  stack: (n) => `請他點托盤上的積木蓋到 ${n} 層（點最上面那塊可以拿掉），好了按綠色勾勾`,
+  hop: (n) => `請他點小恐龍一格一格跳，跳 ${n} 格，邊跳邊一起數，好了按綠色勾勾`,
 }
 
 /** 今天的世界的背景（T-127）：淡淡的一層，鋪滿整個舞台；世界關掉（null）就不畫，照舊是原本的底色 */
@@ -76,8 +93,9 @@ const HINT: Record<(typeof PARTS)[number] | 'open', (n: number) => string> = {
   warm: (n) => `一起數到 ${n}`,
   // 數完問有幾個（T-173 A1）：波波不先說總數，等他自己點數字
   count: (n) => (n === 1 ? '請他點一下畫面上那個東西，一起說「one」' : `請他一個一個點，邊點邊一起數到 ${n}；數完波波問 How many?，等他自己點數字，不用幫他說`),
-  give: () => '請他把東西拖到波波那裡，拿夠了按綠色勾勾',
+  make: () => '請他把東西拖到波波那裡，拿夠了按綠色勾勾',
   game: () => gameHint(['compare', 'find']),
+  star: () => '比較難的一題，答錯沒關係（不算進度）；請他慢慢看，跟他一起數或一起找',
   write: () => '請他從綠點開始，沿著發亮的路描到星星',
 }
 
@@ -93,7 +111,9 @@ function Dots({ n }: { n: number }) {
 }
 
 /**
- * 數學課（波波帶，約 4.5～5 分鐘）：開場「Today's number is three!」→ 玩著數數（動作、手指、找找看每天輪一種，warmup.ts）→ 數數 → 拿給波波 → 小遊戲（船、氣球各 1 題）→ 寫數字（描兩次）
+ * 數學課（波波帶，約 4.5～5 分鐘）：開場「Today's number is three!」→ 玩著數數（動作、手指、找找看每天輪一種，warmup.ts）→ 數數 1 回合、數完問 How many?
+ * → 玩一玩（數字 1 題＋今天的小主題 1 題：比一比、位置、大小長短高矮、形狀輪流，topic-plan.ts）→ 做出來（拿給波波、小火車、種花、積木蓋 N 層、賽跑棋走 N 步輪流）
+ * → 星星挑戰題（答錯不算）→ 寫數字（描兩次）。T-174 A2 新骨架，設計稿第五節、第五之二節
  * → 下課（onDone，LessonScreen 放下課畫面、不定時給貼紙；下課畫面右上角給大人一句在家可以做的事，C1）。
  * T-147 遊戲為主：家長 2026-11-14 不做童謠，開場改成三種玩著數數（主 repo docs/T-149-熱門幼兒App參考.md 第 3 節 M1～M3、C1）。
  * 進度（一天一個新數字、同一天再進來複習、錯很多隔天重上）在 ./plan.ts。
@@ -110,6 +130,8 @@ export function MathLesson({ onDone }: LessonProps) {
   const [baseSet, setBaseSet] = useState<BaseSet>('boat+balloon')
   /** 小遊戲的比多少今天問什麼（T-172：多、少、一樣多輪流） */
   const [cmpAsk, setCmpAsk] = useState<CompareAsk>('more')
+  /** 玩一玩的第 2 題：今天的小主題（T-174 A2，topic-plan.ts）；讀不到就照原本的兩題 */
+  const [topic, setTopic] = useState<TopicQ | null>(null)
   /** -1 是開場；PARTS.length 是下課 */
   const [part, setPart] = useState(-1)
   const [mood, setMood] = useState<Mood>('idle')
@@ -134,7 +156,9 @@ export function MathLesson({ onDone }: LessonProps) {
       const set = subAllowed(t4, w) ? await pickGameSet() : null
       const base = await pickBaseSet()
       const ask = await pickCompareAsk()
+      const tq = await pickTopic(ask).catch(() => null)
       if (!live.current) return
+      setTopic(tq)
       setBaseSet(base)
       setCmpAsk(ask)
       setPlay(p)
@@ -252,7 +276,7 @@ export function MathLesson({ onDone }: LessonProps) {
   }
 
   const name = part >= 0 && part < PARTS.length ? PARTS[part] : null
-  const View = name === 'give' ? GIVE_VIEW[play] : name && name !== 'warm' && name !== 'game' ? PART_VIEW[name] : null
+  const View = name === 'make' ? GIVE_VIEW[play] : name && name !== 'warm' && name !== 'game' ? PART_VIEW[name] : null
   const opening = part < 0
   const over = part >= PARTS.length
   return (
@@ -266,16 +290,16 @@ export function MathLesson({ onDone }: LessonProps) {
       hintText={
         pending
           ? NEXT_HINT
-          : name === 'give'
+          : name === 'make'
             ? GIVE_HINT[play](lesson.n)
             : name === 'warm'
               ? WARM_HINT[warm](lesson.n)
               : name === 'game'
-                ? gameHint(gameKinds(lesson.max >= 3, today4.sub ? gameSet : null, baseSet))
+                ? gameHint(playKinds(gameKinds(lesson.max >= 3, today4.sub ? gameSet : null, baseSet), topic), topic)
                 : HINT[name ?? 'open'](lesson.n)
       }
     >
-      <div className={`ma-lesson ma-${name ?? (over ? 'over' : 'open')}`} data-lesson-part={name ?? (over ? 'over' : 'open')} data-give-play={play} data-warm-play={warm}>
+      <div className={`ma-lesson ma-${name ?? (over ? 'over' : 'open')}`} data-lesson-part={name ?? (over ? 'over' : 'open')} data-give-play={play} data-warm-play={warm} data-topic-kind={topic?.kind}>
         <WorldBackdrop />
         {/* 右上角：今天的數字（開場在正中間，開始上課就掛到這裡；數到最後一個、寫好一次就跳一下） */}
         <AnimatePresence>
@@ -296,7 +320,7 @@ export function MathLesson({ onDone }: LessonProps) {
               <WarmPart ctx={ctx} play={warm} />
             )
           ) : name === 'game' ? (
-            <GamePart ctx={ctx} today4={today4} set={gameSet} base={baseSet} ask={cmpAsk} />
+            <GamePart ctx={ctx} today4={today4} set={gameSet} base={baseSet} ask={cmpAsk} topic={topic} />
           ) : View ? (
             <View ctx={ctx} />
           ) : (

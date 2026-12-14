@@ -17,7 +17,7 @@ const want = () => !only.length || only.some((s) => s === 'screens' || s === 'le
 const LESSON = { id: 'lesson-math', station: 'math', kind: 'lesson', title: '數學課' } as unknown as GameDef
 
 /** 「拿給波波」那一段的玩法（T-127，src/lessons/math/plays.ts）：每天輪流，測試指定一種（localStorage 的 dodo:variety:math.give） */
-type GivePlay = 'give' | 'train' | 'plant'
+type GivePlay = 'give' | 'train' | 'plant' | 'stack' | 'hop'
 /** 開場「玩著數數」的三種玩法（T-147，src/lessons/math/warmup.ts） */
 type WarmPlay = 'hop' | 'fingers' | 'find'
 /** 小遊戲 3 歲那一組（T-172，src/lessons/math/stage4.ts 的 BASE_SETS） */
@@ -34,6 +34,11 @@ async function setup(page: Page, info: Parameters<Parameters<typeof test>[2]>[1]
   if (warm) await page.addInitScript((warm) => localStorage.setItem('dodo:variety:math.warm', warm), warm)
   // 小遊戲 3 歲那一組（T-172：船、氣球、數一數三種輪兩種）：原本的測試固定船＋氣球，要測數一數再指定
   await page.addInitScript((g) => localStorage.setItem('dodo:variety:math.game3', g), game3)
+  // 玩一玩的第 2 題是今天的小主題（T-174 A2，topic-plan.ts）：原本的測試都是測比多少的船，固定「比一比」的點選（船）
+  await page.addInitScript(() => {
+    localStorage.setItem('dodo:variety:math.topic', 'compare')
+    localStorage.setItem('dodo:variety:math.topic.compare', 'choose')
+  })
   await boot(page, seed, { to: 'home', lessonSticker, autoNext })
   await k.init()
   // 今天的數字：每個 seed 不一樣（1～10），10 是兩筆的「10」。
@@ -111,14 +116,14 @@ const nextArrow = (page: Page) =>
 const records = (page: Page) =>
   page.evaluate(
     () =>
-      new Promise<{ game: string; phase: string; skill: string; options: string[] }[]>((res) => {
+      new Promise<{ game: string; phase: string; skill: string; options: string[]; metrics?: Record<string, number> }[]>((res) => {
         const rq = indexedDB.open('dodo-adventure')
         rq.onsuccess = () => {
           const db = rq.result
           const g = db.transaction('attempts').objectStore('attempts').getAll()
           g.onsuccess = () => {
             db.close()
-            res((g.result as { game: string; phase?: string; skill: string; options?: string[] }[]).map((a) => ({ game: a.game, phase: a.phase ?? 'quiz', skill: a.skill, options: a.options ?? [] })))
+            res((g.result as { game: string; phase?: string; skill: string; options?: string[]; metrics?: Record<string, number> }[]).map((a) => ({ game: a.game, phase: a.phase ?? 'quiz', skill: a.skill, options: a.options ?? [], metrics: a.metrics })))
           }
           g.onerror = () => res([])
         }
@@ -131,8 +136,8 @@ const records = (page: Page) =>
  * 所以下面直接寫舊格式的進度，順便測舊進度相容（plan.ts 的 resumePart）
  */
 const PARTS = ['count', 'give', 'compare', 'write', 'review']
-/** 課裡現在是哪一段（open、warm、count、give、game、write、over），不在課裡是 null（T-147 的五段） */
-const PARTS_NOW = ['warm', 'count', 'give', 'game', 'write']
+/** 課裡現在是哪一段（open、warm、count、game、make、star、write、over），不在課裡是 null（T-174 A2 的六段） */
+const PARTS_NOW = ['warm', 'count', 'game', 'make', 'star', 'write']
 const partNow = (page: Page) =>
   page.evaluate(() => {
     const s = [...document.querySelectorAll('.scene')].filter((e) => !(e as HTMLElement).inert).pop()
@@ -330,6 +335,9 @@ test.describe('數學課', () => {
   // 按完打勾後在同一個位置連點：不能觸發別的功能（T-135 起比多少第一次是手的示範：示範要照常做完、不能被記成作答）；停一下點答案才算作答
   test('拿給波波：按完打勾連點同一個位置，不會觸發別的功能', async ({ page }, info) => {
     test.skip(!want())
+    // T-174 A2 新骨架：拿給波波（做出來）之後接的是星星挑戰題、寫數字，不再是比多少的示範（比多少在做出來之前的玩一玩）。
+    // 這個測試要改寫成「做出來之後連點不觸發星星題」，家長要求跑三歲測試時再改寫、跑過再拿掉 fixme
+    test.fixme(true, 'T-174 A2：拿給波波之後不再接比多少，待改寫')
     test.setTimeout(3 * 60_000)
     const { k, c } = await setup(page, info, '打勾後連點')
     try {
@@ -402,6 +410,9 @@ test.describe('數學課', () => {
   // 按完打勾後每 1.5 秒點一下畫面（不是連點）：要在 13 秒內就能動手（舊版 16.2 秒），而且每一下都有「等一下、先看」的回應（看這裡的圈圈）
   test('拿給波波：按完打勾很快就能動手，等的時候點畫面看得出要等一下', async ({ page }, info) => {
     test.skip(!want())
+    // T-174 A2 新骨架：拿給波波（做出來）之後接的是星星挑戰題、寫數字，不再是比多少的示範（比多少在做出來之前的玩一玩）。
+    // 這個測試要改寫成「做出來之後連點不觸發星星題」，家長要求跑三歲測試時再改寫、跑過再拿掉 fixme
+    test.fixme(true, 'T-174 A2：拿給波波之後不再接比多少，待改寫')
     test.setTimeout(3 * 60_000)
     const { k, c } = await setup(page, info, '打勾後多久能動手')
     try {
@@ -505,6 +516,9 @@ test.describe('數學課', () => {
   // 再照盲測的時間點（AI 小男生的大腦想了 11 秒：截圖在打勾後 2 秒，拖的時候已經是打勾後約 13 秒）拖一次，記下那時候手指落在什麼上面。
   test('拿給波波：按完打勾 0.3～2 秒內再點、再拖，不會跳過比多少的示範', async ({ page }, info) => {
     test.skip(!want())
+    // T-174 A2 新骨架：拿給波波（做出來）之後接的是星星挑戰題、寫數字，不再是比多少的示範（比多少在做出來之前的玩一玩）。
+    // 這個測試要改寫成「做出來之後連點不觸發星星題」，家長要求跑三歲測試時再改寫、跑過再拿掉 fixme
+    test.fixme(true, 'T-174 A2：拿給波波之後不再接比多少，待改寫')
     test.setTimeout(3 * 60_000)
     const { k, c } = await setup(page, info, '打勾後馬上再點')
     try {
@@ -680,7 +694,7 @@ test.describe('數學課', () => {
       const seen = new Set<string>()
       const done = await play(k, c, async () => lessonEnd(page), { seen })
       for (const p of await page.evaluate(() => (window as unknown as { __parts?: string[] }).__parts ?? [])) seen.add(p)
-      // T-147：五段每天都有（只教了 1、2 的那兩天，小遊戲只有船，plan.ts 的 gameQs）
+      // T-174 A2：六段每天都有（星星挑戰題湊不出 4 選 1 的日子直接往下，但那一段照樣會經過）
       const want = PARTS_NOW
       const parts = want.filter((p) => seen.has(p))
       c.outcome(`${want.length} 段都走得到`, parts.length === want.length, `走過：${[...seen].filter((s) => !s.startsWith('grab:')).join(' → ')}`)
@@ -701,7 +715,7 @@ test.describe('數學課', () => {
       // 進度：上完了；沒錯很多就明天教下一個
       const kv = await getMath(page)
       const again = (kv?.missed ?? 0) >= 3 && (kv?.missed ?? 0) * 2 >= (kv?.asked ?? 0)
-      const nextOk = kv?.part === PARTS_NOW.length && kv.partId === 'done' && kv.pv === 2 && kv.n === n && kv.next === (again ? n : Math.min(11, n + 1))
+      const nextOk = kv?.part === PARTS_NOW.length && kv.partId === 'done' && kv.pv === 3 && kv.n === n && kv.next === (again ? n : Math.min(11, n + 1))
       c.outcome('進度記下了', !done || nextOk, JSON.stringify(kv))
       if (done && !nextOk) await c.once('progress', '誤記作答', '上完一堂之後進度不對', `今天 ${n}，記成 ${JSON.stringify(kv)}`, false)
 
@@ -1400,11 +1414,12 @@ test.describe('數學課', () => {
   })
 
   // ── T-173 A1：數完問 How many?、拿給波波聽完才收 ────────────────
-  test('數完問 How many?（T-173）：數完不先說總數；念題目時搶點只說一次 Listen first!、不記；點錯、點對記 count:N 3 選 1；下一步到拿給波波、1 步回首頁', async ({ page }, info) => {
+  test('數完問 How many?（T-173）：數完不先說總數；念題目時搶點只說一次 Listen first!、不記；點錯、點對記 count:N 3 選 1；下一步到玩一玩、1 步回首頁', async ({ page }, info) => {
     test.skip(!want())
     test.setTimeout(4 * 60_000)
     const { k, c, n: seedN } = await setup(page, info, '數完問有幾個')
-    // 新的數字 3～5：第 1 回合波波先示範、他再數；第 2 回合他自己數，數完問 How many?（教過 3 個以上才有 3 選 1）
+    // 新的數字 3～5：數數只有 1 回合（T-174 A2）。新的數字波波先示範、他再數，數完問 How many?（教過 3 個以上才有 3 選 1）；
+    // 剛看波波數過，記成一起練（guided、shown）
     const n = 3 + (seedN % 3)
     await setMath(page, { next: n, firm: true, day: await today(page), n, mode: 'new', max: n, part: 1, pv: 2, partId: 'count', asked: 0, missed: 0 })
     try {
@@ -1422,7 +1437,7 @@ test.describe('數學課', () => {
         await solve(k)
         await k.wait(450)
       }
-      c.outcome('數完第 2 回合出現 How many?（3 張數字卡）', !!quizAt, '')
+      c.outcome('數完出現 How many?（3 張數字卡）', !!quizAt, '')
       if (!quizAt) return void (await c.once('howmany-none', '卡死', '數完沒有問 How many?', `停在 ${await partNow(page)}`))
       await audit(k, c, '數學課 數完問有幾個')
       // 數完到題目出來之間：波波只念最後一個數字，不先說「There are three!」（不然就把答案講出來了）
@@ -1466,16 +1481,17 @@ test.describe('數學課', () => {
         await k.wait(500)
         rows = (await records(page)).filter((a) => a.game === 'm-count-many')
       }
-      const recOk = rows.length === 1 && rows[0].skill === `count:${n}` && rows[0].options.length === 3 && rows[0].phase === 'quiz'
-      c.outcome('記一筆 m-count-many、count:N、3 選 1、自己答', recOk, JSON.stringify(rows))
+      // 波波先示範數過這一堆（新的數字）：記成一起練（T-174 A2）
+      const recOk = rows.length === 1 && rows[0].skill === `count:${n}` && rows[0].options.length === 3 && rows[0].phase === 'guided' && rows[0].metrics?.shown === 1
+      c.outcome('記一筆 m-count-many、count:N、3 選 1、示範過記成一起練', recOk, JSON.stringify(rows))
       if (!recOk) await c.once('howmany-rec', '誤記作答', '數完問有幾個的紀錄不對', JSON.stringify(rows), false)
       // 數數本身照舊記 m-count（每一下都對，不是證據）
       const counts = (await records(page)).filter((a) => a.game === 'm-count' && a.phase === 'quiz')
       c.outcome('數數照舊記 m-count', counts.length >= 1, `${counts.length} 筆`)
-      // 下一步 → 拿給波波
-      const give = await page.waitForFunction(() => [...document.querySelectorAll('[data-lesson-part]')].pop()?.getAttribute('data-lesson-part') === 'give', null, { timeout: 15_000 }).then(() => true).catch(() => false)
-      c.outcome('答完到拿給波波', give, `${await partNow(page)}`)
-      if (!give) await c.once('howmany-next', '卡死', 'How many? 答完沒有往下到拿給波波', `停在 ${await partNow(page)}`)
+      // 下一步 → 玩一玩（T-174 A2 新骨架：數數之後是玩一玩，做出來在後面）
+      const give = await page.waitForFunction(() => [...document.querySelectorAll('[data-lesson-part]')].pop()?.getAttribute('data-lesson-part') === 'game', null, { timeout: 15_000 }).then(() => true).catch(() => false)
+      c.outcome('答完到玩一玩', give, `${await partNow(page)}`)
+      if (!give) await c.once('howmany-next', '卡死', 'How many? 答完沒有往下到玩一玩', `停在 ${await partNow(page)}`)
       await checkDoubleRecords(k, c)
       const h = await homeButton(page)
       if (h) await pressBack(k, h)

@@ -6,9 +6,13 @@ import { ComparePart } from './Compare'
 import { ReviewPart } from './Review'
 import { SubitizePart } from './Subitize'
 import { gameKinds, type BaseSet, type GameKind, type GameSet, type MathToday } from './stage4'
+import { TopicPart } from './Topic'
+export { playKinds }
+import { playKinds, type TopicQ } from './topic-plan'
 
 /** 小遊戲每一題的外觀（data-game-stage、math.css 的 ma-skin-*） */
-const SKIN: Record<GameKind, string> = { compare: 'boat', find: 'balloon', sub: 'dots', howmany: 'count' }
+const SKIN: Record<GameKind | 'topic', string> = { compare: 'boat', find: 'balloon', sub: 'dots', howmany: 'count', topic: 'topic' }
+
 
 /**
  * 小遊戲（T-147，設計稿 3-1）：一堂 2 題，包成遊戲。
@@ -21,9 +25,9 @@ const SKIN: Record<GameKind, string> = { compare: 'boat', find: 'balloon', sub: 
  * T-172：門沒開的日子也三種輪兩種（船、氣球、數一數 How many?，base，stage4.ts 的 BASE_SETS），數一數記成 count:N、3 選 1。
  * 題目中間停住等「下一步」（T-118）；「聽完才答」、「不是一次就對」加起來算這一段的成績。
  */
-export function GamePart({ ctx, today4, set, base, ask }: { ctx: PartCtx; today4?: MathToday; set?: GameSet | null; base?: BaseSet; ask?: CompareAsk }) {
+export function GamePart({ ctx, today4, set, base, ask, topic }: { ctx: PartCtx; today4?: MathToday; set?: GameSet | null; base?: BaseSet; ask?: CompareAsk; topic?: TopicQ | null }) {
   const [qs] = useState(() => gameQs(ctx.lesson, ask))
-  const [kinds] = useState(() => gameKinds(!!qs.find && !!qs.howmany, today4?.sub ? (set ?? null) : null, base))
+  const [kinds] = useState(() => playKinds(gameKinds(!!qs.find && !!qs.howmany, today4?.sub ? (set ?? null) : null, base), topic))
   const [i, setI] = useState(0)
   const tally = useRef({ asked: 0, missed: 0 })
   const live = useLive()
@@ -42,8 +46,10 @@ export function GamePart({ ctx, today4, set, base, ask }: { ctx: PartCtx; today4
 
   return (
     <Fade id={`${i}-${kind}`}>
-      <div className={`ma-fill ma-game ma-skin-${SKIN[kind]}`} data-game-stage={SKIN[kind]}>
-        {kind === 'compare' ? (
+      <div className={`ma-fill ma-game ma-skin-${SKIN[kind]}`} data-game-stage={SKIN[kind]} data-topic={kind === 'topic' ? topic!.kind : undefined}>
+        {kind === 'topic' ? (
+          <TopicPart ctx={sub} q={topic!} />
+        ) : kind === 'compare' ? (
           <ComparePart ctx={sub} pick={() => [qs.compare]} skin="boat" />
         ) : kind === 'find' ? (
           <ReviewPart ctx={sub} pick={() => (qs.find ? [qs.find] : [])} skin="balloon" />

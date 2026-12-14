@@ -6,13 +6,14 @@ import { db, type Attempt } from '../../lib/db'
 import { pickVariety } from '../../lib/variety'
 import { range } from './plan'
 
-export const GIVE_PLAYS = ['give', 'train', 'plant'] as const
+// T-174 A2（設計稿第五節「做出來」）：再加 ④ stack：積木蓋 N 層（MakeCount.tsx）⑤ hop：賽跑棋走 N 步（MakeCount.tsx），五種輪流
+export const GIVE_PLAYS = ['give', 'train', 'plant', 'stack', 'hop'] as const
 export type GivePlay = (typeof GIVE_PLAYS)[number]
 /** lib/variety.ts 裡這一段的名字 */
 export const GIVE_VARIETY = 'math.give'
 
 /** 作答紀錄的 game */
-export const PLAY_GAME: Record<GivePlay, string> = { give: 'm-give', train: 'm-train', plant: 'm-plant' }
+export const PLAY_GAME: Record<GivePlay, string> = { give: 'm-give', train: 'm-train', plant: 'm-plant', stack: 'm-stack', hop: 'm-hop' }
 
 /** 今天的玩法（同一天再進來沿用；讀不到資料庫也會回傳一種） */
 export const pickGivePlay = (date?: Date) => pickVariety<GivePlay>(GIVE_VARIETY, GIVE_PLAYS, date)

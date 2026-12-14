@@ -21,17 +21,23 @@ const KV_KEY = 'lesson:math'
 export type Mode = 'new' | 'review' | 'mix'
 
 /**
- * 一堂課的五段（T-147 遊戲為主）：開場玩著數數（動作、手指、找找看三種輪流，warmup.ts）→ 數數 → 拿給波波 → 小遊戲 2 題（比多少 1、找數字 1）→ 寫數字。
- * 家長 2026-11-14：不做童謠（TTS 唱歌太難聽），開場改成三種玩著數數；寫數字照舊描兩次（描數字也是很重要的練習）。
+ * 一堂課的六段（T-174 A2，設計稿第五節的新骨架；每天一樣的順序、每天換的玩法）：
+ * 玩著數數（warmup.ts）→ 數數 1 回合、數完問 How many?（學一學）→ 玩一玩 2 題（數字 1 題＋今天的小主題 1 題，topic-plan.ts）
+ * → 做出來 1 回合（拿給波波、小火車、種花、積木蓋 N 層、賽跑棋走 N 步輪流，plays.ts）→ 星星挑戰題（答錯不算）→ 寫數字（描兩次，家長要求不縮）。
+ * T-147 的五段是 warm、count、give、game、write（PV 2）：give 改名 make、順序換到 game 後面。
  */
-export const PARTS = ['warm', 'count', 'give', 'game', 'write'] as const
+export const PARTS = ['warm', 'count', 'game', 'make', 'star', 'write'] as const
 export type Part = (typeof PARTS)[number]
-/** 進度格式的版本：2 是 T-147 的 PARTS（part 是新 PARTS 的位置，另外記 partId） */
-const PV = 2
+/** 進度格式的版本：3 是 T-174 A2 的 PARTS；2 是 T-147 的（partId 是那時候的名字） */
+const PV = 3
+/** T-147 的段落名字（PV 2 的 partId）對到現在的哪一段 */
+const PV2_TO_NOW: Record<string, Part> = { warm: 'warm', count: 'count', give: 'make', game: 'game', write: 'write' }
+/** T-147 的五段（PV 2 的 part 是這個的位置） */
+const PV2_PARTS = ['warm', 'count', 'give', 'game', 'write'] as const
 /** T-147 以前的五段（進度沒有 pv 的時候，part 是這個的位置） */
 const OLD_PARTS = ['count', 'give', 'compare', 'write', 'review'] as const
-/** 舊的段落在新流程裡對到哪一段（設計稿 3-4 案 A）：比多少、小複習 → 小遊戲；其他同名 */
-const OLD_TO_NEW: Record<(typeof OLD_PARTS)[number], Part> = { count: 'count', give: 'give', compare: 'game', write: 'write', review: 'game' }
+/** 舊的段落在新流程裡對到哪一段（設計稿 3-4 案 A）：比多少、小複習 → 小遊戲；拿給波波 → 做出來；其他同名 */
+const OLD_TO_NEW: Record<(typeof OLD_PARTS)[number], Part> = { count: 'count', give: 'make', compare: 'game', write: 'write', review: 'game' }
 
 interface Progress {
   /** 下一個要教的新數字；LAST + 1 表示 1～10 都教過了 */
@@ -77,8 +83,14 @@ export function resumePart(p: SavedPart): number {
   const at = p.part ?? 0
   if (p.pv === PV) {
     if (p.partId === 'done') return PARTS.length
-    const i = p.partId ? PARTS.indexOf(p.partId) : -1
+    const i = p.partId ? PARTS.indexOf(p.partId as Part) : -1
     return i >= 0 ? i : Math.min(Math.max(0, at), PARTS.length)
+  }
+  // T-147 的進度（PV 2）：照段落的名字對到新骨架（拿給波波 → 做出來）
+  if (p.pv === 2) {
+    if (p.partId === 'done' || at >= PV2_PARTS.length) return PARTS.length
+    const name = p.partId && p.partId in PV2_TO_NOW ? p.partId : PV2_PARTS[Math.max(0, at)]
+    return PARTS.indexOf(PV2_TO_NOW[name])
   }
   if (at >= OLD_PARTS.length) return PARTS.length
   return PARTS.indexOf(OLD_TO_NEW[OLD_PARTS[Math.max(0, at)]])
@@ -176,8 +188,8 @@ export const firmSaved = () => !!prog.firm
 
 /** 一段上完：記下上到哪裡（中途離開再進來就從下一段開始）和這一段的成績 */
 export function partDone(part: number, asked: number, missed: number) {
-  // 寫數字描得好不好不影響明天上什麼（A5）
-  const counted = PARTS[part] === 'write' ? { asked: 0, missed: 0 } : { asked, missed }
+  // 寫數字描得好不好不影響明天上什麼（A5）；星星挑戰題比他的程度難一點，答錯不算（T-174 A2）
+  const counted = PARTS[part] === 'write' || PARTS[part] === 'star' ? { asked: 0, missed: 0 } : { asked, missed }
   const at = part + 1
   prog = { ...prog, part: at, pv: PV, partId: at < PARTS.length ? PARTS[at] : 'done', asked: (prog.asked ?? 0) + counted.asked, missed: (prog.missed ?? 0) + counted.missed }
   // 新數字上完了：錯很多（一半以上、至少 3 題）就明天重上同一個數字，不然明天教下一個（5 之後要不要開 6，明天進教室時看熟練）
@@ -227,13 +239,14 @@ export interface CountRound {
 /** 混合複習時「有幾個」挑的數量：開了 6 以後大一點（4～），還在 1～5 時就是 2～5 */
 const mixPool = (l: Lesson) => (l.max > FIRM ? range(4, l.max) : range(2, l.max))
 
-/** 數數：兩回合。新數字第一回合先示範；複習、混合複習有一回合是別的數字 */
+/**
+ * 數數：一回合（T-174 A2 新骨架，以前兩回合），數完問 How many?（Count.tsx）。
+ * 新數字、複習數今天的數字；混合複習數別的數字。從來沒數過這麼多的，波波先示範（示範的那一回合不問 How many?）
+ */
 export function countRounds(l: Lesson): CountRound[] {
-  const [a, b] = countIcons(2)
-  if (l.mode === 'new') return [{ n: l.n, icon: a, demo: true }, { n: l.n, icon: b, demo: false }]
-  const pool = l.mode === 'mix' ? mixPool(l) : range(1, l.max)
-  const other = pick(pool.filter((x) => x !== l.n)) ?? l.n
-  return shuffle([l.n, other]).map((n, i) => ({ n, icon: i ? b : a, demo: isNew(`count:${n}`) }))
+  const [a] = countIcons(1)
+  const n = l.mode === 'mix' ? (pick(mixPool(l).filter((x) => x !== l.n)) ?? l.n) : l.n
+  return [{ n, icon: a, demo: isNew(`count:${n}`) }]
 }
 
 /**
@@ -460,3 +473,27 @@ export function pilePos(n: number, rnd: () => number = Math.random, aspect = PIL
     size,
   }))
 }
+
+// ── 星星挑戰題（T-174 A2，設計稿 2-5）──────────────────────
+// 每堂一題，比他的程度難一點，但只出 3 歲範圍裡的樣子（ADAPT-5 第 3 步）：5 個打散的數一數、4 選 1 找數字。
+// 答錯不記進熟練、不影響明天上什麼（skill 是 stretch: 開頭，partDone 也不算這一段）。
+
+export interface StarQ {
+  kind: 'find4' | 'count5'
+  n: number
+  options: number[]
+  icon: string
+}
+
+/** 今天的挑戰題；教過的數字不到 4 個（湊不出 4 選 1）就沒有 */
+export function starQ(l: Lesson, rnd: () => number = Math.random): StarQ | null {
+  const top = Math.min(FIRM, l.max)
+  if (top < 4) return null
+  const [icon] = countIcons(1)
+  if (top >= 5 && rnd() < 0.5) return { kind: 'count5', n: 5, options: shuffle([5, ...distractors(5, 3, top)]), icon }
+  const n = 1 + Math.floor(rnd() * top)
+  return { kind: 'find4', n, options: shuffle([n, ...distractors(n, 3, top)]), icon }
+}
+
+/** 挑戰題的 skill：stretch: 開頭，只用來決定什麼時候加深（不算新熟練、不算 countReady） */
+export const starSkill = (q: StarQ) => (q.kind === 'find4' ? `stretch:num:${q.n}` : `stretch:count:${q.n}`)
