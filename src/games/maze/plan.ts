@@ -3,6 +3,7 @@
 // T-152 設計稿原本因為「規劃路線是 4 歲目標」不做迷宮；家長這次明確要求，難度從 3 歲做得到的開始：3×3、走道很寬、岔路最多 1 個。
 import { stepLevel, type LevelState } from '../logic/sort-plan'
 import type { Speaker } from '../../content/registry'
+import { NUM_MIN, NUM_TOP, SCHOOL_LETTERS, numMaxOf } from '../school'
 
 /** 上、右、下、左 */
 export const DX = [0, 1, 0, -1]
@@ -23,11 +24,10 @@ export type MazeExtra = 'key' | 'stars'
  */
 export type MazeMode = 'plain' | 'numbers' | 'letters'
 export const MAZE_MODES: readonly MazeMode[] = ['plain', 'numbers', 'letters']
-/** 字母迷宮用的字母（學校教到 H，2026-12-14）。之後學校教得更多，改這裡就好 */
-export const MAZE_LETTERS = 'ABCDEFGH'
-/** 數字小路：至少到 5；數學課開到 6 以上（教過的最大數字），這裡跟著開，最多 10 */
-export const NUM_MIN = 5
-export const NUM_TOP = 10
+/** 字母迷宮用的字母（學校教到 H，2026-12-14；../school.ts 的 SCHOOL_LETTERS，之後學校教得更多改那裡） */
+export const MAZE_LETTERS = SCHOOL_LETTERS
+/** 數字小路：至少到 5；數學課開到 6 以上（教過的最大數字），這裡跟著開，最多 10（../school.ts） */
+export { NUM_MIN, NUM_TOP, numMaxOf }
 /** 數字小路每一級最多幾顆石頭（再看數學教到哪裡）：小迷宮放不下 5 顆，從 3 顆開始 */
 export const NUM_CAP: Record<MazeLevel, number> = { 1: 3, 2: 3, 3: 4, 4: 4, 5: 5, 6: 10, 7: 10, 8: 10, 9: 10, 10: 10, 11: 10, 12: 10 }
 /** 字母迷宮每一級撿幾個字母 */
@@ -464,15 +464,6 @@ export function findPlan(level: MazeLevel, mode: 'numbers' | 'letters', numMax =
   return { count, off, minOff: level > BIG_LEVEL ? 2 : 1 }
 }
 const numCap = (n: number) => Math.min(NUM_TOP, Math.max(NUM_MIN, Math.floor(n)))
-
-/**
- * 數字小路到幾（T-171）：跟著數學課教過的最大數字（kv lesson:math 的 next − 1），至少 5、最多 10。
- * 數學 1～5 還沒熟練就停在 5；熟練了開 6、上過 6 以後這裡也有 6（T-172 改的是熟練的條件，這裡只讀 next）。
- */
-export function numMaxOf(math: { next?: unknown } | null | undefined): number {
-  const next = typeof math?.next === 'number' && Number.isFinite(math.next) ? math.next : 1
-  return numCap(next - 1)
-}
 
 /**
  * 字母迷宮撿哪幾個字母（MAZE_LETTERS 裡、不重複，照 ABC 排好）。今天英文課上的字母在 MAZE_LETTERS 裡：一定有它。

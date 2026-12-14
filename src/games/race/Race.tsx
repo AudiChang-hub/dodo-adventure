@@ -20,8 +20,9 @@ import { Cell, DieFace, FinishLine, RacePickArt, Runner } from './art'
 import { REWARDS, TRACKS } from './data'
 import { RACE_COPLAY } from './coplay'
 import { gotKey, hopsKey, numKey } from './lines'
-import { GOAL, RACE_GAME, RACE_LEVELS, demoRoll, makeRace, raceSkill, raceTap, rollDie, stepRace, type Race as RaceRound, type RaceState } from './plan'
+import { GOAL, RACE_GAME, RACE_LEVELS, demoRoll, dieMax, makeRace, raceSkill, raceTap, rollDie, stepRace, type Race as RaceRound, type RaceState } from './plan'
 import { loadRace, saveRace } from './progress'
+import { loadNumMax } from '../school'
 import '../draw/tools.css'
 import './race.css'
 
@@ -54,6 +55,8 @@ type Phase = 'intro' | 'roll' | 'rolling' | 'step' | 'busy' | 'end'
  */
 export function Race() {
   const prog = useRef<RaceState | null>(null)
+  /** 數學課教到幾（T-171：骰子不超過它） */
+  const numMax = useRef(5)
   const [race, setRace] = useState<RaceRound | null>(null)
   const [n, setN] = useState(0)
   const [resting, setResting] = useState(false)
@@ -65,8 +68,9 @@ export function Race() {
   }
   useEffect(() => {
     let on = true
-    void loadRace().then((p) => {
+    void Promise.all([loadRace(), loadNumMax()]).then(([p, nm]) => {
       if (!on || prog.current) return
+      numMax.current = nm
       start(p)
     })
     return () => {
@@ -82,16 +86,17 @@ export function Race() {
   }
   return (
     <Shell station="logic" mood="idle" onExit={() => go({ name: 'logic' }, { back: true })} hideHost hintText={resting ? RACE_COPLAY.now : RACE_COPLAY.play}>
-      {race && <RaceView key={n} race={race} prog={prog} onDone={() => setResting(true)} onAgain={again} resting={resting} />}
+      {race && <RaceView key={n} race={race} prog={prog} numMax={numMax.current} onDone={() => setResting(true)} onAgain={again} resting={resting} />}
     </Shell>
   )
 }
 
 type HandState = { el: 'die' | number; tap: number; beckon: boolean } | null
 
-function RaceView({ race, prog, onDone, onAgain, resting }: { race: RaceRound; prog: { current: RaceState | null }; onDone: () => void; onAgain: () => void; resting: boolean }) {
+function RaceView({ race, prog, numMax, onDone, onAgain, resting }: { race: RaceRound; prog: { current: RaceState | null }; numMax: number; onDone: () => void; onAgain: () => void; resting: boolean }) {
   const { level } = race
   const spec = RACE_LEVELS[level]
+  const die6 = dieMax(level, numMax)
   const track = TRACKS.find((t) => t.id === race.track) ?? TRACKS[0]
   const reward = REWARDS.find((r) => r.id === race.reward) ?? REWARDS[0]
   const tap = useTaps()
@@ -177,13 +182,13 @@ function RaceView({ race, prog, onDone, onAgain, resting }: { race: RaceRound; p
   const roll = async (ok: () => boolean, forced?: number): Promise<number | null> => {
     const s = st.current
     setPh('rolling')
-    const v = forced ?? rollDie(level, s.rolls)
+    const v = forced ?? rollDie(level, s.rolls, Math.random, numMax)
     s.rolls = [...s.rolls, v].slice(-4)
     s.v = v
     s.lit = 0
     sfx.clack()
     for (let k = 0; k < 6; k++) {
-      setDie({ value: ((v + k * 2) % spec.die) + 1, lit: 0 })
+      setDie({ value: ((v + k * 2) % die6) + 1, lit: 0 })
       setSpin((x) => x + 1)
       await wait(90)
       if (!ok()) return null

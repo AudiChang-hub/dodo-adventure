@@ -5,13 +5,28 @@
   width: 92%;
   height: 92%;
 }
-/* T-171：只剩迷宮、積木兩張，跟畫畫的「白紙／著色本」一樣兩張大卡並排（每張 ≥ 4 cm，中間隔開），最下緣 2 cm 不放（TOUCH-5） */
+/* T-171：遊戲角只留四個（迷宮、翻翻牌、積木、恐龍賽跑棋），四張大卡排 2×2，中間隔開（三歲不會一次點到兩張）；
+   最下緣 2 cm 不放（TOUCH-5）。卡片照放得下的最大尺寸算：寬 ≤ 選單區寬的 1/3、兩排加間距放得進高度 */
 .lg-pick.is-corner {
   bottom: 88px;
+  display: grid;
+  grid-template-columns: repeat(2, auto);
+  align-content: center;
+  justify-content: center;
+  gap: clamp(24px, 4cqh, 44px) clamp(40px, 6cqw, 88px);
+}
+.lg-pick.is-corner .lg-pick-card {
+  width: min(34cqw, (100cqh - 88px - clamp(24px, 4cqh, 44px) - 24px) / 2 * 1.2);
 }
 .lg-pick.is-corner .lg-pick-card:focus-visible {
   outline: 4px solid var(--ink, #2e2a25);
   outline-offset: 6px;
+}
+/* 手機直式（只要求不跑版）：一樣 2×2，卡片照寬度縮 */
+@container (max-aspect-ratio: 1 / 1) {
+  .lg-pick.is-corner .lg-pick-card {
+    width: min(40cqw, (100cqh - 88px - 64px) / 2 * 1.2);
+  }
 }
 
 /* ── 豆豆收拾 ── */

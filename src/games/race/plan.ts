@@ -30,9 +30,15 @@ export const RACE_LEVELS: Record<RaceLevel, { die: number; glow: boolean }> = {
 /** 作答紀錄的技能：race:1-3-glow、race:1-3、race:1-6 */
 export const raceSkill = (level: RaceLevel) => `race:1-${RACE_LEVELS[level].die}${RACE_LEVELS[level].glow ? '-glow' : ''}`
 
-/** 擲骰子：1～這一級的點數；不連續三次一樣（三歲會覺得「怎麼又是這個」） */
-export function rollDie(level: RaceLevel, last: number[], rnd: Rnd = Math.random): number {
-  const max = RACE_LEVELS[level].die
+/**
+ * 骰子最多幾點（T-171，家長 2026-12-14：數字跟著數學課的熟練範圍走）：這一級的點數，但不超過數學課教過的數字（../school.ts，至少 5）。
+ * 第 3 級原本 1～6：數學還在 1～5 的時候是 1～5，數學教過 6 才有 6。棋盤 1～10 是唱數（MA-3 數到 10），不跟著改。
+ */
+export const dieMax = (level: RaceLevel, numMax = 10) => Math.min(RACE_LEVELS[level].die, Math.max(3, Math.floor(numMax)))
+
+/** 擲骰子：1～這一級的點數（numMax：數學教到幾）；不連續三次一樣（三歲會覺得「怎麼又是這個」） */
+export function rollDie(level: RaceLevel, last: number[], rnd: Rnd = Math.random, numMax?: number): number {
+  const max = dieMax(level, numMax)
   const pool = Array.from({ length: max }, (_, i) => i + 1)
   const banned = last.length >= 2 && last[last.length - 1] === last[last.length - 2] ? last[last.length - 1] : null
   return pickOf(

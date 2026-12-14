@@ -69,3 +69,35 @@
   opacity: 0;
   transition-delay: 0.24s;
 }
+
+/* T-171 字母牌、數字牌：大大的字（Fredoka 粗體、深色），點點牌排成五格一排。
+   字母牌和數字牌的正面底色不一樣（淡藍、淡黃），一眼看得出這一局在配什麼；不只靠顏色：字母、數字、點點本身就不一樣（DISPLAY-2） */
+.mm-face.is-letter {
+  background: #eef4fb;
+}
+.mm-face.is-digit,
+.mm-face.is-dots {
+  background: #fdf6e3;
+}
+.mm-face.is-letter .mm-pic,
+.mm-face.is-digit .mm-pic,
+.mm-face.is-dots .mm-pic {
+  width: 86%;
+  display: grid;
+  place-items: center;
+  container-type: inline-size;
+}
+.mm-glyph {
+  font-family: var(--font);
+  font-weight: 700;
+  font-size: 78cqw;
+  line-height: 1;
+  color: #2e2a25;
+}
+.mm-glyph.is-wide {
+  font-size: 54cqw;
+}
+.mm-dots {
+  display: block;
+  width: 100%;
+}

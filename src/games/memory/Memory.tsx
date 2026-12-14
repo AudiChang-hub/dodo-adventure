@@ -18,9 +18,11 @@ import { MatchIcon, useMatchIcons } from '../match/Icon'
 import { nameKey } from '../match/lines'
 import { MemoryPickArt } from './art'
 import { CardBack } from './backs'
-import { MEMORY_COPLAY } from './coplay'
-import { MEMORY_GAME, afterMemory, memoryRound, memorySkill, okSlips, type MemoryLevel, type MemoryRound, type MemoryState } from './plan'
+import { MEMORY_COPLAY, MEMORY_COPLAY_DECK } from './coplay'
+import { bigKey, littleKey, numSayKey } from './lines'
+import { MEMORY_GAME, afterMemory, faceOf, memoryRound, memorySkill, needsMemoryDemo, okSlips, pairKey, type MemoryDeck, type MemoryLevel, type MemoryRound, type MemoryState } from './plan'
 import { loadMemory, saveMemory } from './progress'
+import { loadNumMax } from '../school'
 import { flipFlow } from './turn'
 import '../draw/tools.css'
 import './memory.css'
@@ -34,6 +36,42 @@ const COVER_MS = 450
 /** 剛配成一對：輕輕放大一下（≤ 5%，一次就停，MOTION-1） */
 const POP = { scale: [1, 1.04, 1] }
 const REST = { scale: 1 }
+/** 開始時說的（T-171：字母牌、數字牌各一句） */
+const INTRO: Record<MemoryDeck, string> = { pics: 'mm.intro', letters: 'mm.abc.intro', numbers: 'mm.num.intro' }
+/** 翻開一張念什麼：圖的英文名字；大寫 Big A!、小寫 Little a!；數字和點點都念數字 */
+function sayKeyOf(card: string) {
+  const f = faceOf(card)
+  if (f.kind === 'letter') return f.big ? bigKey(f.letter) : littleKey(f.letter)
+  if (f.kind === 'digit' || f.kind === 'dots') return numSayKey(f.n)
+  return nameKey(card)
+}
+
+/** 數量牌：點排成五格一排（像十格框，MA-1 一眼看出 5 以內；6～10 是 5 加幾），一排在中間 */
+function Dots({ n }: { n: number }) {
+  const rowsOf = n > 5 ? [5, n - 5] : [n]
+  const r = 7.2
+  const step = 19
+  const h = rowsOf.length === 1 ? 24 : 46
+  return (
+    <svg viewBox={`0 0 100 ${h}`} width="100%" aria-hidden="true">
+      {rowsOf.map((k, row) =>
+        Array.from({ length: k }, (_, i) => {
+          const x = 50 - ((k - 1) * step) / 2 + i * step
+          return <circle key={`${row}-${i}`} cx={x} cy={12 + row * 22} r={r} fill="#E0785A" stroke="#2E2A25" strokeWidth={1.6} />
+        }),
+      )}
+    </svg>
+  )
+}
+
+/** 牌的正面：圖、字母、數字、點點 */
+function Face({ card }: { card: string }) {
+  const f = faceOf(card)
+  if (f.kind === 'letter') return <span className="mm-glyph">{f.big ? f.letter : f.letter.toLowerCase()}</span>
+  if (f.kind === 'digit') return <span className={`mm-glyph is-num${f.n >= 10 ? ' is-wide' : ''}`}>{f.n}</span>
+  if (f.kind === 'dots') return <span className="mm-dots"><Dots n={f.n} /></span>
+  return <MatchIcon id={f.id} />
+}
 
 /**
  * 翻翻牌找一樣的（T-160）：牌蓋著排好，點一張翻開（念它的英文名字），再點一張：
@@ -47,15 +85,19 @@ export function Memory() {
   const ready = useMatchIcons()
   const [round, setRound] = useState<MemoryRound | null>(null)
   const prog = useRef<MemoryState | null>(null)
+  /** 數字牌到幾（T-171：跟著數學課，進來時讀一次） */
+  const numMax = useRef(5)
   const [n, setN] = useState(0)
   const [resting, setResting] = useState(false)
+  const make = (p: MemoryState) => memoryRound(p.level as MemoryLevel, p, Math.random, { deck: p.deck, numMax: numMax.current })
   useEffect(() => {
     if (!ready) return
     let on = true
-    void loadMemory().then((p) => {
+    void Promise.all([loadMemory(), loadNumMax()]).then(([p, nm]) => {
       if (!on || prog.current) return
       prog.current = p
-      setRound(memoryRound(p.level as MemoryLevel, p))
+      numMax.current = nm
+      setRound(make(p))
     })
     return () => {
       on = false
@@ -65,11 +107,11 @@ export function Memory() {
     const p = prog.current
     if (!p || bedtimeIfDue()) return
     setResting(false)
-    setRound(memoryRound(p.level as MemoryLevel, p))
+    setRound(make(p))
     setN((k) => k + 1)
   }
   return (
-    <Shell station="logic" mood="idle" onExit={() => go({ name: 'logic' }, { back: true })} hideHost hintText={resting ? MEMORY_COPLAY.now : MEMORY_COPLAY.play}>
+    <Shell station="logic" mood="idle" onExit={() => go({ name: 'logic' }, { back: true })} hideHost hintText={resting ? MEMORY_COPLAY.now : round && round.deck !== 'pics' ? MEMORY_COPLAY_DECK[round.deck] : MEMORY_COPLAY.play}>
       {round && prog.current && <MemoryView key={n} round={round} prog={prog} onDone={() => setResting(true)} onAgain={again} resting={resting} />}
     </Shell>
   )
@@ -78,7 +120,7 @@ export function Memory() {
 type HandState = { x: number; y: number; tap: number } | null
 
 function MemoryView({ round, prog, onDone, onAgain, resting }: { round: MemoryRound; prog: { current: MemoryState | null }; onDone: () => void; onAgain: () => void; resting: boolean }) {
-  const { level, cards, back } = round
+  const { level, cards, back, deck } = round
   const total = cards.length
   const live = useLive()
   const flow = useFlow()
@@ -134,8 +176,8 @@ function MemoryView({ round, prog, onDone, onAgain, resting }: { round: MemoryRo
     t0: 0,
   })
 
-  const taught = () => prog.current?.taught.includes(1) ?? true
-  const [firstTime] = useState(() => !taught())
+  // 第一次玩、第一次出字母牌或數字牌（T-171）：手先示範翻一對
+  const [firstTime] = useState(() => (prog.current ? needsMemoryDemo(prog.current, deck) : false))
 
   // ── 版面：牌的大小、位置（作答區的像素） ──
   // 直的螢幕（手機直式）：牌改排成 2 欄（12 張 3 欄），不會擠成一條
@@ -161,7 +203,7 @@ function MemoryView({ round, prog, onDone, onAgain, resting }: { round: MemoryRo
   }
   const showHand = (i: number, tapIt: boolean) => setHand((h) => ({ ...pct(center(i)), tap: tapIt ? (h?.tap ?? 0) + 1 : (h?.tap ?? 0) }))
 
-  const partnerOf = (i: number) => cards.findIndex((c, k) => k !== i && c === cards[i])
+  const partnerOf = (i: number) => cards.findIndex((c, k) => k !== i && pairKey(c) === pairKey(cards[i]))
   const setOpenBoth = (o: number[]) => {
     st.current.open = o
     setOpen(o)
@@ -170,7 +212,7 @@ function MemoryView({ round, prog, onDone, onAgain, resting }: { round: MemoryRo
   const startIdle = () => {
     setTurn(true)
     idle.start({
-      repeat: () => void say('mm.intro'),
+      repeat: () => void say(INTRO[deck]),
       hint: () => {
         // 發呆：手點一張（翻開了一張：指它的另一半，那一張亮起來）；之後的這一局記成一起做
         const s = st.current
@@ -200,7 +242,7 @@ function MemoryView({ round, prog, onDone, onAgain, resting }: { round: MemoryRo
       skill: memorySkill(level),
       phase,
       level,
-      options: [...new Set(cards)],
+      options: [...new Set(cards.map(pairKey))],
       answer: round.theme,
       taps: s.taps,
       firstTryCorrect: first,
@@ -247,7 +289,7 @@ function MemoryView({ round, prog, onDone, onAgain, resting }: { round: MemoryRo
     setOpenBoth(o)
     sfx.tap()
     const ok = flipFlow(flow, live, by)
-    void say(nameKey(cards[i]))
+    void say(sayKeyOf(cards[i]))
     if (o.length === 1) {
       const p = partnerOf(i)
       s.knew = s.seen.has(p)
@@ -255,7 +297,7 @@ function MemoryView({ round, prog, onDone, onAgain, resting }: { round: MemoryRo
       setHand(null)
       if (by === 'kid' && s.knew) {
         // 這一對已經記錯過：第 2 次起另一半亮起來，第 3 次起手指著它
-        const miss = s.per[cards[i]] ?? 0
+        const miss = s.per[pairKey(cards[i])] ?? 0
         if (miss >= 2) setGlow(p)
         if (miss >= 3) {
           s.shown = true
@@ -267,7 +309,7 @@ function MemoryView({ round, prog, onDone, onAgain, resting }: { round: MemoryRo
     // 第二張
     s.turns++
     const [a, b] = o
-    if (cards[a] === cards[b]) {
+    if (pairKey(cards[a]) === pairKey(cards[b])) {
       s.matched = s.matched.map((v, k) => v || k === a || k === b)
       setMatched(s.matched)
       setOpenBoth([])
@@ -287,7 +329,7 @@ function MemoryView({ round, prog, onDone, onAgain, resting }: { round: MemoryRo
     // 不一樣：停一下再慢慢蓋回去
     if (s.knew) {
       s.slips++
-      s.per[cards[a]] = (s.per[cards[a]] ?? 0) + 1
+      s.per[pairKey(cards[a])] = (s.per[pairKey(cards[a])] ?? 0) + 1
     }
     s.hold = true
     setHold(true)
@@ -296,7 +338,7 @@ function MemoryView({ round, prog, onDone, onAgain, resting }: { round: MemoryRo
       if (!live.current) return
       setOpenBoth([])
       // 記錯第 2 次：馬上告訴他另一半在哪裡（亮一下，下一次翻開這一張時也會亮）
-      if (s.knew && s.per[cards[a]] === 2) {
+      if (s.knew && s.per[pairKey(cards[a])] === 2) {
         setGlow(partnerOf(a))
         void say('mm.here')
       } else setGlow(null)
@@ -336,8 +378,8 @@ function MemoryView({ round, prog, onDone, onAgain, resting }: { round: MemoryRo
     if (!ok()) return
     void logTeach({ station: 'logic', game: MEMORY_GAME, itemId: `memory:${round.theme}`, skill: memorySkill(level), level, ms: Math.round(performance.now() - t0) })
     const p = prog.current
-    if (p && !p.taught.includes(1)) {
-      prog.current = { ...p, taught: [...p.taught, 1] }
+    if (p && (!p.taught.includes(1) || (deck !== 'pics' && !(p.decks ?? []).includes(deck)))) {
+      prog.current = { ...p, taught: p.taught.includes(1) ? p.taught : [...p.taught, 1], decks: deck === 'pics' ? (p.decks ?? []) : [...new Set([...(p.decks ?? []), deck])] }
       void saveMemory(prog.current)
     }
     s.demo = false
@@ -362,7 +404,7 @@ function MemoryView({ round, prog, onDone, onAgain, resting }: { round: MemoryRo
       }, ARM_MS)
       void (async () => {
         const ok = flow.begin(live)
-        await say('mm.intro')
+        await say(INTRO[deck])
         if (!ok() || s.ended) return
         startIdle()
       })()
@@ -399,6 +441,7 @@ function MemoryView({ round, prog, onDone, onAgain, resting }: { round: MemoryRo
       data-logic-game="memory"
       data-level={level}
       data-theme={round.theme}
+      data-deck={deck}
       data-cards={total}
       data-matched={matched.filter(Boolean).length}
       data-demo={demo ? '1' : undefined}
@@ -420,6 +463,7 @@ function MemoryView({ round, prog, onDone, onAgain, resting }: { round: MemoryRo
                 className={`mm-card${showing(i) ? ' is-open' : ''}${matched[i] ? ' is-matched' : ''}${glow === i && !showing(i) ? ' is-glow' : ''}`}
                 data-card={i}
                 data-pic={pic}
+                data-pair={pairKey(pic)}
                 data-state={matched[i] ? 'matched' : open.includes(i) ? 'open' : 'closed'}
                 role="button"
                 aria-label={`第 ${i + 1} 張牌`}
@@ -431,8 +475,8 @@ function MemoryView({ round, prog, onDone, onAgain, resting }: { round: MemoryRo
                 <div className="mm-back">
                   <CardBack i={back} />
                 </div>
-                <motion.div className="mm-face" initial={false} animate={{ opacity: showing(i) ? 1 : 0, scale: showing(i) ? 1 : 0.96 }} transition={{ duration: showing(i) ? 0.22 : COVER_MS / 1000, ease: 'easeOut' }}>
-                  <div className="mm-pic">{showing(i) && <MatchIcon id={pic} />}</div>
+                <motion.div className={`mm-face is-${faceOf(pic).kind}`} initial={false} animate={{ opacity: showing(i) ? 1 : 0, scale: showing(i) ? 1 : 0.96 }} transition={{ duration: showing(i) ? 0.22 : COVER_MS / 1000, ease: 'easeOut' }}>
+                  <div className="mm-pic">{showing(i) && <Face card={pic} />}</div>
                 </motion.div>
               </motion.div>
             )

@@ -9,7 +9,7 @@ import { PLAY_EMOJI } from '../src/games/play-emoji.generated'
 import { COUNT_EMOJI } from '../src/games/hide/emoji.generated'
 import { ITEMS } from '../src/art/storybook/meta'
 import { REWARDS, RUNNERS, TRACKS, RACE_EMOJI } from '../src/games/race/data'
-import { GOAL, RACE_COMBOS, RACE_LEVELS, RACE_MAX, RACE_START, demoRoll, makeRace, normalizeRace, raceSkill, rollDie, stepRace, stepsFrom, type RaceLevel, type RaceState } from '../src/games/race/plan'
+import { GOAL, RACE_COMBOS, RACE_LEVELS, RACE_MAX, RACE_START, demoRoll, dieMax, makeRace, normalizeRace, raceSkill, rollDie, stepRace, stepsFrom, type RaceLevel, type RaceState } from '../src/games/race/plan'
 import { ANIMALS, DRAWN, PLACES, SCENES, HIDE_EMOJI, placesFor } from '../src/games/hide/data'
 import { HIDE_LEVELS, HIDE_MAX, HIDE_QS, HIDE_START, MAX_TOTAL, hideCombos, hideOptions, hideSkill, makeHide, normalizeHide, stepHide, type HideLevel, type HideState } from '../src/games/hide/plan'
 import { logicSkillLabel, LOGIC_GAME_NAME } from '../src/games/logic/report'
@@ -95,6 +95,27 @@ function main() {
     assert.equal(RACE_LEVELS[1].die, 3)
     assert.equal(RACE_LEVELS[2].die, 3)
     assert.equal(RACE_LEVELS[3].die, 6)
+    // T-171：骰子不超過數學課教過的數字（至少 5）：數學還在 1～5，第 3 級是 1～5；教過 6 才有 6；第 1、2 級照舊 1～3
+    assert.equal(dieMax(3, 5), 5)
+    assert.equal(dieMax(3, 6), 6)
+    assert.equal(dieMax(3, 10), 6)
+    assert.equal(dieMax(1, 5), 3)
+    assert.equal(dieMax(3), 6, '沒給：照這一級')
+    {
+      const rnd = seeded(7)
+      const seen = new Set<number>()
+      const last: number[] = []
+      for (let i = 0; i < 2000; i++) {
+        const v = rollDie(3, last, rnd, 5)
+        assert.ok(v >= 1 && v <= 5, `數學到 5：骰子 ${v}`)
+        last.push(v)
+        if (last.length > 4) last.shift()
+        seen.add(v)
+      }
+      assert.equal(seen.size, 5)
+      assert.ok(demoRoll(3) <= dieMax(3, 5), '示範的點數也在範圍裡')
+    }
+    console.log('ok 骰子跟著數學課：數學 1～5 時第 3 級骰子 1～5，教過 6 才有 6（T-171）')
     // 走的格子：一格一格、不超過終點
     for (let p = 0; p <= GOAL; p++)
       for (let v = 1; v <= 6; v++) {

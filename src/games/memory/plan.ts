@@ -3,6 +3,30 @@
 // 張數：4 → 6 → 8 → 10 → 12（2～6 對），熟練了才加。每一局一個主題（../match/catalog.ts，22 個主題、400 多種圖），牌背 10 種（./backs.tsx）。
 import { stepLevel, type LevelState } from '../logic/sort-plan'
 import { MATCH_PICS, MATCH_THEMES, type MatchPic, type MatchThemeId } from '../match/catalog'
+import { NUM_MIN, SCHOOL_LETTERS } from '../school'
+
+/**
+ * 牌組（T-171，家長 2026-12-14：第一次就對 97%，太簡單；把學校在教的放進來）：三種輪流出，張數都照同一套升降級。
+ * - pics：一樣的兩張圖（原本的）。
+ * - letters：大寫配小寫（A 配 a），字母用學校教到的 A～H（../school.ts）。
+ * - numbers：數字配數量（3 配三個點，點排成五格一排的樣子），數字跟著數學課教到哪（至少 1～5、最多 10）。
+ */
+export type MemoryDeck = 'pics' | 'letters' | 'numbers'
+export const MEMORY_DECKS: readonly MemoryDeck[] = ['pics', 'letters', 'numbers']
+export const nextDeck = (d: MemoryDeck): MemoryDeck => MEMORY_DECKS[(MEMORY_DECKS.indexOf(d) + 1) % MEMORY_DECKS.length]
+
+/**
+ * 牌上的東西：pics 是圖的 id；字母牌 abc:A:big／abc:A:small；數字牌 num:3:digit／num:3:dots。
+ * 配成一對看 pairKey（圖：自己；字母、數字：去掉最後一段）。
+ */
+export const pairKey = (card: string) => (card.startsWith('abc:') || card.startsWith('num:') ? card.split(':').slice(0, 2).join(':') : card)
+export type CardFace = { kind: 'pic'; id: string } | { kind: 'letter'; letter: string; big: boolean } | { kind: 'digit'; n: number } | { kind: 'dots'; n: number }
+export function faceOf(card: string): CardFace {
+  const [k, v, f] = card.split(':')
+  if (k === 'abc' && v) return { kind: 'letter', letter: v, big: f === 'big' }
+  if (k === 'num' && v) return f === 'dots' ? { kind: 'dots', n: Number(v) } : { kind: 'digit', n: Number(v) }
+  return { kind: 'pic', id: card }
+}
 
 export type MemoryLevel = 1 | 2 | 3 | 4 | 5
 export const MEMORY_MAX: MemoryLevel = 5
@@ -81,35 +105,73 @@ export interface MemoryCard {
 
 export interface MemoryRound {
   level: MemoryLevel
-  theme: MatchThemeId
+  /** 哪一種牌組（T-171；舊的沒有：pics） */
+  deck: MemoryDeck
+  /** 圖的主題；字母牌 abc、數字牌 num */
+  theme: MatchThemeId | 'abc' | 'num'
   back: number
   cols: number
   rows: number
-  /** 第 i 個位置放的圖（每樣兩張） */
+  /** 第 i 個位置放的牌（圖每樣兩張；字母、數字每對兩張不一樣的，見 pairKey） */
   cards: string[]
 }
 
 /** 牌的順序：洗牌；每一對都剛好左右相鄰（一看就知道規律）的話重洗 */
 export function deal(pics: readonly string[], rnd: Rnd = Math.random): string[] {
-  const deck = pics.flatMap((p) => [p, p])
+  return dealDeck(pics.flatMap((p) => [p, p]), rnd)
+}
+/** 洗一副牌（每一對兩張，pairKey 一樣） */
+export function dealDeck(deck: readonly string[], rnd: Rnd = Math.random): string[] {
+  const keys = [...new Set(deck.map(pairKey))]
   for (let k = 0; k < 50; k++) {
     const o = shuffle(deck, rnd)
     // 每一對都剛好左右相鄰（同一列）：重洗
-    const allNext = pics.every((p) => {
-      const i = o.indexOf(p)
-      return o[i + 1] === p
+    const allNext = keys.every((p) => {
+      const i = o.findIndex((c) => pairKey(c) === p)
+      return o[i + 1] !== undefined && pairKey(o[i + 1]) === p
     })
     if (!allNext) return o
   }
   return shuffle(deck, rnd)
 }
 
-export function memoryRound(level: MemoryLevel, s: Pick<MemoryState, 'themes' | 'backs' | 'pics'>, rnd: Rnd = Math.random): MemoryRound {
+/** 從 pool 挑 n 個：沒出現過的先；出現過的，越久以前的越先（recent 由舊到新） */
+function freshFirst<T>(pool: readonly T[], n: number, recent: readonly string[], key: (x: T) => string, rnd: Rnd): T[] {
+  const fresh = shuffle(pool.filter((x) => !recent.includes(key(x))), rnd)
+  const used = shuffle(pool.filter((x) => recent.includes(key(x))), rnd).sort((a, b) => recent.lastIndexOf(key(a)) - recent.lastIndexOf(key(b)))
+  return [...fresh, ...used].slice(0, n)
+}
+
+export interface RoundOpts {
+  /** 哪一種牌組（沒給：pics） */
+  deck?: MemoryDeck
+  /** 數字牌到幾（../school.ts 的 numMaxOf；沒給：5） */
+  numMax?: number
+}
+
+/**
+ * 出一局。字母牌、數字牌：對數照這一級（字母最多 A～H 8 對；數字最多到數學教過的數字，對數不夠就少幾對，牌排成兩排），
+ * 不跟上一局一樣的字母、數字先挑。
+ */
+export function memoryRound(level: MemoryLevel, s: Pick<MemoryState, 'themes' | 'backs' | 'pics'>, rnd: Rnd = Math.random, opts: RoundOpts = {}): MemoryRound {
+  const deck = opts.deck ?? 'pics'
+  const back = pickBack(s.backs, rnd)
+  if (deck === 'letters') {
+    const ls = freshFirst(SCHOOL_LETTERS.split(''), PAIRS[level], s.pics, (l) => `abc:${l}`, rnd)
+    return { level, deck, theme: 'abc', back, ...gridFor(level, ls.length), cards: dealDeck(ls.flatMap((l) => [`abc:${l}:big`, `abc:${l}:small`]), rnd) }
+  }
+  if (deck === 'numbers') {
+    const max = Math.max(NUM_MIN, Math.floor(opts.numMax ?? NUM_MIN))
+    const ns = freshFirst(Array.from({ length: max }, (_, i) => i + 1), PAIRS[level], s.pics, (n) => `num:${n}`, rnd)
+    return { level, deck, theme: 'num', back, ...gridFor(level, ns.length), cards: dealDeck(ns.flatMap((n) => [`num:${n}:digit`, `num:${n}:dots`]), rnd) }
+  }
   const theme = pickTheme(s.themes, rnd)
   const pics = pickPics(theme, PAIRS[level], s.pics, rnd)
   const { cols, rows } = MEMORY_GRID[level]
-  return { level, theme, back: pickBack(s.backs, rnd), cols, rows, cards: deal(pics.map((p) => p.id), rnd) }
+  return { level, deck, theme, back, cols, rows, cards: deal(pics.map((p) => p.id), rnd) }
 }
+/** 牌怎麼排：對數跟這一級一樣就照 MEMORY_GRID；少幾對（數字只到 5）就排成兩排、每排 pairs 張 */
+const gridFor = (level: MemoryLevel, pairs: number) => (pairs === PAIRS[level] ? MEMORY_GRID[level] : { cols: pairs, rows: 2 })
 
 // ── 進度 ─────────────────────────────────────────────────────
 
@@ -120,6 +182,10 @@ export interface MemoryState extends LevelState {
   themes: string[]
   backs: number[]
   pics: string[]
+  /** 下一局出哪一種牌組（T-171：圖 → 字母 → 數字輪流）。舊的進度沒有：玩過的從字母牌開始（新東西先來），新的從圖開始 */
+  deck?: MemoryDeck
+  /** 示範過的牌組（字母牌、數字牌第一次各示範一次） */
+  decks?: MemoryDeck[]
 }
 
 export function normalizeMemory(raw: unknown): MemoryState {
@@ -130,8 +196,15 @@ export function normalizeMemory(raw: unknown): MemoryState {
   const strs = (v: unknown, n: number) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string').slice(-n) : [])
   const backs = Array.isArray(o.backs) ? o.backs.filter((x) => Number.isInteger(x) && x >= 0 && x < BACK_COUNT).slice(-RECENT_BACKS) : []
   const streak = Number.isInteger(o.streak) && (o.streak as number) > 0 ? (o.streak as number) : 0
-  return { level, recent, taught, streak, themes: strs(o.themes, RECENT_THEMES), backs, pics: strs(o.pics, RECENT_PICS) }
+  const themes = strs(o.themes, RECENT_THEMES)
+  const isDeck = (x: unknown): x is MemoryDeck => MEMORY_DECKS.includes(x as MemoryDeck)
+  const deck: MemoryDeck = isDeck(o.deck) ? o.deck : themes.length ? 'letters' : 'pics'
+  const decks = Array.isArray(o.decks) ? [...new Set(o.decks.filter(isDeck))] : []
+  return { level, recent, taught, streak, themes, backs, pics: strs(o.pics, RECENT_PICS), deck, decks }
 }
+
+/** 這一局要不要先示範：第一次玩（第 1 級沒教過），或第一次出字母牌、數字牌 */
+export const needsMemoryDemo = (s: Pick<MemoryState, 'taught' | 'decks'>, deck: MemoryDeck) => !s.taught.includes(1) || (deck !== 'pics' && !(s.decks ?? []).includes(deck))
 
 /**
  * 玩完一局：記住主題、牌背、圖；照結果升降級。
@@ -140,10 +213,14 @@ export function normalizeMemory(raw: unknown): MemoryState {
  * - 退級照邏輯遊戲同一套（sort-plan 的 stepLevel：最近 6 局順利 ≤ 3 局退一級）。
  */
 export function afterMemory(s: MemoryState, r: { round: MemoryRound; date: string; slips: number; shown: boolean; counted: boolean }): MemoryState {
-  const ids = [...new Set(r.round.cards)]
+  // 字母牌、數字牌記 abc:A、num:3（下一局先挑沒出過的）；主題只記圖的
+  const ids = [...new Set(r.round.cards.map(pairKey))]
+  const deck = r.round.deck ?? 'pics'
   const base = {
     ...s,
-    themes: [...s.themes, r.round.theme].slice(-RECENT_THEMES),
+    // T-171：玩完一局就換下一種牌組（中途離開的不換）
+    deck: nextDeck(deck),
+    themes: deck === 'pics' ? [...s.themes, r.round.theme].slice(-RECENT_THEMES) : s.themes,
     backs: [...s.backs, r.round.back].slice(-RECENT_BACKS),
     pics: [...s.pics.filter((p) => !ids.includes(p)), ...ids].slice(-RECENT_PICS),
   }
