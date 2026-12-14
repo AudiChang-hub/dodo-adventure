@@ -9,8 +9,8 @@ import { say, sfx, stopSpeech } from '../../lib/audio'
 import { wait } from '../../games/lines'
 import type { LessonProps } from '../types'
 import { lexWord, wordKey } from '../../content/lexicon'
-import { lessonLetter, type LessonLetter } from './data'
-import { lessonGood, loadProgress, markDone, markStage, markStarted, planFor, type QuizResult, type TodayPlan } from './plan'
+import { type LessonLetter } from './data'
+import { LESSON_STEPS, lessonGood, loadProgress, markDone, markStage, markStarted, planFor, todayL, type EnglishProgress, type LessonStage, type QuizResult, type TodayPlan } from './plan'
 import { NEXT_HINT, nextStep, useNextPending } from '../../ui/NextStep'
 import { Meet } from './Meet'
 import { LESSON_RETRIES, Trace, type RetryBudget } from './Trace'
@@ -20,32 +20,76 @@ import { Play, type PlayView } from './Play'
 import { byeTip, wordTip } from './coplay'
 import { Words } from './Words'
 import { Quiz } from './Quiz'
-import { makeQuiz, type Question } from './quiz-plan'
+import { type Question } from './quiz-plan'
 import { loadFormats } from '../formats'
 import { resumeEnd } from '../resume-end'
 import { getTodayWorld } from '../../lib/today-world'
 import { pickVariety } from '../../lib/variety'
 import { Scene } from '../../art/storybook/scenes'
 import { PAGE_H, PAGE_W } from '../../art/storybook/layout'
-import { QUIZ_LOOKS, forcedLook, type QuizLook } from './QuizParts'
+import { forcedLook, type QuizLook } from './QuizParts'
+import { letterOf } from './abc'
+import {
+  MAKE_KINDS,
+  MAKE_VARIETY,
+  PLAY_LOOKS,
+  PLAY_VARIETY,
+  chooseToday,
+  frameLetters,
+  knowWall,
+  learnedOf,
+  loadLetterCtx,
+  makeKind,
+  newlyKnown,
+  others,
+  pickReviews,
+  playQs,
+  previewLines,
+  starQ,
+  taughtPool,
+  type LetterCtx,
+  type MakeKind,
+  type PlayLook,
+} from './today-plan'
+import { clampLevel, nextLevel } from './letter-maze'
+import { LetterMaze, type MakeResult } from './LetterMaze'
+import { Frame } from './Frame'
+import { FlipMatch } from './FlipMatch'
+import { KnowNow } from './KnowNow'
+import { StarMark, StoneIcon, type StoneKind } from './a3-art'
+import { today } from '../../lib/db'
 import '../../games/coplay.css'
 import './english.css'
 import './abc.css'
+import './a3.css'
 
-/** party：遊戲回合做完的泡泡派對（慶祝，不寫進度）；abc：今天上完再進來的字母遊戲時間（T-147） */
-type Stage = 'meet' | 'trace' | 'words' | 'write' | 'quiz' | 'party' | 'end' | 'abc'
 /**
- * 一堂的段落（T-147 英文門案 A：認字母 → 描大寫、小寫 → 2 個代表字 → 寫寫看 → 泡泡或餵豆豆的遊戲回合＋泡泡派對）。
- * 寫寫看（T-112）保留：家長 2026-11-14「描英文字是很重要的練習」，描字的段落都不拿掉
+ * know：字母牆亮起來（小驚喜，剛變成熟練的那一堂才有）；party：上完的泡泡派對（慶祝，不寫進度）；
+ * abc：今天上完再進來的字母遊戲時間（T-147）
  */
-const STEPS: Stage[] = ['meet', 'trace', 'words', 'write', 'quiz']
+type Stage = Exclude<LessonStage, 'end'> | 'know' | 'party' | 'end' | 'abc'
+/**
+ * 一堂的段落（T-174 A3，設計稿第三節的骨架；每天一樣的順序、每天換的玩法）：
+ * 認字母（開頭打招呼：今天的字母＋今天的玩法預告）→ 描大寫、小寫 → 2 個代表字 → 玩一玩 3 題（泡泡／餵豆豆／翻翻牌輪流）
+ * → 做出來 1 回合（字母迷宮／積木框輪流）→ 星星挑戰題 → 寫寫看 →（剛熟練的字母：字母牆亮起來）→ 泡泡派對 → 晚安。
+ * 描字、寫寫看都不縮（家長 2026-11-14「描英文字是很重要的練習」）
+ */
+const STEPS = LESSON_STEPS
+/** 一段做完往下一段（write 做完是上完） */
+type Step = (typeof STEPS)[number]
 
 /** 給大人看的一行陪玩小字（A10，角落、不收點擊；跟數學課的 HINT、中文課的 parentTip 一樣） */
 /** 一個字的中文（陪玩小字用；單字表沒有就只寫英文） */
 const zhOf = (w: string) => lexWord(wordKey(w))?.zh?.replace(/\s+/g, '')
 const said = (w?: string) => (w ? (zhOf(w) ? `${zhOf(w)}（${w}）` : w) : '豆豆說的那個東西')
 
-function hintOf(stage: Stage, x: LessonLetter, q?: Question, look: QuizLook = 'cards', pv?: PlayView | null) {
+/** 現在這一段的樣子（陪玩小字用）：玩一玩的翻翻牌配好了沒、做出來是哪一種 */
+interface HintCtx {
+  flipped?: boolean
+  make?: MakeKind
+}
+
+function hintOf(stage: Stage | 'quiz', x: LessonLetter, q?: Question, look: QuizLook = 'cards', pv?: PlayView | null, h: HintCtx = {}) {
   const zh = zhOf(x.words[0].w)
   switch (stage) {
     case 'meet':
@@ -58,6 +102,17 @@ function hintOf(stage: Stage, x: LessonLetter, q?: Question, look: QuizLook = 'c
       return zh ? `跟他一起說：${zh}、${x.words[0].w}` : `跟他一起說：${x.words[0].w}`
     case 'write':
       return `換他自己寫：從綠點開始描一次大的 ${x.L}；描歪沒關係，不用重來`
+    case 'play':
+      if (look === 'flip') return h.flipped ? `點字母：請他點大的 ${q?.L ?? x.L}（豆豆說 Tap the ${q?.L ?? x.L}!）` : '翻翻牌：請他一次翻兩張，找出兩張一樣的字母；翻開時跟他一起念字母'
+      return hintOf('quiz', x, q, look)
+    case 'make':
+      return h.make === 'frame'
+        ? `積木框：請他點 ${x.L} 形狀的框，再點積木，讓積木一塊一塊飛進去蓋好`
+        : `字母迷宮：請他點迷宮裡的格子，讓豆豆走過去撿起每一個 ${x.L}；走到別的字母會晃一下、不撿`
+    case 'star':
+      return q?.cue === 'little' ? `挑戰題（比較難，答錯沒關係）：看小的 ${x.l}，請他找大的 ${x.L}` : `挑戰題（比較難，答錯沒關係）：請他找大的 ${x.L}`
+    case 'know':
+      return `${x.L} 他換了好幾種玩法都會了：跟他說「你會 ${x.L} 了！」`
     case 'party':
       return `泡泡派對：讓他點破泡泡，每點一顆豆豆念一次 ${x.L}；不計分`
     case 'abc':
@@ -68,6 +123,7 @@ function hintOf(stage: Stage, x: LessonLetter, q?: Question, look: QuizLook = 'c
       if (pv?.part === 'friend') return `新朋友：跟他一起說${said(pv.w)}`
       if (pv?.part === 'flip') return '翻翻卡：請他一次翻兩張，找出兩張一樣的圖；翻開時跟他一起說出英文'
       return '字母牆：讓他點學過的字母，跟著豆豆念；不計分'
+    // T-147 的選擇題（A3 的玩一玩泡泡、餵豆豆沿用這幾句）
     case 'quiz':
       // 每一題直接寫「現在請他點哪一個」（T-107 真人試玩：大人聽完英文也不知道這一段要做什麼）
       // 今天的玩法（T-127）：點卡片、點泡泡、把卡片拖給豆豆吃（點一下也算餵）
@@ -103,34 +159,86 @@ function hintOf(stage: Stage, x: LessonLetter, q?: Question, look: QuizLook = 'c
  * 同一天中途離開又回來：從離開的那一段接著上，做過的段落石頭已經亮著，描字大寫描過了就只描小寫（T-95；./plan.ts 的 markStage）。
  * 題目都做完、還沒跟恐龍說完晚安就離開：同一天回來直接回到晚安道別（T-122），這一堂不再算一次、不會變成挑貼紙（T-125）。
  */
+/**
+ * T-174 A3：上面那一段是 T-147 的流程說明；骨架換成 STEPS（認字母 → 描字 → 單字 → 玩一玩 → 做出來 → 星星挑戰題 → 寫寫看），
+ * 今天的字母先輪流上學校的字母（./today-plan.ts），進度格式 PV 2（./plan.ts，舊的進度換算 resumeStage）。
+ */
 /** 這一題算不算「聽完才答、一次就對」（舊的進度沒有 heard，當作聽完了） */
 const earnedBy = (r: QuizResult | undefined) => !!r && r.first && r.heard !== false
+
+
+/** 今天這一堂出好的東西（進課時決定；同一天回來接著上：字母、複習字母、玩法照舊，選項的位置重新打散） */
+interface Today {
+  letter: LessonLetter
+  /** 玩一玩今天的玩法（測試可以用 dodo:en-quiz 固定成 cards） */
+  look: QuizLook
+  make: MakeKind
+  /** 積木框的三個框（出不了積木框：null） */
+  frame: string[] | null
+  qs: Question[]
+  /** 翻翻牌的牌（3 個字母） */
+  cards: string[]
+  star: Question | null
+  /** 字母迷宮裡別的字母 */
+  mazeOthers: string[]
+  /** 打招呼時的預告（Today: maze!） */
+  preview: string[]
+  /** 上課前每個字母的狀態（下課前比一比，剛熟練的亮起來） */
+  before: LetterCtx['states']
+  school: readonly string[]
+}
+
+/**
+ * 星星挑戰題（T-174 A3，設計稿 2-5）：題目旁邊一顆星（「這題比較難」的記號，不是獎品），豆豆先說 A tricky one!。
+ * 小寫找大寫（泡泡裡只有小的 c，Find big C!）或 4 選 1（Big C!）。不示範；答錯 Tricky! Let's look together.，手指出答案。
+ * 記 en-star、skill stretch: 開頭、metrics.stretch：不算熟練、不影響明天上什麼（不算進 lessonGood）
+ */
+function StarPart({ q, onDone }: { q: Question; onDone: () => void }) {
+  const [ready, setReady] = useState(false)
+  useEffect(() => {
+    let on = true
+    void say('en.star').then(() => on && setReady(true))
+    return () => {
+      on = false
+    }
+  }, [])
+  return (
+    <div className="en-star" data-star={q.cue === 'little' ? 'case' : 'four'}>
+      <StarMark />
+      {ready && <Quiz qs={[q]} look="cards" noDemo lastStop={false} onDone={() => onDone()} />}
+    </div>
+  )
+}
 
 export function EnglishLesson({ onDone }: LessonProps) {
   const [plan, setPlan] = useState<TodayPlan | null>(null)
   const [stage, setStage] = useState<Stage>('meet')
   /** 描字從第幾輪開始（同一天回來接著上） */
   const [traceFrom, setTraceFrom] = useState(0)
-  /** 選擇題：同一天回來從第幾題接著問、前面答完的（T-104） */
+  /** 玩一玩：同一天回來從第幾題接著問、前面答完的（T-104） */
   const [quizAt, setQuizAt] = useState<{ from: number; answers: QuizResult[]; replay: boolean }>({ from: 0, answers: [], replay: false })
-  /** 選擇題答完幾題（最後一顆石頭裡的小點） */
+  /** 玩一玩答完幾題（那一顆石頭裡的小點） */
   const [quizDone, setQuizDone] = useState(0)
   /** 哪幾題是聽完才答、一次就對（這幾顆小點多一顆小星星，T-109；答完的都會填滿，T-124） */
   const [earned, setEarned] = useState<boolean[]>([])
   /** 答對一題：豆豆歡呼一下 */
   const [cheer, setCheer] = useState(0)
-  /** 選擇題今天的玩法（T-127：找卡片、泡泡、餵豆豆每天輪流，連續兩天不一樣；同一天沿用） */
-  const [look, setLook] = useState<QuizLook>('cards')
-  /** 今天的世界（T-127）：背景換成這個世界的場景；選擇題的時候看得更清楚，選項站在世界裡 */
+  /** 今天的世界（T-127）：背景換成這個世界的場景 */
   const [world] = useState(() => getTodayWorld())
   /** 下課畫面出來了：左下角的豆豆收起來，畫面上只有下課畫面中間那一隻（T-141） */
   const [bye, setBye] = useState(false)
+  /** 翻翻牌配完了（接著問 Tap the C!） */
+  const [flipped, setFlipped] = useState(false)
+  /** 剛變成熟練的字母（小驚喜） */
+  const [known, setKnown] = useState<string | null>(null)
+  const day = useRef<Today | null>(null)
+  /** 玩一玩 3 題的結果（上完時算隔天重不重上） */
+  const playRs = useRef<QuizResult[]>([])
   /** 上完：交給 LessonScreen 放下課畫面 */
   const toBye = () => {
     setBye(true)
     onDone()
   }
-  const qs = useRef<Question[]>([])
   const live = useRef(true)
   /** 描字、寫寫看共用的重描次數（T-122 整堂最多一次；T-125 起 0 次：沒描好就由筆帶著描完） */
   const retry = useRef<RetryBudget>({ left: LESSON_RETRIES })
@@ -141,17 +249,41 @@ export function EnglishLesson({ onDone }: LessonProps) {
 
   useEffect(() => {
     live.current = true
-    void Promise.all([loadProgress(), loadFormats(), forcedLook() ?? pickVariety('english', QUIZ_LOOKS).catch(() => 'cards' as const)]).then(async ([p, , lk]) => {
-      const pl = planFor(p)
-      setLook(lk)
-      // 中途離開、回來接著做選擇題：題目照舊，大寫、小寫都留著（T-124：以前小寫題改問大寫，同一個大 S 問兩次，「一直點都一樣」）
-      qs.current = makeQuiz(lessonLetter(pl.idx, pl.seq), pl.idx, pl.seq)
+    void Promise.all([loadProgress(), loadFormats(), loadLetterCtx()]).then(async ([p, , ctx]) => {
+      const d = today()
+      // 今天的字母：學校的字母還有沒熟練的先輪流（./today-plan.ts），都熟練了照原本的順序
+      let pl = chooseToday(planFor(p, d), p, ctx, d)
       if (pl.review && pl.resume?.stage !== 'end') {
         // 今天上完了又進來（T-147）：字母遊戲時間。不寫 lesson.english（不影響隔天重不重上），進度另外記在 lesson.english.play
         setStage('abc')
         setPlan(pl)
         return
       }
+      const L = todayL(pl)
+      const learned = learnedOf(pl.idx, pl.seq).filter((x) => x !== L)
+      const pool = taughtPool(L, ctx.school, learned)
+      const reviews = pl.reviews ?? pickReviews(L, ctx, learned)
+      pl = { ...pl, reviews, mz: clampLevel(pl.mz) }
+      // 今天的玩法（同一天再進來沿用）：玩一玩泡泡／餵豆豆／翻翻牌；做出來字母迷宮／積木框（今天的字母是直線的字母才有積木框）
+      const look: QuizLook = forcedLook() ?? (await pickVariety<PlayLook>(PLAY_VARIETY, PLAY_LOOKS).catch(() => 'bubbles' as const))
+      const frame = frameLetters(L, pool)
+      const make = makeKind(frame, frame ? await pickVariety<MakeKind>(MAKE_VARIETY, MAKE_KINDS).catch(() => 'maze' as const) : 'maze')
+      const style: PlayLook = look === 'flip' ? 'flip' : 'bubbles'
+      const { qs, cards } = playQs(L, reviews, pool, learned, style)
+      day.current = {
+        letter: letterOf(L),
+        look,
+        make,
+        frame,
+        qs,
+        cards,
+        star: starQ(L, pool, learned),
+        mazeOthers: others(L, pool, learned, 3),
+        preview: previewLines(style, make),
+        before: ctx.states,
+        school: ctx.school,
+      }
+      playRs.current = pl.rs ?? []
       await markStarted(pl)
       if (!live.current) return
       if (pl.resume?.stage === 'end') {
@@ -161,19 +293,21 @@ export function EnglishLesson({ onDone }: LessonProps) {
         sfx.pop()
         await wait(900)
         if (!live.current) return
-        // 上完時已經算過一堂：不再算一次，不會因為貼紙的間隔剛好到了直接變成挑貼紙（T-125，盲測 0f3363f 英文 seed 2）
+        // 上完時已經算過一堂：不再算一次，不會因為貼紙的間隔剛好到了直接變成挑貼紙（T-125）
         resumeEnd()
         toBye()
         return
       }
       if (pl.resume) {
-        setStage(pl.resume.stage)
+        setStage(pl.resume.stage === 'star' && !day.current.star ? 'write' : pl.resume.stage)
         setTraceFrom(pl.resume.round)
-        if (pl.resume.stage === 'quiz') {
-          const from = Math.min(pl.resume.round, qs.current.length - 1)
+        if (pl.resume.stage === 'play') {
+          const from = Math.min(pl.resume.round, qs.length - 1)
           setQuizAt({ from, answers: (pl.resume.answers ?? []).slice(0, from), replay: true })
           setQuizDone(from)
           setEarned((pl.resume.answers ?? []).slice(0, from).map(earnedBy))
+          // 翻翻牌：已經答過題目就不用再配一次
+          setFlipped(from > 0)
         }
       }
       setPlan(pl)
@@ -182,6 +316,7 @@ export function EnglishLesson({ onDone }: LessonProps) {
       live.current = false
       stopSpeech()
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   /** 這一段做完了、正在等「下一步」（同一段不會等兩次） */
@@ -190,26 +325,50 @@ export function EnglishLesson({ onDone }: LessonProps) {
    * 這一段做完：先記下來（中途離開，同一天回來從下一段接著上），畫面停在做完的樣子，
    * 等孩子點「下一步」的大箭頭才換到下一段（T-118，家長：每一段都要自己點下一步，不自己換頁）
    */
-  const next = async (s: Exclude<Stage, 'end' | 'party' | 'abc'>) => {
+  const next = async (s: Step, extra?: Partial<EnglishProgress>) => {
     if (waiting.current === s) return
     waiting.current = s
-    if (plan) void markStage(plan, s)
+    if (plan) void markStage(plan, s, 0, undefined, today(), extra)
     const ok = await nextStep()
     waiting.current = null
     if (ok && live.current) setStage(s)
   }
   const pending = useNextPending()
 
-  /**
-   * 上完：換成慶祝（大字母、星星、完成的音效），You did it! 一開口就出下課畫面（記好上完就出，不再等 1.1 秒）。
-   * T-113：以前念完再等 0.5 秒，打勾到下課 4.5 秒。T-143（盲測 9231aa6）：還要等 1.1 秒，答對到看得出要點恐龍約 2.6 秒，
-   * 孩子看到「恐龍笑笑、You did it」以為結束了就按返回（5 次 2 次）。You did it! 照樣說完（LessonBye 等它說完才請他點恐龍）
-   */
-  const finish = async (rs: QuizResult[]) => {
+  /** 玩一玩 3 題做完：留著結果（上完時算隔天重不重上），出「下一步」到做出來 */
+  const playDone = (rs: QuizResult[]) => {
+    playRs.current = rs
+    void next('make', { rs })
+  }
+
+  /** 做出來做完：字母迷宮照撿得乾不乾淨調下一次的大小（跨天留著），出「下一步」到挑戰題（今天沒有挑戰題就到寫寫看） */
+  const makeDone = (r: MakeResult) => {
     if (!plan) return
-    // 先記上完（T-147：派對的時候離開，同一天回來直接回到晚安道別，跟 T-122 一樣），再開泡泡派對
-    await markDone(plan, lessonGood(rs))
-    if (live.current) setStage('party')
+    const mz = day.current?.make === 'maze' ? nextLevel(plan.mz ?? 0, r.clean, r.led) : (plan.mz ?? 0)
+    setPlan({ ...plan, mz })
+    void next(day.current?.star ? 'star' : 'write', { mz })
+  }
+
+  /**
+   * 寫寫看描完＝上完：記上完（錯得多不多只看玩一玩的字母題，plan.ts 的 lessonGood），
+   * 這一堂練到的字母剛變成熟練的：字母牆亮起來（小驚喜）；再開泡泡派對（T-147：派對的時候離開，同一天回來直接回到晚安道別）。
+   */
+  const finish = async () => {
+    if (!plan) return
+    await markDone(plan, lessonGood(playRs.current))
+    let k: string | null = null
+    const t = day.current
+    if (t) {
+      try {
+        const after = await loadLetterCtx()
+        k = newlyKnown([t.letter.L, ...(plan.reviews ?? [])], t.before, after.states)
+      } catch {
+        k = null
+      }
+    }
+    if (!live.current) return
+    setKnown(k)
+    setStage(k ? 'know' : 'party')
   }
   /** 泡泡派對完：You did it! 一開口就出下課畫面（T-143） */
   const partyDone = () => {
@@ -220,20 +379,19 @@ export function EnglishLesson({ onDone }: LessonProps) {
     toBye()
   }
   /** 字母遊戲時間玩完：一樣 You did it!、下課畫面（晚安道別、不定時的貼紙） */
-  const playDone = () => {
+  const playOver = () => {
     if (!live.current) return
     sfx.done()
     void say('le.en.done')
     toBye()
   }
 
-  /** 選擇題又答完一題：聽完才答、一次就對的小點亮一顆、豆豆歡呼一下（其他的只留一圈淡框），記下來（中途離開，回來從下一題接著問） */
+  /** 玩一玩又答完一題：聽完才答、一次就對的小點亮一顆、豆豆歡呼一下，記下來（中途離開，回來從下一題接著問） */
   const progress = (n: number, rs: QuizResult[]) => {
     setQuizDone(n)
     setEarned(rs.map(earnedBy))
-    // 豆豆歡呼只給聽完才答、一次就對的（T-109）
     if (earnedBy(rs[rs.length - 1])) setCheer((c) => c + 1)
-    if (plan && n < qs.current.length) void markStage(plan, 'quiz', n, rs)
+    if (plan && n < (day.current?.qs.length ?? 0)) void markStage(plan, 'play', n, rs)
   }
 
   useEffect(() => {
@@ -242,15 +400,24 @@ export function EnglishLesson({ onDone }: LessonProps) {
     return () => clearTimeout(t)
   }, [cheer])
 
-  const letter = plan ? lessonLetter(plan.idx, plan.seq) : null
-  /** 派對算在遊戲回合那一顆石頭裡（石頭全亮） */
-  const at = stage === 'party' ? STEPS.length : STEPS.indexOf(stage)
+  const t = day.current
+  const letter = t?.letter ?? (plan ? letterOf(todayL(plan)) : null)
+  const look = t?.look ?? 'bubbles'
+  const qs = t?.qs ?? []
+  /** 小驚喜、派對算在最後一顆石頭後面（石頭全亮） */
+  const at = stage === 'know' || stage === 'party' ? STEPS.length : (STEPS as readonly string[]).indexOf(stage)
+  /** 小石頭上今天的玩法（設計稿 2-4：玩一玩、做出來那兩顆畫今天的玩法；挑戰題一顆星） */
+  const stoneOf = (s: Step): StoneKind | null =>
+    s === 'play' ? (look === 'flip' ? 'flip' : look === 'feed' ? 'feed' : look === 'cards' ? 'cards' : 'bubbles') : s === 'make' ? (t?.make === 'frame' ? 'frame' : 'maze') : s === 'star' ? 'star' : null
+  const hintQ = stage === 'star' ? (t?.star ?? undefined) : qs[Math.min(quizDone, qs.length - 1)]
 
   return (
     <div
       className={`screen en-lesson${world ? ' has-world' : ''}`}
       data-phase={stage}
       data-look={look}
+      data-make={t?.make}
+      data-letter={letter?.L}
       data-world={world?.id}
       data-abc={stage === 'abc' ? (pv?.part ?? 'trace') : undefined}
     >
@@ -265,9 +432,10 @@ export function EnglishLesson({ onDone }: LessonProps) {
           <HomeIcon />
         </BackButton>
       </div>
-      {/* 進度：五顆小石頭（認字母、描字、單字、寫寫看、遊戲回合），走過的變成今天的字母；遊戲回合那一顆拉長，一回合一顆小點（T-104）。
+      {/* 進度：七顆小石頭（認字母、描字、單字、玩一玩、做出來、挑戰題、寫寫看），走過的變成今天的字母；
+          玩一玩、做出來、挑戰題還沒到的時候畫今天的玩法（設計稿 2-4）；玩一玩那一顆拉長，一題一顆小點（T-104）。
           字母遊戲時間：三顆（描字、字母牆、配對遊戲；T-155 加描字），配對遊戲那一顆一回合一顆小點 */}
-      <div className="en-steps" aria-hidden="true">
+      <div className={`en-steps${stage === 'abc' ? '' : ' is-a3'}`} aria-hidden="true">
         {stage === 'abc' ? (
           <>
             <span className={!pv || pv.part === 'trace' ? 'is-now' : 'is-done'}>{pv && pv.part !== 'trace' && letter ? letter.l : ''}</span>
@@ -275,7 +443,7 @@ export function EnglishLesson({ onDone }: LessonProps) {
               {pv && pv.part !== 'trace' && pv.part !== 'wall' && letter ? letter.l : ''}
             </span>
             {pv?.game &&
-              (pv.part === "pair" || pv.part === "flip" || pv.part === "onset" ? (
+              (pv.part === 'pair' || pv.part === 'flip' || pv.part === 'onset' ? (
                 <span className="is-now is-quiz" data-done={pv.done} data-total={pv.total}>
                   {Array.from({ length: pv.total }, (_, j) => (
                     <i key={j} className={j < pv.done ? 'on' : undefined} />
@@ -285,29 +453,34 @@ export function EnglishLesson({ onDone }: LessonProps) {
                 <span className={pv.part === 'end' ? 'is-done' : ''}>{pv.part === 'end' && letter ? letter.l : ''}</span>
               ))}
           </>
-        ) : STEPS.map((s, i) =>
-          s === 'quiz' && stage === 'quiz' ? (
-            <span key={s} className="is-now is-quiz" data-done={quizDone} data-total={qs.current.length}>
-              {qs.current.map((_, j) => (
-                // 答完一題就填滿、跳一下（T-124：每點對一題都看得到往前走）；聽完才答、一次就對的多一顆小星星（T-109 的分別留著）
-                <i key={j} className={j < quizDone ? (earned[j] ? 'on is-star' : 'on') : undefined} />
-              ))}
-            </span>
-          ) : (
-            <span key={s} className={i < at || stage === 'end' ? 'is-done' : i === at ? 'is-now' : ''}>
-              {(i < at || stage === 'end') && letter ? letter.l : ''}
-            </span>
-          ),
+        ) : (
+          STEPS.map((s, i) => {
+            if (s === 'play' && stage === 'play')
+              return (
+                <span key={s} className="is-now is-quiz" data-done={quizDone} data-total={qs.length} data-stone={stoneOf(s)}>
+                  {qs.map((_, j) => (
+                    // 答完一題就填滿、跳一下（T-124）；聽完才答、一次就對的多一顆小星星（T-109）
+                    <i key={j} className={j < quizDone ? (earned[j] ? 'on is-star' : 'on') : undefined} />
+                  ))}
+                </span>
+              )
+            const done = i < at || stage === 'end'
+            const icon = stoneOf(s)
+            return (
+              <span key={s} className={`${done ? 'is-done' : i === at ? 'is-now' : ''}${icon ? ' has-icon' : ''}`} data-step={s} data-stone={icon ?? undefined}>
+                {done && letter ? letter.l : icon ? <StoneIcon kind={icon} /> : ''}
+              </span>
+            )
+          })
         )}
       </div>
       {letter && (
         <p className="coplay-hint en-coplay" aria-hidden="true">
           <span className="coplay-tag">陪玩</span>
-          {pending ? NEXT_HINT : stage === 'words' ? wordTip(letter, wordAt) : hintOf(stage, letter, qs.current[Math.min(quizDone, qs.current.length - 1)], look, pv)}
+          {pending ? NEXT_HINT : stage === 'words' ? wordTip(letter, wordAt) : hintOf(stage, letter, hintQ, look, pv, { flipped, make: t?.make })}
         </p>
       )}
-      {/* 下課時給大人一句「今天在家可以做的事」（T-149 C1）：下課畫面蓋在課上面（.cheer-scrim、挑貼紙），所以放到 body 最上層；
-          英文課自己的檔，不動共用的 LessonBye。中文小字、不念、不收點擊 */}
+      {/* 下課時給大人一句「今天在家可以做的事」（T-149 C1）：下課畫面蓋在課上面，所以放到 body 最上層。中文小字、不念、不收點擊 */}
       {bye &&
         letter &&
         createPortal(
@@ -317,30 +490,34 @@ export function EnglishLesson({ onDone }: LessonProps) {
           </p>,
           document.body,
         )}
-      {/* 下課畫面出來就收起來（T-141：盲測 c9bb003 英文 2，孩子點了淡淡的這一隻，是空白處、沒有反應） */}
+      {/* 下課畫面出來就收起來（T-141） */}
       <div className={`en-host${bye ? ' is-away' : ''}`} aria-hidden="true">
         <Dino who="dodo" mood={stage === 'end' || cheer ? 'cheer' : 'happy'} size="100%" />
       </div>
       <div className="en-stage">
-        {/* 一段淡出、下一段再淡入（紙感螢幕上兩段疊在一起看起來很亂，不交叉淡化） */}
+        {/* 一段淡出、下一段再淡入（紙感螢幕上兩段疊在一起看起來很亂，不交叉淡化）；翻翻牌配完換成題目也淡一下 */}
         <AnimatePresence initial={false} mode="wait">
           {letter && (
             <motion.div
-              key={stage}
+              key={stage === 'play' && look === 'flip' && flipped ? 'play-ask' : stage}
               className="en-pane"
               initial={{ opacity: 0 }}
               animate={{ opacity: 1, transition: { duration: 0.45, ease: [0.22, 1, 0.36, 1] } }}
               exit={{ opacity: 0, transition: { duration: 0.3 } }}
             >
-              {stage === 'meet' && <Meet letter={letter} review={plan!.review} repeat={plan!.repeat} onDone={() => void next('trace')} />}
+              {stage === 'meet' && <Meet letter={letter} review={plan!.review} repeat={plan!.repeat} preview={t?.preview} onDone={() => void next('trace')} />}
               {stage === 'trace' && <Trace letter={letter} from={traceFrom} retry={retry.current} onRound={(i) => i > 0 && void markStage(plan!, 'trace', i)} onDone={() => void next('words')} />}
-              {stage === 'words' && <Words letter={letter} onLit={setWordAt} onDone={() => void next('write')} />}
-              {stage === 'write' && <WriteChoice letter={letter} retry={retry.current} onDone={() => void next('quiz')} />}
-              {stage === 'quiz' && (
-                <Quiz qs={qs.current} look={look} from={quizAt.from} answers={quizAt.answers} replay={quizAt.replay} onProgress={progress} onDone={(rs) => void finish(rs)} />
+              {stage === 'words' && <Words letter={letter} onLit={setWordAt} onDone={() => void next('play')} />}
+              {stage === 'play' && t && look === 'flip' && !flipped && <FlipMatch letters={t.cards} onDone={() => live.current && setFlipped(true)} />}
+              {stage === 'play' && t && (look !== 'flip' || flipped) && (
+                <Quiz qs={qs} look={look} from={quizAt.from} answers={quizAt.answers} replay={quizAt.replay} lastStop={false} onProgress={progress} onDone={playDone} />
               )}
+              {stage === 'make' && t && plan && (t.make === 'frame' && t.frame ? <Frame target={letter.L} letters={t.frame} onDone={makeDone} /> : <LetterMaze target={letter.L} others={t.mazeOthers} level={plan.mz ?? 0} onDone={makeDone} />)}
+              {stage === 'star' && t?.star && <StarPart q={t.star} onDone={() => void next('write')} />}
+              {stage === 'write' && <WriteChoice letter={letter} retry={retry.current} onDone={() => void finish()} />}
+              {stage === 'know' && known && <KnowNow letter={known} wall={knowWall(known, t?.school ?? [])} onDone={() => live.current && setStage('party')} />}
               {stage === 'party' && <BubbleParty letter={letter} onDone={partyDone} />}
-              {stage === 'abc' && plan && <Play plan={plan} onView={setPv} onDone={playDone} />}
+              {stage === 'abc' && plan && <Play plan={plan} onView={setPv} onDone={playOver} />}
               {stage === 'end' && (
                 <div className="en-end">
                   <span className="en-letter is-big is-lit">{letter.L}</span>

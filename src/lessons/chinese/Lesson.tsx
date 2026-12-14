@@ -11,14 +11,20 @@ import { leaveLesson } from '../LessonScreen'
 import type { LessonProps } from '../types'
 import { type ZhText } from './data'
 import { stepsOf, weight, type Part, type Step } from './steps'
-import { doneDays, glyphState, lessonPlan, markDone, markOld, saveGlyph, stage4Today } from './progress'
+import { doneDays, glyphState, lessonPlan, markDone, markOld, markPlaySeen, playSeen, saveGlyph, stage4Today, type PlaySeen } from './progress'
 import { NEXT_HINT, cancelNextStep, nextStep, useNextPending } from '../../ui/NextStep'
 import { Reader } from './Reader'
 import { Between, Breath, CHEER_BEAT_MS } from './Between'
 import { Quiz } from './Quiz'
 import { Glyph } from './Glyph'
+import { ZhFlip } from './ZhFlip'
+import { ZhMaze } from './ZhMaze'
+import { PLAY_VARIETY, ZH_PLAYS, bookUsable, glyphSaves } from './play'
+import { pickVariety } from '../../lib/variety'
+import { getSettings } from '../../lib/settings'
 import { firstFinger } from '../../games/NotYet'
 import './chinese.css'
+import './zh-play.css'
 
 /** 作答紀錄（家長區）用的遊戲 id；技能是 zhtext:<字詞> */
 export const ZH_GAME = 'zh-lesson'
@@ -51,6 +57,22 @@ const PART_TAG: Record<Part, string> = { old: '複習舊篇・', new: '', review
 function hintOf(s: Step | 'intro', talk: boolean, demo: boolean, hadOld: boolean): string {
   if (s === 'intro') return '先看一下怎麼上，看完按「開始念」。'
   const tag = PART_TAG[s.part]
+  // 找一樣的字的翻翻牌、迷宮、星星挑戰題（T-174 A3）：一樣不出聲、不用念
+  if (s.k === 'star') return '★ 星星題，比較難一點：下面有一個字跟上面的有一點像。請他找跟上面一模一樣的字，不用念。找錯沒關係，手會指給他看，這題不算分。'
+  if (s.k === 'glyph' && s.play?.kind === 'flip')
+    return (
+      tag +
+      (demo && s.demo
+        ? '翻翻牌：先看手翻一對，兩張一模一樣的字配成一對。再請他自己翻，不用念這是什麼字。'
+        : '翻翻牌：請他一次翻兩張，找兩張一模一樣的字配成一對，不用念。翻到不一樣的會自己蓋回去；記不住在哪裡，可以陪他一起想「剛剛在哪裡看過」。')
+    )
+  if (s.k === 'glyph' && s.play?.kind === 'maze')
+    return (
+      tag +
+      (demo && s.demo
+        ? '小迷宮：先看手走一步，點腳印旁邊跟左邊大字一模一樣的那一格。再請他自己走到旗子，不用念這是什麼字。'
+        : '小迷宮：請他找跟左邊大字一模一樣的字，從腳印旁邊一格一格點過去，走到旗子就完成，不用念。點到不一樣的字會晃一下、走不過去。')
+    )
   if (s.k === 'glyph')
     return (
       tag +
@@ -84,6 +106,8 @@ export function ChineseLessonBody({ onDone }: LessonProps) {
   /** 示範還在進行（陪玩小字寫「先看手示範」；示範完換平常那句） */
   const [gDemoing, setGDemoing] = useState(true)
   const [talk, setTalk] = useState(false)
+  /** 翻翻牌、迷宮玩過了沒（T-174 A3）：還沒看過示範的，輪到的那一題手先示範（大人跳過舊篇的話，新篇那一題補示範） */
+  const [played, setPlayed] = useState<PlaySeen>({})
   /** 課文念完幾行（上面的進度：念課文、選圖在同一排，T-111） */
   const [read, setRead] = useState(0)
   const onLine = useCallback((n: number) => setRead(n), [])
@@ -100,7 +124,7 @@ export function ChineseLessonBody({ onDone }: LessonProps) {
 
   useEffect(() => {
     let off = false
-    void Promise.all([lessonPlan(), doneDays(), getKV<boolean>(INTRO_KV, false)]).then(async ([p, done, seen]) => {
+    void Promise.all([lessonPlan(), doneDays(), getKV<boolean>(INTRO_KV, false), pickVariety(PLAY_VARIETY, ZH_PLAYS), playSeen()]).then(async ([p, done, seen, play, played]) => {
       // 4 歲的內容（T-150，./stage4.ts）：進課算一次門，可能把找字升到第 4 級，所以找字的級數在它之後讀
       const s4 = await stage4Today(p.idx)
       const g = await glyphState()
@@ -108,7 +132,9 @@ export function ChineseLessonBody({ onDone }: LessonProps) {
       const o = p.oldDone ? null : p.old
       setT(p.t)
       setOld(o)
-      setSteps(stepsOf({ ...p, old: o }, done, g, Math.random, s4))
+      setPlayed(played)
+      // 找一樣的字今天的玩法（字卡／翻翻牌／迷宮輪流，T-174 A3）、家長填的課本的字（有字形的才用）
+      setSteps(stepsOf({ ...p, old: o }, done, g, Math.random, s4, { play, seen: played, book: bookUsable(getSettings().zhBook) }))
       setAt(seen ? 0 : 'intro')
     })
     return () => {
@@ -138,6 +164,7 @@ export function ChineseLessonBody({ onDone }: LessonProps) {
     if (old && cur?.part === 'old' && steps[i]?.part !== 'old') void markOld(old.day, skipped)
     if (i >= steps.length) return void finish()
     setTalk(false)
+    setGDemoing(true)
     setRead(0)
     setAt(i)
   }
@@ -222,13 +249,20 @@ export function ChineseLessonBody({ onDone }: LessonProps) {
       live.current = false
     }
   }, [])
+  /** 翻翻牌、迷宮示範完：陪玩小字換成平常那句、記下玩過了（之後不再示範） */
+  const playDemoEnd = (kind: 'flip' | 'maze') => {
+    setGDemoing(false)
+    setPlayed((x) => ({ ...x, [kind]: true }))
+    void markPlaySeen(kind)
+  }
   const pending = useNextPending()
-  const s = typeof at === 'number' ? steps[at] : undefined
+  const s0 = typeof at === 'number' ? steps[at] : undefined
+  const s = s0?.k === 'glyph' && s0.play && !s0.demo && !played[s0.play.kind] ? { ...s0, demo: true } : s0
   // 進度分兩段算（舊篇一段；新篇＋小複習一段）：一起排的話十幾格，上面那排會長到碰到右上角的陪玩小字
   const group = (x: Step) => x.part === 'old'
   const same = s ? steps.filter((x) => group(x) === group(s)) : []
   const total = same.reduce((n, x) => n + weight(x), 0)
-  const before = s ? same.slice(0, same.indexOf(s)).reduce((n, x) => n + weight(x), 0) : 0
+  const before = s ? same.slice(0, same.indexOf(s0!)).reduce((n, x) => n + weight(x), 0) : 0
 
   return (
     <Shell
@@ -252,8 +286,16 @@ export function ChineseLessonBody({ onDone }: LessonProps) {
             <Intro onStart={start} />
           ) : s.k === 'read' ? (
             <Reader t={s.t} host={host} goLabel={s.go} onTalk={setTalk} onNext={afterRead} onLine={onLine} setMood={setMood} childTurns={s.part === 'old'} />
+          ) : s.k === 'glyph' && s.play?.kind === 'flip' ? (
+            // 翻翻牌、迷宮（T-174 A3）：不升降級（升級照舊只看字卡，./play.ts 的 glyphSaves）
+            <ZhFlip t={s.t} q={s.q} board={s.play} demo={s.demo} host={host} setMood={setMood} onDemoEnd={() => playDemoEnd('flip')} onNext={next} />
+          ) : s.k === 'glyph' && s.play?.kind === 'maze' ? (
+            <ZhMaze t={s.t} q={s.q} board={s.play} demo={s.demo} host={host} setMood={setMood} onDemoEnd={() => playDemoEnd('maze')} onNext={next} />
           ) : s.k === 'glyph' ? (
-            <Glyph t={s.t} q={s.q} demo={s.demo} host={host} setMood={setMood} onResult={(r) => void saveGlyph({ ...r, level: s.q.level })} onDemoEnd={() => setGDemoing(false)} onNext={next} />
+            <Glyph t={s.t} q={s.q} demo={s.demo} host={host} setMood={setMood} onResult={(r) => void (glyphSaves(s) && saveGlyph({ ...r, level: s.q.level }))} onDemoEnd={() => setGDemoing(false)} onNext={next} />
+          ) : s.k === 'star' ? (
+            // 星星挑戰題（設計稿 2-5）：答錯不算，不升降級
+            <Glyph t={s.t} q={s.q} demo={false} star host={host} setMood={setMood} onResult={() => {}} onNext={next} />
           ) : (
             <Quiz key={at} t={s.t} q={s.q} last={at + 1 >= steps.length} first={s.first} host={host} setMood={setMood} onNext={next} />
           )}
@@ -296,7 +338,7 @@ function Intro({ onStart }: { onStart: () => void }) {
             <b>念完聊一聊</b>：卡片上有一個問題（誰、什麼、哪裡），問他、等他回答；答不出來，卡片上有一句你可以說給他聽。
           </li>
           <li>
-            <b>最後選圖</b>：你念「哪個是〇〇？」讓他點；再請他找出長得一模一樣的字（不用會念）。
+            <b>最後選圖</b>：你念「哪個是〇〇？」讓他點；再請他找出長得一模一樣的字（不用會念；字卡、翻翻牌、小迷宮每天換著玩）。
           </li>
         </ol>
         <p className="zh-intro-more">每一步要做什麼，右上角的小字都會寫。</p>

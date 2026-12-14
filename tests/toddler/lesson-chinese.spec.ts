@@ -9,6 +9,8 @@ import { Checker, alive, checkDoubleRecords, doorAt, ignoreNext, pressBack, toHo
  * 中文課（src/lessons/chinese/）：親子共讀（2026-11-03 起 App 不出聲，大人念）。第一次有給大人的說明卡 → 念課文（一次亮一行，大人按「下一行」）
  * → 聊一聊 → 選圖（三選一）→ 下課。一天兩篇，一舊一新（T-136，course.ts）：第 4 次起先上 3 次前的舊篇短版（念課文 → 一題 → 找一樣的字，大人可以跳過），最後小複習。
  * 選圖之後最後一題是「找一樣的字」（T-117，.zh-glyph）：上面一個字，下面兩、三個字，點長得一模一樣的那個；最初幾堂手先示範。
+ * 找一樣的字有三種玩法每天輪流（T-174 A3）：字卡、翻翻牌（.zh-flip）、迷宮（.zh-maze）。舊的測試固定字卡（setup 的 play，
+ * localStorage 的 dodo:variety:zh.glyph）；字卡自己答對過以後，新篇的找一樣的字後面多一題星星挑戰題（.zh-glyph-star，一樣是字卡，答案 data-answer）。
  * 三歲孩子會做的事：大人還沒按「下一行」時亂點、連點紅字和圖、連點「下一行」「去選圖」和選項、兩根手指一起按、一進來就想回去、
  * 上到一半回首頁再進來（同一天要是同一篇、從第一行開始）。整堂課不能要任何中文音檔、不能用平板內建語音。
  */
@@ -19,11 +21,15 @@ const LIVE = 'lesson-chinese'
 /** 後面的一篇（家長挑「今天上這篇」）：跟第 1 篇不一樣的課文長度、紅字 */
 const LATE_DAY = 170
 
-async function setup(page: Page, info: Parameters<Parameters<typeof test>[2]>[1], name: string, lessonSticker?: boolean, autoNext = true) {
+/** 找一樣的字的玩法（T-174 A3，src/lessons/chinese/play.ts）：每天輪流，測試指定一種 */
+type Play = 'card' | 'flip' | 'maze'
+
+async function setup(page: Page, info: Parameters<Parameters<typeof test>[2]>[1], name: string, lessonSticker?: boolean, autoNext = true, play: Play = 'card') {
   const seed = hashSeed(BASE_SEED, 'lesson-chinese', name, info.project.name)
   const k = new Toddler(page, info, seed, info.project.name)
   const c = new Checker(k, page)
   k.where = `中文課／${name}`
+  await page.addInitScript((play) => localStorage.setItem('dodo:variety:zh.glyph', play), play)
   await boot(page, seed, { to: 'home', lessonSticker, autoNext })
   await k.init()
   return { k, c }
@@ -121,6 +127,11 @@ const state = (page: Page) =>
       ask: top?.querySelector('.zh-ask-word')?.textContent ?? top?.querySelector('.zh-glyph-target')?.getAttribute('data-char') ?? null,
       /** 找一樣的字（T-117）；dim：示範中（下面的字變淡） */
       glyph: top?.classList.contains('zh-glyph') ?? false,
+      /** 找一樣的字的翻翻牌、迷宮（T-174 A3）；星星挑戰題（字卡＋星星）；demo：翻翻牌、迷宮的手示範中 */
+      flip: top?.classList.contains('zh-flip') ?? false,
+      maze: top?.classList.contains('zh-maze') ?? false,
+      star: top?.classList.contains('zh-glyph-star') ?? false,
+      demo: top?.getAttribute('data-demo') === '1',
       dim: !!top?.querySelector('.zh-glyph-options[data-dim]'),
       hand: !!top?.querySelector('.demo-hand'),
       accepting: top?.querySelector('.wait-shield')?.getAttribute('data-accepting') === 'true',
@@ -361,6 +372,94 @@ async function answerLoop(k: Toddler, done: (s: Awaited<ReturnType<typeof state>
     } else await k.wait(400)
   }
   return { ok: false, kinds }
+}
+
+/** 選圖一題一題答對，停在找一樣的字的翻翻牌或迷宮（T-174 A3） */
+async function toPlay(k: Toddler, c: Checker, kind: 'flip' | 'maze') {
+  for (let i = 0; i < 20; i++) {
+    if (await k.page.$('.next-step')) {
+      await k.wait(800)
+      continue
+    }
+    const s = await waitFor(k, (s) => s.cheer || s[kind] || (s.quiz && s.accepting && !s.glyph), 25_000)
+    if (!s || s.cheer) break
+    if (s[kind]) return true
+    const ans = (await points(k.page, '.tile[data-answer]'))[0]
+    if (ans) await k.tap(ans, `答案 ${s.ask}`)
+    await k.wait(1800)
+  }
+  const s = await state(k.page)
+  const name = kind === 'flip' ? '翻翻牌' : '迷宮'
+  c.outcome(`選圖之後有找一樣的字的${name}`, s[kind], s.cheer ? '直接下課了' : s.glyph ? '是字卡' : '沒有出現')
+  if (!s[kind]) await c.once(`no-${kind}`, '困惑', `今天的玩法是${name}，選圖答完沒有出現`, s.cheer ? '直接下課' : s.glyph ? '出的是字卡' : '')
+  return false
+}
+
+/** 某一個遊戲 id 的作答（含技能、選項、metrics；lib/app 的 attempts 沒有這些） */
+const gameRows = (page: Page, game: string) =>
+  page.evaluate(
+    (game) =>
+      new Promise<{ skill: string; options: string[]; phase: string; firstTryCorrect: boolean; level: number; metrics?: Record<string, number> }[]>((res) => {
+        const rq = indexedDB.open('dodo-adventure')
+        rq.onsuccess = () => {
+          const g = rq.result.transaction('attempts').objectStore('attempts').getAll()
+          g.onsuccess = () =>
+            res(
+              (g.result as { ts: number; game: string; skill: string; options?: string[]; phase?: string; firstTryCorrect: boolean; level: number; metrics?: Record<string, number> }[])
+                .filter((a) => a.game === game)
+                .sort((a, b) => a.ts - b.ts)
+                .map((a) => ({ skill: a.skill, options: a.options ?? [], phase: a.phase ?? 'quiz', firstTryCorrect: a.firstTryCorrect, level: a.level, metrics: a.metrics })),
+            )
+          g.onerror = () => res([])
+        }
+        rq.onerror = () => res([])
+      }),
+    game,
+  )
+
+/** 翻翻牌的牌（中心、字、蓋著／翻開／配好） */
+const flipCards = (page: Page) =>
+  page.evaluate(() => {
+    const root = [...document.querySelectorAll<HTMLElement>('.scene')].filter((e) => !e.inert).pop() ?? document
+    return [...root.querySelectorAll<HTMLElement>('.zh-flip-card')].map((e) => {
+      const r = e.getBoundingClientRect()
+      return { x: r.left + r.width / 2, y: r.top + r.height / 2, w: r.width, ch: e.dataset.char ?? '', state: e.dataset.state ?? '' }
+    })
+  })
+
+/** 翻翻牌：他記得住的樣子，一對一對翻（每對的兩張接著翻）；翻完（或牌不見了）回傳 true */
+async function playFlip(k: Toddler) {
+  for (const end = Date.now() + 60_000; Date.now() < end; ) {
+    const left = (await flipCards(k.page)).filter((c) => c.state !== 'matched')
+    if (!left.length) return true
+    if (await k.page.$('.zh-flip[data-demo]')) {
+      await k.wait(500)
+      continue
+    }
+    const ch = left[0].ch
+    for (const p of left.filter((c) => c.ch === ch)) {
+      await k.tap(p, `牌 ${ch}`)
+      await k.wait(450)
+    }
+    await k.wait(900)
+  }
+  return false
+}
+
+/** 迷宮：照著路一格一格點（data-answer 是腳印旁邊的下一格）；走到旗子回傳 true */
+async function playMaze(k: Toddler) {
+  for (const end = Date.now() + 60_000; Date.now() < end; ) {
+    if (await k.page.$('.zh-maze.is-done')) return true
+    if (await k.page.$('.zh-maze[data-demo]')) {
+      await k.wait(500)
+      continue
+    }
+    const next = (await points(k.page, '.zh-maze-cell[data-answer]'))[0]
+    if (!next) return !!(await k.page.$('.zh-maze.is-done'))
+    await k.tap(next, '下一格')
+    await k.wait(450)
+  }
+  return false
 }
 
 /** 選圖一題一題答對，停在「找一樣的字」 */
@@ -1410,6 +1509,163 @@ test.describe('中文課', () => {
    * T-146（盲測 dbc602c：T-145 讓手點完回到上面的字停著，孩子照著手停的位置點，4/4 第一下都點錯）：手點完一輪就收掉，
    * 不停在上面的字、不停在錯的字卡上，也不停在答案上（學會以後要自己找；12 秒才指答案）。孩子點上面的字，手再去點下面的字卡。
    */
+  /**
+   * T-174 A3 翻翻牌找一樣的字（今天的玩法指定翻翻牌）：第一次玩手先翻一對（這時候點牌不算）；兩指壓兩張、連點同一張、
+   * 翻兩張不一樣的會自己蓋回去；配完記一筆 zh-flip（第一次有示範記 guided、options 是牌面的 3 個字）；不念中文；返回鍵點得到。
+   * 接著星星挑戰題（字卡學會了）：上面的字旁邊一顆星，點錯手就指答案，記 zh-star、stretch:zhglyph:，不算進找字的升降級。
+   */
+  test('T-174 A3 翻翻牌找一樣的字：示範時亂點、兩指、連點、翻錯蓋回去；記一筆 zh-flip；接著星星題；不出聲', async ({ page }, info) => {
+    test.skip(!want('lesson-chinese-flip'))
+    test.setTimeout(6 * 60_000)
+    await page.addInitScript({ path: path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'ai-toddler', 'heard.js') })
+    const { k, c } = await setup(page, info, 'A3翻翻牌', undefined, true, 'flip')
+    try {
+      const voice = await watchVoice(page)
+      await putKV(page, 'zhLesson:introSeen', true)
+      await putKV(page, 'zhLesson:glyph', { level: 3, recent: [], demos: 3, learned: true })
+      if (!(await enter(k, c))) return
+      if (!(await readAll(k, c))) return
+      if (!(await toPlay(k, c, 'flip'))) return
+      let s = await state(page)
+      const n0 = (await flipCards(page)).length
+      c.outcome('翻翻牌 6 張（第 3 級：3 對）', n0 === 6, `${n0} 張`)
+      await c.screenOk('翻翻牌找一樣的字')
+      await shot(page, info, 'A3-翻翻牌')
+      // 第一次玩：手示範的時候亂點、兩指壓兩張——不算、不記
+      k.behavior = '翻翻牌示範時亂點'
+      const firstTwo = (await flipCards(page)).slice(0, 2)
+      if (s.demo && firstTwo.length === 2) await k.palm(firstTwo as Pt[], 250)
+      await waitFor(k, (s) => !s.demo, 15_000)
+      let rows = await gameRows(page, 'zh-flip')
+      if (rows.length) await c.once('flip-demo-rows', '誤記作答', '翻翻牌示範的時候亂點記了作答', `${rows.length} 筆`)
+      // 翻兩張不一樣的：停一下會自己蓋回去；連點同一張不會翻第二張
+      k.behavior = '翻翻牌連點、翻錯'
+      const closed = (await flipCards(page)).filter((c) => c.state === 'closed')
+      const a = closed[0]
+      const b = closed.find((x) => x.ch !== a?.ch)
+      if (a && b) {
+        await k.spam(a, 3, '同一張連點')
+        await k.wait(300)
+        const open1 = (await flipCards(page)).filter((c) => c.state === 'open').length
+        c.outcome('連點同一張只翻開一張', open1 === 1, `翻開 ${open1} 張`)
+        await k.tap(b, '不一樣的另一張')
+        await k.wait(2400)
+        const open2 = (await flipCards(page)).filter((c) => c.state === 'open').length
+        c.outcome('翻兩張不一樣的會自己蓋回去', open2 === 0, `還開著 ${open2} 張`)
+        if (open2) await c.once('flip-cover', '卡死', '翻翻牌翻兩張不一樣的沒有蓋回去', `${open2} 張`)
+      }
+      k.behavior = '翻翻牌一對一對翻'
+      const done = await playFlip(k)
+      c.outcome('翻翻牌配完', done, '')
+      if (!done) return void (await c.once('flip-stuck', '卡死', '翻翻牌配不完', ''))
+      await k.wait(1500)
+      rows = await gameRows(page, 'zh-flip')
+      const r = rows[0]
+      const ok = rows.length === 1 && r.skill.startsWith('zhglyph:') && r.options.length === 3 && r.phase === 'guided'
+      c.outcome('記一筆 zh-flip：zhglyph:、3 個字、第一次示範過記一起練', ok, JSON.stringify(rows.map((x) => ({ skill: x.skill, options: x.options, phase: x.phase }))))
+      if (rows.length !== 1) await c.once('flip-rows', '誤記作答', '翻翻牌配完記的不是剛好一筆', `${rows.length} 筆`)
+      const glyphKv = await getKV<{ level: number; recent: unknown[] }>(page, 'zhLesson:glyph')
+      c.outcome('翻翻牌不算進找字的升降級', glyphKv?.level === 3 && (glyphKv?.recent.length ?? 0) === 0, JSON.stringify(glyphKv))
+      // 星星挑戰題：點錯一次，手就指答案；答對以後記 zh-star
+      k.behavior = '星星挑戰題'
+      s = (await waitFor(k, (s) => s.star && s.accepting, 20_000)) ?? (await state(page))
+      c.outcome('翻翻牌之後有星星挑戰題', s.star, s.cheer ? '直接下課' : '')
+      if (s.star) {
+        await shot(page, info, 'A3-星星題')
+        const wrong = (await points(page, '.zh-glyph-options .tile:not([data-answer])'))[0]
+        if (wrong) await k.tap(wrong, '星星題點錯')
+        await k.wait(1800)
+        const hinted = !!(await points(page, '.zh-glyph-options .tile.hint')).length
+        c.outcome('星星題點錯一次，手就指答案', hinted, '')
+        const ans = (await points(page, '.zh-glyph-options .tile[data-answer]'))[0]
+        if (ans) await k.spam(ans, 3, '星星題答案')
+        await k.wait(1500)
+        const star = await gameRows(page, 'zh-star')
+        c.outcome('星星題記一筆 zh-star、stretch:zhglyph:', star.length === 1 && star[0].skill.startsWith('stretch:zhglyph:'), JSON.stringify(star.map((x) => x.skill)))
+      }
+      const end = await answerUntil(k, (s) => s.cheer, 120_000)
+      c.outcome('上完下課', end.ok, [...end.kinds].join('、'))
+      const v = await voice()
+      c.outcome('整堂沒有念中文、沒有平板內建語音', !v.zh.length && !v.tts, `中文 ${v.zh.length}、內建語音 ${v.tts}`)
+      if (v.zh.length || v.tts) await c.once('flip-voice', '困惑', '翻翻牌念了中文', v.zh.join('、'))
+      await checkDoubleRecords(k, c)
+      await c.flush()
+    } finally {
+      finish(k, c, 'A3翻翻牌')
+    }
+  })
+
+  /**
+   * T-174 A3 找一樣的字迷宮（今天的玩法指定迷宮）：起點左上、旗子右下，路上只有跟大字一模一樣的字。
+   * 點腳印旁邊不一樣的字晃一下、走不過去（記一次錯）；亂點遠的格子不記；兩指壓兩格只算一下；走到旗子記一筆 zh-maze；返回再進來同一種玩法。
+   */
+  test('T-174 A3 找一樣的字迷宮：點錯晃一下走不過去、亂點遠的、兩指；走到旗子記一筆 zh-maze；返回再進來還是迷宮', async ({ page }, info) => {
+    test.skip(!want('lesson-chinese-maze'))
+    test.setTimeout(6 * 60_000)
+    const { k, c } = await setup(page, info, 'A3迷宮', undefined, true, 'maze')
+    try {
+      await putKV(page, 'zhLesson:introSeen', true)
+      await putKV(page, 'zhLesson:glyph', { level: 3, recent: [], demos: 3, learned: true })
+      // 迷宮玩過了：不示範，直接輪到他
+      await putKV(page, 'zhLesson:play', { maze: true })
+      if (!(await enter(k, c))) return
+      if (!(await readAll(k, c))) return
+      if (!(await toPlay(k, c, 'maze'))) return
+      await waitFor(k, (s) => s.accepting, 5000)
+      const cells = (await points(page, '.zh-maze-cell')).length
+      c.outcome('迷宮 4×4（第 3 級）', cells === 16, `${cells} 格`)
+      await c.screenOk('找一樣的字迷宮')
+      await shot(page, info, 'A3-迷宮')
+      const s0 = await state(page)
+      c.outcome('玩過了不示範', !s0.demo, s0.demo ? '在示範' : '')
+      // 腳印旁邊不一樣的字：晃一下、走不過去
+      k.behavior = '迷宮點錯、亂點、兩指'
+      const at0 = await page.evaluate(() => document.querySelector('.zh-maze')?.getAttribute('data-at'))
+      const wrongNear = await page.evaluate(() => {
+        const m = document.querySelector<HTMLElement>('.zh-maze')
+        const grid = m?.querySelector('.zh-maze-grid')
+        const cols = getComputedStyle(grid!).gridTemplateColumns.split(' ').length
+        const at = Number(m?.dataset.at)
+        const want = document.querySelector('.zh-maze-target')?.getAttribute('data-char')
+        const cells = [...document.querySelectorAll<HTMLElement>('.zh-maze-cell')]
+        const nb = [at - cols, at + cols, at % cols ? at - 1 : -1, (at + 1) % cols ? at + 1 : -1].filter((i) => i >= 0 && i < cells.length)
+        const i = nb.find((i) => cells[i].dataset.char !== want)
+        if (i == null) return null
+        const r = cells[i].getBoundingClientRect()
+        return { x: r.left + r.width / 2, y: r.top + r.height / 2 }
+      })
+      // 只點錯一次：錯 2 次手會指下一格（記成一起練），這裡要看自己走的那一筆
+      if (wrongNear) await k.tap(wrongNear, '旁邊不一樣的字')
+      await k.wait(700)
+      const at1 = await page.evaluate(() => document.querySelector('.zh-maze')?.getAttribute('data-at'))
+      c.outcome('點旁邊不一樣的字走不過去', at1 === at0, `腳印 ${at0} → ${at1}`)
+      if (at1 !== at0) await c.once('maze-wrong-walk', '困惑', '迷宮點不一樣的字也走過去了', `${at0} → ${at1}`)
+      const far = (await points(page, '.zh-maze-cell')).slice(-2)
+      if (far.length === 2) await k.palm(far as Pt[], 250)
+      await k.wait(600)
+      const done = await playMaze(k)
+      c.outcome('照著路走到旗子', done, '')
+      if (!done) return void (await c.once('maze-stuck', '卡死', '迷宮走不到旗子', ''))
+      await k.wait(1500)
+      const rows = await gameRows(page, 'zh-maze')
+      const r = rows[0]
+      const ok = rows.length === 1 && r.skill.startsWith('zhglyph:') && r.options.length >= 3 && r.phase === 'quiz'
+      c.outcome('記一筆 zh-maze：zhglyph:、迷宮裡 3 個字、自己走的', ok, JSON.stringify(rows.map((x) => ({ skill: x.skill, options: x.options, phase: x.phase, first: x.firstTryCorrect, wrong: x.metrics?.wrong }))))
+      if (rows.length !== 1) await c.once('maze-rows', '誤記作答', '迷宮走完記的不是剛好一筆', `${rows.length} 筆`)
+      // 返回：回首頁；再進來（同一天）還是迷宮
+      k.behavior = '迷宮返回再進來'
+      if (!(await toHome(k, c))) return
+      if (!(await enter(k, c))) return
+      if (!(await readAll(k, c))) return
+      const again = await toPlay(k, c, 'maze')
+      c.outcome('同一天再進來還是迷宮', again, '')
+      await checkDoubleRecords(k, c)
+      await c.flush()
+    } finally {
+      finish(k, c, 'A3迷宮')
+    }
+  })
+
   test('T-146 找一樣的字：手掃過字卡就收掉，不停在上面的字或任何一張字卡上；照手點上面的字，手去點下面的字卡', async ({ page }, info) => {
     test.skip(!want('lesson-chinese-glyph-hand'))
     test.setTimeout(5 * 60_000)

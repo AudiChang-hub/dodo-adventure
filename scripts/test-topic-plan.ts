@@ -6,6 +6,8 @@ import { KINDS, POS_FIRST, SHAPES, TOPICS, TOPIC_GAME, playKinds, posWords, size
 import { FORMS, conceptOfSkill, needsMake } from '../src/lib/forms'
 import { countable } from '../src/lib/concept'
 import type { Attempt } from '../src/lib/db'
+import { justMastered, masteredOf } from '../src/lib/just-mastered'
+import { GIVE_PLAYS } from '../src/lessons/math/plays'
 
 /** 每一種題目會念到的台詞 key */
 function keysOf(q: TopicQ): string[] {
@@ -138,6 +140,20 @@ function main() {
   assert.deepEqual(playKinds(['compare'], tq), ['topic'])
   assert.deepEqual(playKinds(['compare', 'find'], null), ['compare', 'find'])
   console.log('ok 5 玩一玩：數字 1 題＋小主題 1 題；讀不到小主題照原本的兩題')
+  // 6. T-174 A3：開場預告今天做出來的玩法、剛學會的數字下課前亮一下（只亮剛變成熟練的，今天的優先）
+  for (const p of GIVE_PLAYS) assert.ok(reg.has(`ma.preview.${p}`), `缺開場預告 ${p}`)
+  for (let n = 1; n <= 10; n++) assert.ok(reg.has(`ma.know.${n}`))
+  const give = (n: number, d: number) => att('m-give', `give:${n}`, d, ['0', '1', '2', '3', '4', '5'])
+  const many = (n: number, d: number) => att('m-count-many', `count:${n}`, d, ['2', '3', '4'])
+  const five = [1, 2, 4, 6, 8].map((d) => give(4, d))
+  const pre = masteredOf(five, ['qty:'])
+  assert.equal(pre.size, 0, '還不熟練')
+  const post = masteredOf([...five, many(4, 9)], ['qty:'])
+  assert.deepEqual([...post], ['qty:4'], '兩種玩法、6 次、隔 2 天：熟練')
+  assert.equal(justMastered(pre, post), 'qty:4')
+  assert.equal(justMastered(post, post), null, '已經熟練的不再亮')
+  assert.equal(justMastered(new Set(), new Set(['qty:2', 'qty:4']), 'qty:4'), 'qty:4', '今天的優先')
+  console.log('ok 6 開場預告、剛學會的數字亮一下（只亮剛熟練的、今天的優先）')
   console.log('ALL PASS')
 }
 

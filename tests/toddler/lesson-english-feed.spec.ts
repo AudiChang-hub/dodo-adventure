@@ -1,7 +1,7 @@
 import { test } from '@playwright/test'
 import { homeButton } from './lib/app'
 import { pressBack, waitLive } from './lib/flows'
-import { enter, finish, pickOf, quizNow, recordsOf, setup, shot, stageOf, untilEnd, untilTurn, want, type Pt } from './lib/english-play'
+import { enter, finish, pickOf, quizNow, recordsOf, setup, shot, stageOf, untilPastPlay, untilTurn, want, type Pt } from './lib/english-play'
 
 /** 從 a 拖到 b 的路徑（三歲的手：一路小抖） */
 const path = (a: Pt, b: Pt, n = 8): Pt[] => Array.from({ length: n + 1 }, (_, i) => ({ x: a.x + ((b.x - a.x) * i) / n + (i % 2 ? 3 : -3), y: a.y + ((b.y - a.y) * i) / n }))
@@ -14,7 +14,7 @@ test.describe('英文課：餵豆豆', () => {
   test('餵豆豆：拖到一半放手、餵錯、多指、連點，一樣上得完、紀錄記成餵豆豆', async ({ page }, info) => {
     test.skip(!want())
     test.setTimeout(4 * 60_000)
-    const { k, c } = await setup(page, info, '餵豆豆', { quiz: 'feed', stage: 'quiz' })
+    const { k, c } = await setup(page, info, '餵豆豆', { quiz: 'feed', stage: 'play' })
     try {
       if (!(await enter(k, c))) return
       const box = await page.waitForSelector('.en-quiz.is-feed', { timeout: 15_000 }).catch(() => null)
@@ -63,10 +63,10 @@ test.describe('英文課：餵豆豆', () => {
       c.outcome('兩根手指：第一根拖的對的卡被吃掉', !!solved1)
       if (!solved1) await c.once('two', '困惑', '兩根手指時，拖給豆豆的對的卡沒有被吃掉', '')
       await shot(page, info, '餵豆豆-吃掉')
-      await page.waitForFunction(() => document.querySelector('.en-lesson')?.getAttribute('data-phase') !== 'quiz' || !document.querySelector('.en-options.is-solved'), null, { timeout: 20_000 }).catch(() => null)
+      await page.waitForFunction(() => document.querySelector('.en-lesson')?.getAttribute('data-phase') !== 'play' || !document.querySelector('.en-options.is-solved'), null, { timeout: 20_000 }).catch(() => null)
 
       // 5. 連點對的卡（點一下也算餵）：吃掉一次，只記一筆
-      if ((await stageOf(page)) === 'quiz') {
+      if ((await stageOf(page)) === 'play') {
         const q2 = await untilTurn(page)
         const r2 = q2 && pickOf(q2).right
         if (r2) {
@@ -79,9 +79,11 @@ test.describe('英文課：餵豆豆', () => {
           if (n1 - n0 !== 1) await c.once('spam', '誤記作答', '連點餵豆豆的卡片，記了不只一筆', `${n1 - n0} 筆`)
         }
       }
-      const ended = await untilEnd(page)
-      c.outcome('餵豆豆：上得完（到下課）', ended, ended ? '' : `停在 ${await stageOf(page)}`)
-      if (!ended) await c.once('end', '卡死', '餵豆豆選擇題做不完、到不了下課', '')
+      // T-174 A3：玩一玩（3 題）做完往下走到做出來（字母迷宮／積木框）；後面的段落 lesson-english.spec 走完一課測
+      const past = await untilPastPlay(page)
+      const ended = past === 'make' || past === 'star' || past === 'write'
+      c.outcome('餵豆豆：玩一玩做得完（到做出來）', ended, ended ? `到 ${past}` : `停在 ${await stageOf(page)}`)
+      if (!ended) await c.once('end', '卡死', '餵豆豆玩一玩做不完、到不了做出來', '')
       const rs = await recordsOf(page, 'lesson-en-feed')
       c.outcome('作答紀錄記成餵豆豆（lesson-en-feed）', rs.length >= 2, `${rs.length} 筆：${rs.map((r) => r.itemId).join('、')}`)
       if (rs.length < 2) await c.once('records', '誤記作答', '餵豆豆的作答沒有寫進紀錄', `${rs.length} 筆`)
@@ -94,7 +96,7 @@ test.describe('英文課：餵豆豆', () => {
   test('餵豆豆：拖著卡片時按返回 → 回首頁', async ({ page }, info) => {
     test.skip(!want() || info.project.name !== 'tab1200')
     test.setTimeout(2 * 60_000)
-    const { k, c } = await setup(page, info, '餵豆豆返回', { quiz: 'feed', stage: 'quiz' })
+    const { k, c } = await setup(page, info, '餵豆豆返回', { quiz: 'feed', stage: 'play' })
     try {
       if (!(await enter(k, c))) return
       const q = await untilTurn(page, 30_000)

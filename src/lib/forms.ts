@@ -4,7 +4,7 @@
 //
 // - 種類 choose（點選）：從幾個裡選一個；要 3 選 1 以上才能拿來判斷（2 選 1 只當練習）。
 // - 種類 make（做出來）：自己做出答案（拿 N 個、坐滿 N 節車廂……），不是從幾個裡選。
-// - 家裡（home）不在這張表：家長在家長區按「他會」（lib/parent-check.ts）算一種玩法，也算做出來。
+// - 家裡（家長按「他會」）不算玩法：⑥ 家裡也會，家長 12/14 取消。
 // 遊戲角（station logic）的作答一律不算課的證據：遊戲角可以一直重玩同一個，會灌水（設計稿第六節）。
 // 沒列在這裡的遊戲（教學卡、描字、聽開頭……）不算新熟練的證據。
 import type { Attempt } from './db'
@@ -25,6 +25,10 @@ export const FORMS: Readonly<Record<string, Form | null>> = {
   'lesson-en': { id: 'en-cards', kind: 'choose', name: '找卡片' },
   'lesson-en-bubbles': { id: 'en-bubbles', kind: 'choose', name: '泡泡' },
   'lesson-en-feed': { id: 'en-feed', kind: 'choose', name: '餵豆豆' },
+  // T-174 A3：翻翻牌配完問 Tap the C!（點選）、字母迷宮撿字母、積木框（做出來）
+  'en-flip': { id: 'en-flip', kind: 'choose', name: '翻翻牌找字母' },
+  'en-maze': { id: 'en-maze', kind: 'make', name: '字母迷宮' },
+  'en-frame': { id: 'en-frame', kind: 'make', name: '積木框' },
   // 數學（波波）
   'm-count': null,
   'm-count-many': { id: 'm-howmany', kind: 'choose', name: '數一數、點數字（How many?）' },
@@ -48,10 +52,11 @@ export const FORMS: Readonly<Record<string, Form | null>> = {
   'm-tap-shape': { id: 'm-tap-shape', kind: 'choose', name: '點形狀' },
   // 中文（莫莫）：找一樣的字（T-117，App 不出聲）
   'zh-glyph': { id: 'zh-card', kind: 'choose', name: '字卡找一樣的' },
+  // T-174 A3：翻翻牌、迷宮找一樣的字（App 不出聲）。迷宮也標 choose：第 1 級只有 2 個字，不能當證據
+  'zh-flip': { id: 'zh-flip', kind: 'choose', name: '翻翻牌找一樣的字' },
+  'zh-maze': { id: 'zh-maze', kind: 'choose', name: '找一樣的字迷宮' },
 }
 
-/** 家裡的證據（家長按「他會」）的玩法 */
-export const HOME_FORM: Form = { id: 'home', kind: 'make', name: '家裡（家長確認）' }
 
 /** 這一筆作答的玩法；沒列的遊戲、遊戲角回傳 null */
 export function formOf(a: Pick<Attempt, 'game' | 'station'>): Form | null {
@@ -86,7 +91,7 @@ export function conceptOf(a: Pick<Attempt, 'game' | 'station' | 'skill' | 'level
   return conceptOfSkill(a.skill, a.level)
 }
 
-/** 這個概念要不要「做出來」才算熟練：字母（迷宮、積木框、家裡指認）和數量要；數字的樣子、中文找一樣的字不要（設計稿第三～五節） */
+/** 這個概念要不要「做出來」才算熟練：字母（迷宮、積木框）和數量要；數字的樣子、中文找一樣的字不要（設計稿第三～五節） */
 export const needsMake = (concept: string) => ['letter:', 'qty:', 'compare:', 'pos:', 'size:', 'len:', 'shape:'].some((p) => concept.startsWith(p))
 
 /** 小主題概念的中文名字 */

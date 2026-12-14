@@ -10,15 +10,17 @@ import type { Opt, Question } from './quiz-plan'
 /**
  * 選擇題這一段今天用哪一種玩法（每天輪流，連續兩天不一樣：lib/variety.ts）。
  * T-147：拿掉找卡片（最像考試），只輪泡泡、餵豆豆；cards 留著給測試用（forcedLook）。
+ * T-174 A3：玩一玩多一種翻翻牌（flip：先翻開配對字母牌，配完問 Tap the C!，選項是翻開的那幾張；./today-plan.ts 的 PLAY_LOOKS）。
  */
-export type QuizLook = 'cards' | 'bubbles' | 'feed'
+export type QuizLook = 'cards' | 'bubbles' | 'feed' | 'flip'
+/** T-147 的兩種（舊的選擇題；A3 的玩一玩用 today-plan.ts 的 PLAY_LOOKS） */
 export const QUIZ_LOOKS: readonly QuizLook[] = ['bubbles', 'feed']
-const ALL_LOOKS: readonly QuizLook[] = ['cards', 'bubbles', 'feed']
+const ALL_LOOKS: readonly QuizLook[] = ['cards', 'bubbles', 'feed', 'flip']
 
-/** 作答紀錄的 game：家長區看得出是哪一種玩法；skill 三種都一樣（letter:S；聽字找圖 enword:apple） */
-export const QUIZ_GAME: Record<QuizLook, string> = { cards: 'lesson-en', bubbles: 'lesson-en-bubbles', feed: 'lesson-en-feed' }
+/** 作答紀錄的 game：家長區看得出是哪一種玩法；skill 都一樣（letter:S；聽字找圖 enword:apple） */
+export const QUIZ_GAME: Record<QuizLook, string> = { cards: 'lesson-en', bubbles: 'lesson-en-bubbles', feed: 'lesson-en-feed', flip: 'en-flip' }
 
-/** 測試、家長除錯用：localStorage 的 `dodo:en-quiz` 設成 cards／bubbles／feed 就固定用那一種 */
+/** 測試、家長除錯用：localStorage 的 `dodo:en-quiz` 設成 cards／bubbles／feed／flip 就固定用那一種 */
 export function forcedLook(): QuizLook | null {
   try {
     const v = globalThis.localStorage?.getItem('dodo:en-quiz')

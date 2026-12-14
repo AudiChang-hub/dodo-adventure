@@ -5,7 +5,7 @@ import { attempts, boot, settle, snap } from './lib/app'
 import { Toddler, hashSeed, rng } from './lib/toddler'
 import { Checker, alive, audit, doorAt, ignoreNext, pressBack, toHome, toddlerStep, waitLive } from './lib/flows'
 import { homeButton } from './lib/app'
-import { pickOf, untilTurn } from './lib/english-play'
+import { doMake, doStar, pickOf, untilTurn } from './lib/english-play'
 
 /**
  * 英文字母課（src/lessons/english）的三歲模擬測試：
@@ -18,14 +18,14 @@ const want = (name: string) => !only.length || only.some((s) => s === 'lesson-en
 const LIVE = 'lesson-english'
 const SHOTS = process.env.TODDLER_SHOTS
 
-async function setup(page: Page, info: Parameters<Parameters<typeof test>[2]>[1], name: string, lessonSticker?: boolean, autoNext = true) {
+async function setup(page: Page, info: Parameters<Parameters<typeof test>[2]>[1], name: string, lessonSticker?: boolean, autoNext = true, settings?: Record<string, unknown>) {
   const seed = hashSeed(BASE_SEED, 'lesson-english', name, info.project.name)
   const k = new Toddler(page, info, seed, info.project.name)
   const c = new Checker(k, page)
   k.where = `英文課／${name}`
   // T-127：選擇題每天輪流三種玩法。這個檔測的是找卡片，固定下來（泡泡、餵豆豆各有自己的 spec）
   await page.addInitScript(() => localStorage.setItem('dodo:en-quiz', 'cards'))
-  await boot(page, seed, { to: 'home', lessonSticker, autoNext })
+  await boot(page, seed, { to: 'home', lessonSticker, autoNext, settings })
   await k.init()
   return { k, c, seed }
 }
@@ -83,9 +83,9 @@ async function waitStage(page: Page, want: string, ms = 60_000) {
   return false
 }
 
-/** 單字念完會到「寫寫看」（T-112，自己再描一次大寫）：描完才到選擇題；回傳有沒有走過去 */
+/** 寫寫看（T-112，自己再描一次大寫）；T-174 A3 起在挑戰題後面、一堂的最後：描完就上完（泡泡派對）；回傳有沒有走過去 */
 async function passWrite(k: Toddler) {
-  if (!(await waitStage(k.page, 'write', 60_000))) return (await stageOf(k.page)) === 'quiz'
+  if (!(await waitStage(k.page, 'write', 60_000))) return ['know', 'party', 'end'].includes((await stageOf(k.page)) ?? '')
   // T-127：寫寫看先二選一（描字、塗字母），這裡選描字
   const pick = k.page.locator('[data-write-pick="trace"]')
   if (await pick.waitFor({ timeout: 10_000 }).then(() => true, () => false)) await pick.click()
@@ -556,7 +556,7 @@ test.describe('英文字母課', () => {
           const rq = indexedDB.open('dodo-adventure')
           rq.onsuccess = () => {
             const tx = rq.result.transaction('kv', 'readwrite')
-            tx.objectStore('kv').put({ key: 'lesson.english', value: { idx: 0, seq: 'SABCDEFGHIJKLMNOPQRTUVWXYZ', date: day, done: false, good: false, stage: 'write', round: 0 } })
+            tx.objectStore('kv').put({ key: 'lesson.english', value: { idx: 0, seq: 'SABCDEFGHIJKLMNOPQRTUVWXYZ', date: day, done: false, good: false, stage: 'write', round: 0, pv: 2 } })
             tx.oncomplete = () => res(0)
           }
         }),
@@ -1110,26 +1110,54 @@ test.describe('英文字母課', () => {
         if (b) await k.tap({ x: b.x + b.width / 2, y: b.y + b.height / 2 }, '單字卡')
         await k.wait(900)
       }
-      await passWrite(k)
-      const toQuiz = await waitStage(page, 'quiz', 60_000)
-      c.outcome('單字念完到選擇', toQuiz, toQuiz ? '' : `停在 ${await stageOf(page)}`)
-      if (!toQuiz) await c.once('words-stuck', '卡死', '單字念完沒有往下走到選擇', `停在 ${await stageOf(page)}`)
+      // T-174 A3：單字念完直接到玩一玩（寫寫看移到最後）
+      const toQuiz = await waitStage(page, 'play', 60_000)
+      c.outcome('單字念完到玩一玩', toQuiz, toQuiz ? '' : `停在 ${await stageOf(page)}`)
+      if (!toQuiz) await c.once('words-stuck', '卡死', '單字念完沒有往下走到玩一玩', `停在 ${await stageOf(page)}`)
       await c.flush()
 
-      // 4. 選擇：第一題點錯一次，其他照答；答對時連點
-      k.behavior = '選擇'
+      // 4. 玩一玩：第一題點錯一次，其他照答；答對時連點
+      k.behavior = '玩一玩'
       const t0 = await page.evaluate(() => Date.now())
-      // 這一堂幾題（T-112：第一天 2 題、之後 3 題，quiz-plan.ts 的 makeQuiz）
-      const nQ = (await quizDots(page))?.total ?? 2
-      for (let q = 0; q < 6 && (await stageOf(page)) === 'quiz'; q++) {
+      // 這一堂幾題（T-174 A3：今天的字母＋2 個複習字母，3 題）
+      const nQ = (await quizDots(page))?.total ?? 3
+      for (let q = 0; q < 8 && (await stageOf(page)) === 'play'; q++) {
         if (q === 1) await shot(page, '6-選擇', info)
         await answer(k, q === 0)
         await k.wait(2500)
       }
+      const rows3 = (await rawAttempts(page)).filter((a) => a.game === 'lesson-en' && a.ts >= t0 && a.phase !== 'teach')
+      const three = rows3.length > 0 && rows3.every((a) => new Set(a.options).size >= 3)
+      c.outcome('玩一玩每題 3 選 1（新熟練算得到）', three, rows3.map((a) => a.options.join('')).join('、'))
+      if (!three) await c.once('play-3', '誤記作答', '玩一玩的題目不是 3 選 1', rows3.map((a) => a.options.join('')).join('、'))
+
+      // 4b. 做出來（字母迷宮或積木框）：先點錯一次（別的字母不撿、錯的框不選），再做完
+      k.behavior = '做出來'
+      await shot(page, '6c-做出來', info)
+      const made = await doMake(k, c, true)
+      c.outcome('做出來做得完', made, made ? '' : `停在 ${await stageOf(page)}`)
+      if (!made) await c.once('make', '卡死', '做出來（字母迷宮／積木框）做不完', `停在 ${await stageOf(page)}`)
+      const mk = (await rawAttempts(page)).filter((a) => (a.game === 'en-maze' || a.game === 'en-frame') && a.ts >= t0)
+      c.outcome('做出來記一筆（en-maze／en-frame）', mk.length === 1, mk.map((a) => `${a.game} ${a.skill}`).join('、'))
+      if (mk.length !== 1) await c.once('make-rec', '誤記作答', '做出來的作答紀錄不是一筆', `${mk.length} 筆`)
+
+      // 4c. 星星挑戰題：先點錯一次（Tricky! Let's look together.），不算熟練
+      k.behavior = '挑戰題'
+      const starred = await doStar(k, c, true)
+      c.outcome('挑戰題做得完', starred, starred ? '' : `停在 ${await stageOf(page)}`)
+      if (!starred) await c.once('star', '卡死', '挑戰題做不完', `停在 ${await stageOf(page)}`)
+      const st = (await rawAttempts(page)).filter((a) => a.game === 'en-star' && a.ts >= t0)
+      const stretch = st.length > 0 && st.every((a) => a.skill.startsWith('stretch:') && a.stretch)
+      c.outcome('挑戰題記成 stretch（不算熟練）', stretch, st.map((a) => a.skill).join('、'))
+      if (!stretch) await c.once('star-rec', '誤記作答', '挑戰題的作答沒有標成 stretch', st.map((a) => a.skill).join('、'))
+
+      // 4d. 寫寫看（描字不縮，一堂的最後）
+      k.behavior = '寫寫看'
+      await passWrite(k)
       // 5. 泡泡派對（T-147）：連點同一顆、兩根手指一起點、點空白，都不會壞、不記作答；10 秒左右自己到下課
       const party = await waitStage(page, 'party', 15_000)
-      c.outcome('遊戲回合做完 → 泡泡派對', party, party ? '' : `停在 ${await stageOf(page)}`)
-      if (!party) await c.once('party', '卡死', '遊戲回合做完沒有出現泡泡派對', `停在 ${await stageOf(page)}`)
+      c.outcome('寫寫看做完 → 泡泡派對', party, party ? '' : `停在 ${await stageOf(page)}`)
+      if (!party) await c.once('party', '卡死', '寫寫看做完沒有出現泡泡派對', `停在 ${await stageOf(page)}`)
       if (party) {
         k.behavior = '泡泡派對亂點'
         const tParty = Date.now()
@@ -1167,7 +1195,7 @@ test.describe('英文字母課', () => {
       c.outcome('選完到上完', toEnd || (await snap(page)).cheer, `停在 ${await stageOf(page)}`)
       await page.waitForTimeout(1500)
       await shot(page, '7-上完', info)
-      // 作答紀錄：每一題一筆、連點不重複。題數看畫面上的小點（quiz-plan.ts 的 makeQuiz：第一天 2 題、之後 3 題），看筆數
+      // 作答紀錄：每一題一筆、連點不重複。題數看畫面上的小點（T-174 A3：玩一玩 3 題），看筆數
       const rows = (await attempts(page)).filter((a) => a.game === 'lesson-en' && a.ts >= t0 && a.phase !== 'teach')
       const keys = rows.map((a) => a.itemId)
       const dup = Math.max(0, rows.length - nQ)
@@ -1306,7 +1334,8 @@ test.describe('英文字母課', () => {
   test('進度：隔天換下一個字母、錯很多重上、同一天複習', async ({ page }, info) => {
     test.skip(!want('lesson-english') || info.project.name !== 'tab1200')
     test.setTimeout(3 * 60_000)
-    const { k, c } = await setup(page, info, '進度')
+    // T-174 A3：學校的字母（預設 A～H）還沒熟練會先輪流上；這個測試測原本的順序，把學校的字母關掉
+    const { k, c } = await setup(page, info, '進度', undefined, true, { schoolLetters: '' })
     try {
       const d = new Date()
       const fmt = (x: Date) => `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`
@@ -1554,16 +1583,17 @@ test.describe('英文字母課', () => {
     test.setTimeout(2 * 60_000)
     const { k, c } = await setup(page, info, '下課一眼就知道')
     try {
-      // 同一天回來，從最後一題接著問（round 超過題數＝最後一題）
-      await putProgress(page, { idx: 0, done: false, good: false, stage: 'quiz', round: 9 })
-      k.behavior = '最後一題答對'
+      // T-174 A3：一堂的最後一段是寫寫看。同一天回來從寫寫看接著上（新的進度格式 pv 2），描完＝上完
+      await putProgress(page, { idx: 0, done: false, good: false, stage: 'write', round: 0, pv: 2 })
+      k.behavior = '最後一段描完'
       if (!(await enter(k, c))) return
-      const q = await untilTurn(page, 30_000, true)
-      const right = q && pickOf(q).right
-      c.outcome('到最後一題', !!right, q ? `要找 ${q.want}` : `停在 ${await stageOf(page)}`)
-      if (!right) return void (await c.once('t143-quiz', '卡死', '回到選擇題沒有出現可以點的題目', `停在 ${await stageOf(page)}`))
+      const pick = page.locator('[data-write-pick="trace"]')
+      if (await pick.waitFor({ timeout: 20_000 }).then(() => true, () => false)) await pick.click()
+      else return void (await c.once('t143-write', '卡死', '回到寫寫看沒有出現二選一', `停在 ${await stageOf(page)}`))
+      const traced = await traceRound(k)
+      c.outcome('寫寫看描完', traced, traced ? '' : `停在 ${await stageOf(page)}`)
+      if (!traced) return void (await c.once('t143-trace', '卡死', '寫寫看描不完', `停在 ${await stageOf(page)}`))
       const t0 = await page.evaluate(() => performance.now())
-      await k.tap(right, `答案 ${right.label}`)
       // 點下去以後：泡泡派對什麼時候出來、派對什麼時候結束、下課畫面什麼時候出來、手什麼時候指著恐龍（T-147：派對約 10 秒，中間不點）
       const s = await page.evaluate(async (t0) => {
         let party: number | null = null
@@ -1583,8 +1613,8 @@ test.describe('英文字母課', () => {
       }, t0)
       await page.waitForTimeout(800)
       await shot(page, '10-派對完1秒半', info)
-      c.outcome('答對 1.5 秒內：泡泡派對', s.party != null && s.party <= 1500, `派對 ${s.party ?? '沒有'} ms`)
-      if (s.party == null || s.party > 1500) await c.once('t147-party', '困惑', '最後一題答對後，太久才出現泡泡派對', `派對 ${s.party ?? '沒有'} ms`)
+      c.outcome('描完 2.5 秒內：泡泡派對', s.party != null && s.party <= 2500, `派對 ${s.party ?? '沒有'} ms`)
+      if (s.party == null || s.party > 2500) await c.once('t147-party', '困惑', '寫寫看描完後，太久才出現泡泡派對', `派對 ${s.party ?? '沒有'} ms`)
       const after = s.hand != null && s.over != null ? s.hand - s.over : null
       c.outcome('派對完 1.1 秒內：下課畫面、手指著恐龍', after != null && after <= 1100, `派對 ${s.party}～${s.over} ms、下課畫面 ${s.bye ?? '沒有'} ms、手 ${s.hand ?? '沒有'} ms`)
       if (after == null || after > 1100) await c.once('t143-fast', '困惑', '泡泡派對完，太久才看得出要點恐龍說晚安', `派對 ${s.party}～${s.over} ms、下課畫面 ${s.bye ?? '沒有'} ms、手 ${s.hand ?? '20 秒內沒有'} ms`)
@@ -1665,13 +1695,14 @@ test.describe('英文字母課', () => {
           }),
       )
       if (!(await enter(k, c))) return
-      await passWrite(k)
-      const toQuiz = await waitStage(page, 'quiz', 60_000)
-      c.outcome('從單字走到選擇題', toQuiz, toQuiz ? '' : `停在 ${await stageOf(page)}`)
-      if (!toQuiz) return void (await c.once('to-quiz', '卡死', '單字念完沒有往下走到選擇', `停在 ${await stageOf(page)}`))
+      // T-174 A3：單字念完直接到玩一玩
+      const toQuiz = await waitStage(page, 'play', 60_000)
+      c.outcome('從單字走到玩一玩', toQuiz, toQuiz ? '' : `停在 ${await stageOf(page)}`)
+      if (!toQuiz) return void (await c.once('to-quiz', '卡死', '單字念完沒有往下走到玩一玩', `停在 ${await stageOf(page)}`))
       // 大寫題是新帳號第一次碰到的題型：手先示範。記下手點的那張卡在畫面上的位置，輪到孩子時照那個位置點
       // 小寫題跟大寫題算同一輪，不再示範（T-125，盲測 0f3363f：Watch me 走兩遍，「一直點都一樣」）：直接問、選項出來就收作答
-      for (const kind of ['big', 'little']) {
+      // T-174 A3：玩一玩 3 題都是找大寫（今天的字母＋2 個複習字母），沒有小寫題；只看第一題的示範
+      for (const kind of ['big']) {
         if (kind === 'little') {
           k.behavior = '找小寫：不再示範，直接問'
           const first = await page
@@ -1724,7 +1755,7 @@ test.describe('英文字母課', () => {
           const rq = indexedDB.open('dodo-adventure')
           rq.onsuccess = () => {
             const tx = rq.result.transaction('kv', 'readwrite')
-            tx.objectStore('kv').put({ key: 'lesson.english', value: { idx: 0, date: today, done: false, good: false, ...v } })
+            tx.objectStore('kv').put({ key: 'lesson.english', value: { idx: 0, date: today, done: false, good: false, pv: 2, ...v } })
             tx.oncomplete = () => res()
           }
         }),
@@ -1760,7 +1791,8 @@ test.describe('英文字母課', () => {
     const result = (secs: number | null) => ({ secs, seen, total, taps, fills, cards })
     while (Date.now() - t0 < limit) {
       const st = await stageOf(page)
-      if (st !== 'quiz') return result(st === 'end' || st === 'party' || st === null ? Math.round((Date.now() - t0) / 1000) : null)
+      // T-174 A3：玩一玩做完往下走到做出來（或挑戰題、寫寫看）就算做完
+      if (st !== 'play') return result(st === 'make' || st === 'star' || st === 'write' || st === 'end' || st === 'party' || st === null ? Math.round((Date.now() - t0) / 1000) : null)
       const d = await quizDots(page)
       if (d) total = d.total
       if (d && seen[seen.length - 1] !== d.done) {
@@ -1794,9 +1826,8 @@ test.describe('英文字母課', () => {
       k.behavior = '從單字接著上'
       await seedEnglish(page, { stage: 'words' })
       if (!(await enter(k, c))) return
-      await passWrite(k)
-      const toQuiz = await waitStage(page, 'quiz', 60_000)
-      if (!toQuiz) return void (await c.once('to-quiz', '卡死', '單字念完沒有往下走到選擇', `停在 ${await stageOf(page)}`))
+      const toQuiz = await waitStage(page, 'play', 60_000)
+      if (!toQuiz) return void (await c.once('to-quiz', '卡死', '單字念完沒有往下走到玩一玩', `停在 ${await stageOf(page)}`))
       k.behavior = '只點大的'
       // 每題最多錯兩次手就帶著做：2 分鐘一定夠（盲測裡 8 分鐘上不完）
       const r = await onlyBig(k, 120_000)
@@ -1816,9 +1847,10 @@ test.describe('英文字母課', () => {
       const fresh = sets.length >= 2 && sets.every((q, j) => j === 0 || q !== sets[j - 1])
       c.outcome('每一題換一組卡片', fresh, r.cards.join(' → '))
       if (!fresh) await c.once('cards-same', '困惑', '選擇題換下一題，卡片看起來跟上一題一樣', r.cards.join(' → '))
-      const both = r.cards.some((x) => x.startsWith('big/')) && r.cards.some((x) => x.startsWith('little/'))
-      c.outcome('大寫、小寫都問到（小寫題沒有換成大寫題）', both, r.cards.join(' → '))
-      if (!both) await c.once('cases', '困惑', '選擇題只問到大寫（小寫題被換成大寫題，同一題問兩次）', r.cards.join(' → '))
+      // T-174 A3：玩一玩 3 題都是找大寫（今天的字母＋2 個複習字母），不再有小寫題
+      const three = r.total === 3 && r.cards.every((x) => x.startsWith('big/'))
+      c.outcome('玩一玩 3 題、都是找大寫', three, `${r.total} 題：${r.cards.join(' → ')}`)
+      if (!three) await c.once('cases', '困惑', '玩一玩不是 3 題找大寫', `${r.total} 題：${r.cards.join(' → ')}`)
       await c.flush()
     } finally {
       finish(k, c, '只點大的')
@@ -1832,9 +1864,9 @@ test.describe('英文字母課', () => {
     try {
       // 選擇題已經答完 1 題（大 A 一次就對），離開又回來
       k.behavior = '選擇題回來'
-      await seedEnglish(page, { stage: 'quiz', round: 1, answers: [{ kind: 'big', first: true }] })
+      await seedEnglish(page, { stage: 'play', round: 1, answers: [{ kind: 'big', first: true }] })
       if (!(await enter(k, c))) return
-      const inQuiz = await waitStage(page, 'quiz', 15_000)
+      const inQuiz = await waitStage(page, 'play', 15_000)
       c.outcome('回到選擇題', inQuiz, inQuiz ? '' : `停在 ${await stageOf(page)}`)
       if (!inQuiz) return void (await c.once('back-quiz', '卡死', '選擇題中途離開，回來沒有接著選擇題', `停在 ${await stageOf(page)}`))
       const d = await quizDots(page)
@@ -1901,7 +1933,7 @@ test.describe('英文字母課', () => {
 
 // ── T-147 英文門案 A：今天上完再進英文門 → 字母遊戲時間（字母牆＋放進籃子或翻翻卡） ──────────────
 
-type Raw = { ts: number; game: string; skill: string; itemId: string; phase: string; ok: boolean }
+type Raw = { ts: number; game: string; skill: string; itemId: string; phase: string; ok: boolean; options: string[]; stretch: boolean }
 /** 作答紀錄（要 skill，lib/app 的 attempts 沒有） */
 const rawAttempts = (page: Page) =>
   page.evaluate(
@@ -1913,7 +1945,7 @@ const rawAttempts = (page: Page) =>
           g.onsuccess = () => {
             rq.result.close()
             // eslint-disable-next-line @typescript-eslint/no-explicit-any
-            res((g.result as any[]).map((a) => ({ ts: a.ts, game: a.game, skill: a.skill, itemId: a.itemId, phase: a.phase ?? 'quiz', ok: a.firstTryCorrect })))
+            res((g.result as any[]).map((a) => ({ ts: a.ts, game: a.game, skill: a.skill, itemId: a.itemId, phase: a.phase ?? 'quiz', ok: a.firstTryCorrect, options: a.options ?? [], stretch: a.metrics?.stretch === 1 })))
           }
           g.onerror = () => res([])
         }

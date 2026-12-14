@@ -1,4 +1,4 @@
-import { updateSettings, useSettings, type Settings } from '../../lib/settings'
+import { SCHOOL_DEFAULT, schoolLettersOf, updateSettings, useSettings, type Settings } from '../../lib/settings'
 import { useSync, signIn, signOut, syncNow, syncConfigured } from '../../lib/sync'
 import { setVolume } from '../../lib/audio'
 import { useInstall, promptInstall } from '../../lib/install'
@@ -9,6 +9,7 @@ import { minutesUsedToday } from '../../lib/session'
 import { CHILD_EN, CHILD_ZH } from '../../lib/env'
 import { ResetCard } from './ResetCard'
 import { useUnlockToday } from '../../lib/play-gate'
+import { ZhBookCard } from './ZhBookCard'
 
 function Field({ label, hint, children }: { label: string; hint?: string; children: React.ReactNode }) {
   return (
@@ -135,6 +136,51 @@ function PlayCornerField({ freePlay, onChange }: { freePlay: Settings['freePlay'
   )
 }
 
+const ABC = [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ']
+
+/**
+ * 英文課：學校教到的字母（T-174 A3，設計稿第三節）。26 個字母一個一個點開、點關；預設 A～H。
+ * 英文課先輪流上這些字母裡還沒熟練的，每堂再帶 2 個複習；全部關掉就照原本的順序一天一個新字母。
+ */
+function SchoolLettersCard({ value, onChange }: { value: Settings['schoolLetters']; onChange: (v: string) => void }) {
+  const on = schoolLettersOf({ schoolLetters: value })
+  const flip = (c: string) => onChange(ABC.filter((x) => (x === c ? !on.includes(x) : on.includes(x))).join(''))
+  return (
+    <div className="card" data-setting="schoolLetters">
+      <h3>英文課：學校教到的字母</h3>
+      <p className="sub" style={{ marginTop: 0 }}>
+        點一下打開或關掉。英文課會先輪流上這些字母裡還沒熟練的（每堂再帶 2 個複習），都熟練了才照原本的順序上其他字母。預設 A～H。
+      </p>
+      <div role="group" aria-label="學校教到的字母" style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+        {ABC.map((c) => {
+          const lit = on.includes(c)
+          return (
+            <button
+              key={c}
+              type="button"
+              className={`btn${lit ? ' primary' : ''}`}
+              aria-pressed={lit}
+              data-letter={c}
+              style={{ minWidth: 44, minHeight: 44, padding: '0 6px', fontWeight: 600 }}
+              onClick={() => flip(c)}
+            >
+              {c}
+            </button>
+          )
+        })}
+      </div>
+      <p className="sub" style={{ marginBottom: 0 }}>
+        現在：{on.length ? on.join(' ') : '都沒有（照原本的順序）'}
+        {value !== undefined && value !== SCHOOL_DEFAULT && (
+          <button className="btn" style={{ marginLeft: 8 }} onClick={() => onChange(SCHOOL_DEFAULT)}>
+            回到預設 A～H
+          </button>
+        )}
+      </p>
+    </div>
+  )
+}
+
 export function SettingsPanel({ onChanged }: { onChanged: () => void }) {
   const s = useSettings()
   const sync = useSync()
@@ -198,6 +244,10 @@ export function SettingsPanel({ onChanged }: { onChanged: () => void }) {
           />
         </Field>
       </div>
+
+      <SchoolLettersCard value={s.schoolLetters} onChange={(v) => set({ schoolLetters: v })} />
+
+      <ZhBookCard onChanged={onChanged} />
 
       <div className="card">
         <h3>護眼</h3>

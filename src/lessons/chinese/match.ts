@@ -91,7 +91,18 @@ export function glyphPool(t: ZhText, word: string): string[] {
 export function glyphQuestion(t: ZhText, run: number, level: GlyphLevel, rnd: () => number = Math.random): GlyphQuestion | null {
   const word = glyphWord(t, run)
   if (!word) return null
-  const char = charOf(word)
+  return glyphQuestionFor(t, charOf(word), word, level, rnd)
+}
+
+/** 有沒有這個字的字形（沒有的字比不出像不像，不出題；家長填的課本的字也用這個篩，T-174 A3） */
+export const hasGlyph = (c: string) => isHan(c) && !!bits(c)
+
+/**
+ * 指定答案字出一題（glyphQuestion 的後半；T-174 A3：家長填了「這週課本的字」時，答案用課本的字，word 就是那個字）。
+ * 干擾字一樣只從這一篇課文裡挑（不含答案、不含 word 裡的字），規則跟 glyphQuestion 一樣。
+ */
+export function glyphQuestionFor(t: ZhText, char: string, word: string, level: GlyphLevel, rnd: () => number = Math.random): GlyphQuestion | null {
+  if (!bits(char)) return null
   const scored = glyphPool(t, word)
     .map((c) => ({ c, s: glyphSim(char, c)! }))
     .sort((a, b) => a.s - b.s || (a.c < b.c ? -1 : 1))

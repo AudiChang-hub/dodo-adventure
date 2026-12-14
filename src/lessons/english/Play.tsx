@@ -12,7 +12,6 @@ import {
   TRACE_ROUNDS,
   canMatch,
   endPlay,
-  learnedLetters,
   loadPlay,
   makeFlips,
   makeOnsets,
@@ -21,6 +20,7 @@ import {
   playPart,
   savePlay,
   isFresh,
+  letterOf,
   startPlay,
   wallLetters,
   type AbcGame,
@@ -30,8 +30,7 @@ import {
   type WordPick,
 } from './abc'
 import { PAUSE_KEY, STAGE4_KEY, advance, afterNewWord, afterOnset, canTeachNew, knownWords, moreSet, onsetMode, onsetToday, type Stage4Kv } from './stage4'
-import type { TodayPlan } from './plan'
-import { lessonLetter } from './data'
+import { playLearned, todayL as todayOf, type TodayPlan } from './plan'
 import { PLAY_ROUNDS, Trace } from './Trace'
 import { Wall } from './Wall'
 import { Pair } from './Pair'
@@ -108,7 +107,8 @@ export function Play({ plan, onView, onDone }: { plan: TodayPlan; onView: (v: Pl
   const s4 = useRef<Stage4Kv>({})
   const live = useRef(true)
   const state = useRef<PlayState | null>(null)
-  const todayL = plan.seq[plan.idx]
+  // T-174 A3：今天的字母可能是學校的字母輪流（plan.L），不是 seq[idx]
+  const todayL = todayOf(plan)
 
   const save = (s: PlayState) => {
     state.current = s
@@ -124,7 +124,7 @@ export function Play({ plan, onView, onDone }: { plan: TodayPlan; onView: (v: Pl
     live.current = true
     void (async () => {
       const d = today()
-      const learned = learnedLetters(plan.idx, plan.seq, true)
+      const learned = playLearned(plan)
       const [old, variety, st4] = await Promise.all([loadPlay(), pickVariety<'pair' | 'flip'>('english.abc', ABC_GAMES).catch(() => 'pair' as const), loadStage4()])
       if (!live.current) return
       // 4 歲的門：該開就開、聽開頭該退一級就退（./stage4.ts 的 advance）
@@ -272,7 +272,7 @@ export function Play({ plan, onView, onDone }: { plan: TodayPlan; onView: (v: Pl
       >
         {part === 'trace' && (
           <Trace
-            letter={lessonLetter(plan.idx, plan.seq)}
+            letter={letterOf(todayL)}
             rounds={PLAY_ROUNDS}
             from={Math.min(st.cur?.trace ?? 0, TRACE_ROUNDS - 1)}
             game="abc-trace"

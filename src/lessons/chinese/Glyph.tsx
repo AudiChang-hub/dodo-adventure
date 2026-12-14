@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { motion, useReducedMotion } from 'motion/react'
 import { sfx } from '../../lib/audio'
-import { logAttempt } from '../../lib/record'
+import { logAttempt, type AttemptInput } from '../../lib/record'
 import { wait } from '../../games/lines'
 import { WaitShield, firstFinger } from '../../games/NotYet'
 import { Hand } from '../../games/Demo'
@@ -15,6 +15,7 @@ import { shuffle } from '../../lib/random'
 import type { Mood } from '../../art/Dino'
 import type { ZhText } from './data'
 import { GLYPH_GAME, type GlyphQuestion } from './match'
+import { starAttempt } from './play'
 import type { HostTap } from './Lesson'
 
 type Mark = 'wrong' | 'correct' | 'hint'
@@ -43,11 +44,14 @@ const HINT_AFTER = 2
  *   照著手點上面的字，手就再去點一次下面的字卡。
  * - 一直沒點：6 秒手再指一次字卡；12 秒手指著答案點一下（記成一起練）。點空白、點恐龍也會讓手再指一次。
  * - 配對成功：下面整排淡出收掉，只留上面一對、打勾和「下一步」大箭頭（T-124）。
+ * - 星星挑戰題（star，T-174 A3，設計稿 2-5）：上面的字旁邊一顆星（「這題比較難」的記號，不是獎品），選項有一點像。
+ *   點錯一次手就指出答案（一起看）；記成 zh-star、stretch:zhglyph:（./play.ts 的 starAttempt），不算熟練、不升降級。沒有星星時一切照舊。
  */
 export function Glyph({
   t,
   q,
   demo,
+  star = false,
   host,
   setMood,
   onResult,
@@ -58,6 +62,8 @@ export function Glyph({
   q: GlyphQuestion
   /** 這一堂先讓手示範一次 */
   demo: boolean
+  /** 星星挑戰題 */
+  star?: boolean
   host: HostTap
   setMood: (m: Mood) => void
   /** 答對了：第一下就對了沒、示範過沒、第一下時手正指著答案沒（progress 的 saveGlyph 用來升降級） */
@@ -300,7 +306,7 @@ export function Glyph({
       sfx.correct()
       setMood('cheer')
       const guided = demo || led.current
-      void logAttempt({
+      const row: AttemptInput = {
         station: 'mandarin',
         game: GLYPH_GAME,
         itemId: `${t.day}:${q.char}`,
@@ -315,7 +321,8 @@ export function Glyph({
         attempts: taps.current.length,
         responseMs: taps.current[0].ms,
         hintUsed: hintUsed.current,
-      })
+      }
+      void logAttempt(star ? starAttempt(row) : row)
       onResult({ first: wrongs.current === 0, demo, led: led.current })
       await wait(FLY_S * 1000)
       if (!live.current) return
@@ -331,7 +338,7 @@ export function Glyph({
     await wait(WRONG_S * 1000)
     if (!live.current || locked.current) return
     setFly((f) => (f?.ch === ch ? null : f))
-    if (wrongs.current >= HINT_AFTER) showHint()
+    if (wrongs.current >= (star ? 1 : HINT_AFTER)) showHint()
     idle.poke()
   }
 
@@ -339,8 +346,9 @@ export function Glyph({
   return (
     <div
       ref={root}
-      className="zh-quiz zh-glyph"
+      className={`zh-quiz zh-glyph${star ? ' zh-glyph-star' : ''}`}
       data-demo={demoing ? '1' : undefined}
+      data-star={star ? '1' : undefined}
       onPointerDown={(e) => {
         // 示範中點空白處（T-108 搶點）：示範收掉、輪到你了
         if (demoing && acceptRef.current && onBlank(e.target) && firstFinger(e.nativeEvent)) {
@@ -375,6 +383,7 @@ export function Glyph({
           }}
         >
           <span className="zh-glyph-char">{q.char}</span>
+          {star && <StarMark />}
         </motion.button>
         <motion.div
           ref={slot}
@@ -482,5 +491,14 @@ export function Glyph({
       {hand && <Hand x={hand.x} y={hand.y} tap={demoTap} size="12cqmin" />}
       <WaitShield on={!accepting} />
     </div>
+  )
+}
+
+/** 星星挑戰題的記號（「這題比較難」，不是獎品；跟數學課的星星同一個樣子） */
+function StarMark() {
+  return (
+    <svg className="zh-star-mark" viewBox="0 0 48 48" aria-hidden="true">
+      <path d="M24 4l5.9 12.6 13.6 1.6-10 9.4 2.6 13.5L24 34.4 11.9 41.1l2.6-13.5-10-9.4 13.6-1.6z" fill="#F2C14E" stroke="#2E2A25" strokeWidth={3} strokeLinejoin="round" />
+    </svg>
   )
 }

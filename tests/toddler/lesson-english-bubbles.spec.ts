@@ -1,7 +1,7 @@
 import { test } from '@playwright/test'
 import { homeButton } from './lib/app'
 import { pressBack, waitLive } from './lib/flows'
-import { enter, finish, pickOf, quizNow, recordsOf, setup, shot, stageOf, untilDemo, untilEnd, untilTurn, want } from './lib/english-play'
+import { enter, finish, pickOf, quizNow, recordsOf, setup, shot, stageOf, untilDemo, untilPastPlay, untilTurn, want } from './lib/english-play'
 
 /**
  * 英文課選擇題的玩法二：泡泡（T-127，src/lessons/english/Bubbles.tsx）的三歲模擬測試。
@@ -11,7 +11,7 @@ test.describe('英文課：泡泡', () => {
   test('泡泡：示範時搶著點、亂點、連點、多指，一樣上得完、紀錄記成泡泡', async ({ page }, info) => {
     test.skip(!want())
     test.setTimeout(4 * 60_000)
-    const { k, c } = await setup(page, info, '泡泡', { quiz: 'bubbles', stage: 'quiz' })
+    const { k, c } = await setup(page, info, '泡泡', { quiz: 'bubbles', stage: 'play' })
     try {
       if (!(await enter(k, c))) return
       const box = await page.waitForSelector('.en-quiz.is-bubbles', { timeout: 15_000 }).catch(() => null)
@@ -37,7 +37,7 @@ test.describe('英文課：泡泡', () => {
       k.behavior = '亂點空白'
       const vp = page.viewportSize()!
       for (let i = 0; i < 4; i++) await k.tap({ x: vp.width * (0.3 + 0.12 * i), y: vp.height * (i % 2 ? 0.25 : 0.82) }, '空白')
-      c.outcome('亂點空白：不會壞', (await stageOf(page)) === 'quiz')
+      c.outcome('亂點空白：不會壞', (await stageOf(page)) === 'play')
 
       // 3. 第二題：先點錯一次（那一顆淡掉、手指著答案），再連點對的那一顆（只記一筆）
       const q = await untilTurn(page, 30_000)
@@ -64,9 +64,11 @@ test.describe('英文課：泡泡', () => {
           if (n1 - n0 !== 1) await c.once('spam', '誤記作答', '連點泡泡，記了不只一筆', `${n1 - n0} 筆`)
         }
       }
-      const ended = await untilEnd(page)
-      c.outcome('泡泡：上得完（到下課）', ended, ended ? '' : `停在 ${await stageOf(page)}`)
-      if (!ended) await c.once('end', '卡死', '泡泡選擇題做不完、到不了下課', '')
+      // T-174 A3：玩一玩（3 題）做完往下走到做出來（字母迷宮／積木框）；後面的段落 lesson-english.spec 走完一課測
+      const past = await untilPastPlay(page)
+      const ended = past === 'make' || past === 'star' || past === 'write'
+      c.outcome('泡泡：玩一玩做得完（到做出來）', ended, ended ? `到 ${past}` : `停在 ${await stageOf(page)}`)
+      if (!ended) await c.once('end', '卡死', '泡泡玩一玩做不完、到不了做出來', '')
       const rs = await recordsOf(page, 'lesson-en-bubbles')
       c.outcome('作答紀錄記成泡泡（lesson-en-bubbles）', rs.length >= 2, `${rs.length} 筆：${rs.map((r) => r.itemId).join('、')}`)
       if (rs.length < 2) await c.once('records', '誤記作答', '泡泡的作答沒有寫進紀錄', `${rs.length} 筆`)
@@ -79,7 +81,7 @@ test.describe('英文課：泡泡', () => {
   test('泡泡：念題目時按返回 → 回首頁', async ({ page }, info) => {
     test.skip(!want() || info.project.name !== 'tab1200')
     test.setTimeout(2 * 60_000)
-    const { k, c } = await setup(page, info, '泡泡返回', { quiz: 'bubbles', stage: 'quiz' })
+    const { k, c } = await setup(page, info, '泡泡返回', { quiz: 'bubbles', stage: 'play' })
     try {
       if (!(await enter(k, c))) return
       await page.waitForSelector('.en-quiz.is-bubbles', { timeout: 15_000 })

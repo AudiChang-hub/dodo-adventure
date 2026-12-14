@@ -1,0 +1,225 @@
+/* 英文課 A3 新的畫面（T-174 A3）：小石頭上的玩法圖、翻翻牌的字母牌、字母迷宮、積木框、星星挑戰題、字母牆亮起來。
+   設計和驗收以平板橫向（約 1200×786）為準；手機直式只求不跑版。左下角留給豆豆（跟字母牆、翻翻卡一樣 padding-left）。 */
+
+/* ── 小石頭：七顆，玩一玩、做出來、挑戰題還沒到的畫今天的玩法 ── */
+.en-steps.is-a3 {
+  gap: 12px;
+}
+.en-steps span.has-icon:not(.is-done) {
+  color: var(--en-deep);
+}
+.en-stone-icon {
+  width: 64%;
+  height: 64%;
+  display: block;
+}
+
+/* ── 翻翻牌：字母牌（一張一個大寫） ── */
+.en-flipcard-letter.is-solo {
+  font-size: min(112px, 13vmin);
+  color: var(--en-ink);
+}
+
+/* ── 字母迷宮 ── */
+.en-maze {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  padding-left: min(14vw, 180px);
+  display: grid;
+  place-items: center;
+  touch-action: none;
+  user-select: none;
+}
+.en-maze-board {
+  position: relative;
+  container-type: size;
+  aspect-ratio: var(--cols) / var(--rows);
+  /* 格子越多越扁：高度不超過 62vh、寬度不超過剩下的空間 */
+  height: min(62vh, calc((100vw - min(14vw, 180px) - 220px) * var(--rows) / var(--cols)));
+  max-width: calc(100vw - min(14vw, 180px) - 220px);
+  transition: opacity 0.3s ease;
+}
+.en-maze-board.is-sleepy {
+  opacity: 0.75;
+}
+.en-maze-board > svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.en-maze-wall {
+  fill: #6f9f7c;
+}
+.en-maze-path rect {
+  fill: #fbf8f2;
+}
+.en-maze-letter {
+  position: absolute;
+  translate: -50% -50%;
+  width: calc(100cqw / var(--cols) * 0.58);
+  aspect-ratio: 1;
+  display: grid;
+  place-items: center;
+  border-radius: 22%;
+  background: #f3eedc;
+  box-shadow: 0 4px 0 #ddd3b4;
+  font: 600 calc(100cqw / var(--cols) * 0.4) / 1 'Fredoka', sans-serif;
+  color: var(--ink);
+  pointer-events: none;
+}
+.en-maze-letter.is-target {
+  background: #f7dd94;
+  box-shadow: 0 4px 0 #d9b65b;
+}
+.en-maze-letter.is-wrong {
+  opacity: 0.6;
+}
+.en-maze-dino {
+  position: absolute;
+  translate: -50% -62%;
+  width: calc(100cqw / var(--cols) * 0.86);
+  aspect-ratio: 1;
+  pointer-events: none;
+  z-index: 2;
+}
+/* 右上角：要撿的字母，撿到一個亮一個 */
+.en-maze-tray {
+  position: absolute;
+  top: 4%;
+  right: 3%;
+  display: flex;
+  gap: 10px;
+  z-index: 3;
+}
+.en-maze-mark {
+  width: 58px;
+  height: 58px;
+  display: grid;
+  place-items: center;
+  border-radius: 16px;
+  border: 3px dashed color-mix(in srgb, var(--en-deep) 55%, transparent);
+  background: rgba(255, 255, 255, 0.6);
+  font: 600 34px/1 'Fredoka', sans-serif;
+  color: color-mix(in srgb, var(--ink) 35%, transparent);
+}
+.en-maze-mark.is-got {
+  border: 3px solid var(--en-deep);
+  background: #f7dd94;
+  color: var(--ink);
+}
+
+/* ── 積木框 ── */
+.en-frames {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  padding-left: min(14vw, 180px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: min(32px, 4vh);
+  touch-action: manipulation;
+}
+.en-frames-row {
+  display: flex;
+  gap: min(48px, 5vw);
+  align-items: flex-end;
+}
+.en-frame {
+  position: relative;
+  width: min(190px, 19vw, 30vh);
+  aspect-ratio: 3.6 / 5.7;
+  padding: 6%;
+  border-radius: 24px;
+  background: var(--card);
+  box-shadow: 0 8px 0 var(--paper-edge);
+  touch-action: manipulation;
+}
+.en-frame svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.en-frame.is-mine {
+  box-shadow: 0 8px 0 color-mix(in srgb, var(--en-deep) 70%, var(--paper-edge)), 0 0 0 6px color-mix(in srgb, var(--en-deep) 30%, transparent);
+}
+.en-frame.is-glad {
+  background: #f2faf5;
+}
+.en-frame-pile {
+  height: min(84px, 11vh);
+  padding: 10px 18px;
+  border-radius: 20px;
+  background: color-mix(in srgb, var(--card) 80%, transparent);
+  box-shadow: 0 6px 0 var(--paper-edge);
+  touch-action: manipulation;
+}
+.en-frame-pile svg {
+  display: block;
+  height: 100%;
+  width: auto;
+}
+
+/* ── 星星挑戰題：題目旁邊一顆星（「這題比較難」的記號） ── */
+.en-star {
+  position: relative;
+  width: 100%;
+  height: 100%;
+}
+.en-star-mark {
+  position: absolute;
+  top: 3%;
+  right: 4%;
+  width: min(72px, 9vmin);
+  height: auto;
+  z-index: 3;
+}
+.en-ask-in.is-cue-little b.on {
+  font-size: 1.2em;
+}
+
+/* ── 字母牆亮起來（小驚喜） ── */
+.en-block.is-know {
+  box-shadow: 0 9px 0 color-mix(in srgb, var(--en-deep) 70%, var(--paper-edge)), 0 0 0 14px color-mix(in srgb, #f2c14e 55%, transparent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .en-maze-board {
+    transition: none;
+  }
+}
+
+/* 手機直式（家長遠端看）：只求不壞版 */
+@media (orientation: portrait) {
+  .en-steps.is-a3 {
+    gap: 6px;
+  }
+  .en-maze,
+  .en-frames {
+    padding-left: 0;
+  }
+  .en-maze-board {
+    height: auto;
+    width: 86vw;
+    max-width: none;
+    max-height: 56vh;
+  }
+  .en-maze-tray {
+    top: auto;
+    bottom: 2%;
+  }
+  .en-maze-mark {
+    width: 40px;
+    height: 40px;
+    font-size: 24px;
+  }
+  .en-frames-row {
+    gap: 3vw;
+  }
+  .en-frame {
+    width: 27vw;
+  }
+}

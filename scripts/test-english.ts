@@ -7,7 +7,7 @@ import assert from 'node:assert/strict'
 import '../src/content/lines'
 import { hasLine } from '../src/content/registry'
 import { LINES, ORDER, lessonLetter, orderFor, wordId, LESSON_LETTERS } from '../src/lessons/english/data'
-import { doneRecord, lessonGood, planFor, startedRecord, type EnglishProgress } from '../src/lessons/english/plan'
+import { PV, doneRecord, lessonGood, planFor, startedRecord, type EnglishProgress } from '../src/lessons/english/plan'
 import { makeQuiz, wrongKeys } from '../src/lessons/english/quiz-plan'
 import fs from 'node:fs'
 import { kindOf } from '../src/lessons/english/abc'
@@ -118,7 +118,11 @@ ok('T-95 同一天中途離開又回來：從離開的那一段（描字第幾�
   assert.deepEqual(rv.resume, { stage: 'trace', round: 1 })
   const rq = planFor({ idx: 0, seq: ORDER, date: d, done: true, good: false, stage: 'quiz', round: 1, answers: [{ kind: 'big', first: true }] }, d)
   assert.equal(rq.review, true)
-  assert.deepEqual(rq.resume, { stage: 'quiz', round: 1, answers: [{ kind: 'big', first: true }] })
+  // T-174 A3：舊的（沒有 pv）停在選擇題換成新骨架的玩一玩，從第 1 題重問（題目換了，舊的答案不帶）
+  assert.deepEqual(rq.resume, { stage: 'play', round: 0 })
+  // 新的進度（pv 2）停在玩一玩第 2 題：照舊接著問、答案帶著
+  const rp = planFor({ idx: 0, seq: ORDER, date: d, done: true, good: false, stage: 'play', round: 1, answers: [{ kind: 'big', first: true }], pv: PV }, d)
+  assert.deepEqual(rp.resume, { stage: 'play', round: 1, answers: [{ kind: 'big', first: true }] })
   // 複習走到「認識字母」不算（從頭）；隔天照原本的排課
   assert.equal(planFor({ idx: 0, seq: ORDER, date: d, done: true, good: true, stage: 'meet' }, d).resume, undefined)
   const next = planFor({ idx: 0, seq: ORDER, date: d, done: true, good: true, stage: 'trace', round: 1 }, '2026-11-10')
@@ -133,8 +137,11 @@ ok('T-116 複習到一半離開：同一天回來從離開的那一段接著複�
     { kind: 'big' as const, first: true },
     { kind: 'little' as const, first: false },
   ]
-  const mid = planFor({ idx: 0, seq: ORDER, date: d, done: false, good: false, stage: 'quiz', round: 2, answers }, d)
-  assert.deepEqual(mid.resume, { stage: 'quiz', round: 2, answers })
+  // T-174 A3：選擇題換成玩一玩（pv 2）；照舊從下一題接著問、答案帶著
+  const mid = planFor({ idx: 0, seq: ORDER, date: d, done: false, good: false, stage: 'play', round: 2, answers, pv: PV }, d)
+  assert.deepEqual(mid.resume, { stage: 'play', round: 2, answers })
+  // 舊的（沒有 pv）停在選擇題：換到玩一玩第 1 題（題目不一樣了，舊的答案不帶）
+  assert.deepEqual(planFor({ idx: 0, seq: ORDER, date: d, done: false, good: false, stage: 'quiz', round: 2, answers }, d).resume, { stage: 'play', round: 0 })
   // 描字那一段不帶選擇題的結果
   assert.deepEqual(planFor({ idx: 0, seq: ORDER, date: d, done: false, good: false, stage: 'trace', round: 1, answers }, d).resume, { stage: 'trace', round: 1 })
   // 選擇題的題數固定，不會因為答錯變多（T-112：最多 3 題；第一天沒有以前學過的字母，只問大寫、小寫 2 題）
@@ -224,18 +231,26 @@ ok('T-132 四線格：大寫頂線到底線、小寫從中線（上伸的從頂�
 
 // ── T-147 英文門案 A ──────────────────────────────────────
 {
-  // 寫寫看保留（家長 2026-11-14「描英文字是很重要的練習」）：舊進度停在寫寫看的，同一天回來照原本的方式接回寫寫看
+  // 寫寫看保留（家長 2026-11-14「描英文字是很重要的練習」）。T-174 A3 起寫寫看移到最後：
+  // 舊進度（沒有 pv）停在寫寫看＝單字做完了，同一天回來從新骨架的玩一玩接著上（玩完、做完、挑戰題，最後還是會寫）
   const d = '2026-11-14'
   const w = planFor({ idx: 3, seq: ORDER, date: d, done: false, good: false, stage: 'write', round: 0 }, d)
-  assert.deepEqual(w.resume, { stage: 'write', round: 0 })
-  assert.equal(startedRecord(w, null, d)?.stage, 'write')
+  assert.deepEqual(w.resume, { stage: 'play', round: 0 })
+  assert.equal(startedRecord(w, null, d)?.stage, 'play')
+  // 新的進度（pv 2）停在寫寫看：接回寫寫看
+  const w2 = planFor({ idx: 3, seq: ORDER, date: d, done: false, good: false, stage: 'write', round: 0, pv: PV }, d)
+  assert.deepEqual(w2.resume, { stage: 'write', round: 0 })
+  assert.equal(startedRecord(w2, null, d)?.stage, 'write')
   // 今天上完了又進來：review（字母遊戲時間），不管停在哪一段
   assert.equal(planFor({ idx: 3, seq: ORDER, date: d, done: true, good: true, stage: 'write', round: 0 }, d).review, true)
 }
-ok('T-147 舊進度停在寫寫看：同一天回來接回寫寫看；今天上完了再進來是字母遊戲時間')
+ok('T-147 寫寫看保留：舊進度停在寫寫看的換到玩一玩（A3 寫寫看在最後）、新的接回寫寫看；今天上完了再進來是字母遊戲時間')
 
 assert.match(fs.readFileSync('src/lessons/english/QuizParts.tsx', 'utf8'), /export const QUIZ_LOOKS: readonly QuizLook\[\] = \['bubbles', 'feed'\]/)
 ok('T-147 遊戲回合只輪泡泡、餵豆豆（拿掉找卡片）')
+// T-174 A3：玩一玩換成泡泡、餵豆豆、翻翻牌輪流（找卡片一樣不出）
+assert.match(fs.readFileSync('src/lessons/english/today-plan.ts', 'utf8'), /export const PLAY_LOOKS: readonly PlayLook\[\] = \['bubbles', 'feed', 'flip'\]/)
+ok('T-174 A3 玩一玩輪泡泡、餵豆豆、翻翻牌（不出找卡片）')
 
 // 家長 2026-11-14：拿掉「Which one starts with A?」，換成聽字找圖（Where's the apple?）
 {
@@ -267,7 +282,8 @@ ok("T-147 聽字找圖：念今天教的代表字（Where's the apple?），2 �
 {
   const d = '2026-11-14'
   const old = [{ kind: 'big' as const, first: true, heard: true }, { kind: 'little' as const, first: true, heard: true }]
-  const pl = planFor({ idx: 3, seq: ORDER, date: d, done: false, good: false, stage: 'quiz', round: 2, answers: old }, d)
+  // T-174 A3：舊的選擇題換到玩一玩重問；新的（pv 2）玩一玩照樣讀得進來
+  const pl = planFor({ idx: 3, seq: ORDER, date: d, done: false, good: false, stage: 'play', round: 2, answers: old, pv: PV }, d)
   assert.deepEqual(pl.resume?.answers, old)
   assert.equal(lessonGood([...old, { kind: 'word', first: false, heard: true }]), true)
 }
