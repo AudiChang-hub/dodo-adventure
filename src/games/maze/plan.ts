@@ -614,37 +614,33 @@ export function makeMaze(level: MazeLevel, recent: { sigs?: readonly string[]; t
     const sig = sigOf(cols, rows, links, start, goal)
     if (avoid.has(sig)) continue
     const score = miss(links, path)
-    if (best && score > best.score) continue
-    if (best && score === best.score && (!mask || score > 0)) continue
-    let items: number[] = []
-    if (extra) {
-      let placed = placeItems({ cols, rows, links }, path, extra, rnd, L.stars)
-      if (!placed) continue
-      if (mask && score === 0) {
-        // 有外形（T-180）：形狀裡格子少，鑰匙、星星隨便放常常離路很近；多放幾次，挑拿完再到終點的步數最接近方形的
-        const T = squareNorm(level).tour
-        const tourOf = (it: number[]) => bestTour({ cols, rows, links }, start, it, goal).len
-        let t = tourOf(placed)
-        for (let j = 0; j < 5; j++) {
-          const p2 = placeItems({ cols, rows, links }, path, extra, rnd, L.stars)
-          if (!p2) continue
-          const t2 = tourOf(p2)
-          if (Math.abs(t2 - T) < Math.abs(t - T)) [placed, t] = [p2, t2]
-        }
+    if (mask) {
+      // 有外形（T-180）：只收符合這一級的；符合的多找幾個（shapePicks），挑路長、岔路、轉彎、拿完東西再到終點的步數
+      // 都最接近這一級方形的那一個（形狀裡格子少，不挑的話路短、星星離路近，會比方形簡單）
+      if (score > 0) continue
+      let items: number[] = []
+      if (extra) {
+        const placed = spreadItems({ cols, rows, links }, path, extra, rnd, L.stars, squareNorm(level).tour)
+        if (!placed) continue
+        items = placed
       }
-      items = placed
-    }
-    // 有外形（T-180）：符合這一級的多找幾個（SHAPE_PICKS），挑路長、岔路、拿完東西要走的步數最接近這一級方形的那一個（不會因為形狀變簡單）
-    const gap: number = mask && score === 0 ? offNorm(level, { cols, rows, links }, path, items) : 0
-    if (best && score === 0 && best.score === 0 && gap >= best.gap) {
-      if (++fits >= SHAPE_PICKS) break
+      const gap = offNorm(level, { cols, rows, links }, path, items)
+      if (!best || gap < best.gap) best = { links, start, goal, path, items, score, gap }
+      if (++fits >= shapePicks(level) || best.gap <= SHAPE_CLOSE) break
       continue
     }
-    best = { links, start, goal, path, items, score, gap }
-    if (score === 0 && (!mask || ++fits >= SHAPE_PICKS)) break
+    if (best && score >= best.score) continue
+    let items: number[] = []
+    if (extra) {
+      const placed = placeItems({ cols, rows, links }, path, extra, rnd, L.stars)
+      if (!placed) continue
+      items = placed
+    }
+    best = { links, start, goal, path, items, score, gap: 0 }
+    if (score === 0) break
   }
-  // 有外形但找不到完全符合這一級的（測試裡每種外形各 200 個都找得到）：改出方形，難度不跟著變
-  if (mask && (!best || best.score > 0)) return makeMaze(level, recent, rnd, { ...opts, shape: 'square' })
+  // 有外形但找不到符合這一級的（測試裡每種外形各 200 個都找得到）：改出方形，難度不跟著變
+  if (mask && !best) return makeMaze(level, recent, rnd, { ...opts, shape: 'square' })
   // 理論上一定找得到；保險：一條直直的蛇形路（沒有岔路，第 9、10 級就不放鑰匙、星星）
   if (!best) {
     const links = Array<number>(cols * rows).fill(0)
@@ -720,11 +716,15 @@ function farEnd(m: Pick<Maze, 'cols' | 'rows' | 'links'>, cells: readonly number
   )
 }
 
-/** 有外形的迷宮先找幾個符合這一級的，再挑最像方形的 */
-export const SHAPE_PICKS = 8
+/**
+ * 有外形的迷宮先找幾個符合這一級的，再挑最像方形的。第 9 級以上（鑰匙、星星）格子跟方形差最多、要比的也多一樣（拿完東西的步數），多找一些。
+ * 已經很像了（差距 ≤ SHAPE_CLOSE）就不用再找。
+ */
+export const shapePicks = (level: MazeLevel) => (MAZE_LEVELS[level].extra ? 40 : 12)
+const SHAPE_CLOSE = 0.12
 
-/** 這一級方形迷宮平常的樣子（路長、岔路、拿完東西再到終點的步數，24 個的平均；固定的種子，每一級算一次） */
-const normCache = new Map<MazeLevel, { len: number; choices: number; tour: number }>()
+/** 這一級方形迷宮平常的樣子（路長、岔路、轉彎、拿完東西再到終點的步數，60 個的平均；固定的種子，每一級算一次） */
+const normCache = new Map<MazeLevel, { len: number; choices: number; turns: number; tour: number }>()
 export function squareNorm(level: MazeLevel) {
   let n = normCache.get(level)
   if (!n) {
@@ -735,12 +735,13 @@ export function squareNorm(level: MazeLevel) {
       s ^= s << 5
       return ((s >>> 0) % 1_000_000) / 1_000_000
     }
-    const N = 24
-    n = { len: 0, choices: 0, tour: 0 }
+    const N = 60
+    n = { len: 0, choices: 0, turns: 0, tour: 0 }
     for (let i = 0; i < N; i++) {
       const m = makeMaze(level, {}, rnd, { shape: 'square' })
       n.len += m.path.length / N
       n.choices += choicesOf(m.links, m.path) / N
+      n.turns += turnsOf(m.cols, m.rows, m.path) / N
       n.tour += m.tour / N
     }
     normCache.set(level, n)
@@ -748,11 +749,94 @@ export function squareNorm(level: MazeLevel) {
   return n
 }
 
-/** 跟這一級方形平常的樣子差多少（路長、岔路、拿完東西的步數，各自用比例算，加起來） */
+/**
+ * 跟這一級方形平常的樣子差多少：路長、岔路、轉彎、拿完東西再到終點的步數，各自用比例算，加起來。
+ * 比方形短（簡單）的那一邊多算一倍：形狀裡格子少，容易偏簡單，寧可挑稍微長一點的。
+ */
 function offNorm(level: MazeLevel, m: Pick<Maze, 'cols' | 'rows' | 'links'>, path: number[], items: number[]): number {
   const n = squareNorm(level)
   const tour = items.length ? bestTour(m, path[0], items, path[path.length - 1]).len : path.length - 1
-  return Math.abs(path.length - n.len) / n.len + Math.abs(choicesOf(m.links, path) - n.choices) / Math.max(1, n.choices) + Math.abs(tour - n.tour) / Math.max(1, n.tour)
+  const rel = (v: number, want: number) => (v < want ? 2 : 1) * (Math.abs(v - want) / Math.max(1, want))
+  return rel(path.length, n.len) + Math.abs(choicesOf(m.links, path) - n.choices) / Math.max(1, n.choices) + rel(turnsOf(m.cols, m.rows, path), n.turns) + (items.length ? 2 * rel(tour, n.tour) : 0)
+}
+
+/** 從 set 裡任一格出發，每一格要走幾步（走不到：-1） */
+function distFromSet(m: Pick<Maze, 'cols' | 'rows' | 'links'>, set: Iterable<number>): number[] {
+  const dist = Array<number>(m.cols * m.rows).fill(-1)
+  const q: number[] = []
+  for (const c of set) {
+    dist[c] = 0
+    q.push(c)
+  }
+  for (let i = 0; i < q.length; i++) {
+    const c = q[i]
+    for (let d = 0; d < 4; d++) {
+      if (!(m.links[c] & BIT[d])) continue
+      const nb = step(m.cols, m.rows, c, d)
+      if (nb >= 0 && dist[nb] < 0) {
+        dist[nb] = dist[c] + 1
+        q.push(nb)
+      }
+    }
+  }
+  return dist
+}
+
+/**
+ * 有外形的時候鑰匙、星星放哪（T-180）：規則跟 placeItems 一樣（離路 ≥ ITEM_OFF 格、不從起點終點岔出去、盡量是死路的盡頭、星星彼此隔 ≥ 3 格），
+ * 但一顆一顆挑「離已經要走的路最遠」的那一格（分散到不同的岔路、走到最深的地方），不是隨便放；
+ * 形狀裡格子少，隨便放的話星星常常擠在同一條岔路，拿完再到終點的步數只有方形的六、七成。
+ * 每一顆在最遠的那幾格裡隨機挑（jitter），放幾次，挑拿完再到終點的步數最接近 want（這一級方形平常的步數）的。放不下：null。
+ */
+export function spreadItems(m: Pick<Maze, 'cols' | 'rows' | 'links'>, path: number[], extra: MazeExtra, rnd: Rnd, stars: number | undefined, want: number): number[] | null {
+  const { off, root } = offPath(m, path)
+  const start = path[0]
+  const goal = path[path.length - 1]
+  const cells = Array.from({ length: m.cols * m.rows }, (_, c) => c).filter((c) => m.links[c] && off[c] >= ITEM_OFF && root[c] !== start && root[c] !== goal)
+  const ends = cells.filter((c) => degree(m.links, c) === 1)
+  const need = extra === 'key' ? 1 : (stars ?? STAR_COUNT)
+  const pool = ends.length >= need ? ends : cells
+  if (pool.length < need) return null
+  const from = new Map<number, number[]>()
+  const dist = (a: number) => {
+    if (!from.has(a)) from.set(a, distances(m, a))
+    return from.get(a)!
+  }
+  let best: { items: number[]; miss: number } | null = null
+  for (let k = 0; k < 6; k++) {
+    // 第一次最分散（每一顆都挑最遠的），之後放寬一點（最遠的 jitter 格以內隨機），步數才有得挑
+    const jitter = k === 0 ? 0 : 1 + ri(3, rnd)
+    const tree = new Set(path)
+    const out: number[] = []
+    while (out.length < need) {
+      const reach = distFromSet(m, tree)
+      const ok = pool.filter((c) => !out.includes(c) && out.every((x) => dist(x)[c] >= 3))
+      if (!ok.length) break
+      const top = Math.max(...ok.map((c) => reach[c]))
+      const c = pick(
+        ok.filter((x) => reach[x] >= top - jitter),
+        rnd,
+      )
+      out.push(c)
+      // 這一顆到路上的那一段也算「要走的路」，下一顆離它遠一點
+      for (let x = c; !tree.has(x); ) {
+        tree.add(x)
+        const r = reach[x]
+        let nx = -1
+        for (let d = 0; d < 4 && nx < 0; d++) {
+          const nb = step(m.cols, m.rows, x, d)
+          if (nb >= 0 && m.links[x] & BIT[d] && reach[nb] === r - 1) nx = nb
+        }
+        if (nx < 0) break
+        x = nx
+      }
+    }
+    if (out.length < need) continue
+    const miss = Math.abs(bestTour(m, start, out, goal).len - want)
+    if (!best || miss < best.miss) best = { items: out, miss }
+    if (miss === 0) break
+  }
+  return best ? best.items : null
 }
 
 /** 兩格的直線距離（格） */
@@ -761,18 +845,22 @@ const apart = (cols: number, a: number, b: number) => Math.hypot((a % cols) - (b
 /**
  * 每種外形在哪幾級出（T-180）。格子大小不變（平板上不比方形小），列數又被平板的高度卡住，形狀裡的格子比方形少；
  * 只列出「排得出來、而且跟這一級方形差不多難」的級：每一級每種外形用 200 個種子出，全部排得出來，
- * 而且平均的路長 ≥ 方形的 85%、岔路數跟方形差 ≤ max(0.5, 25%)、轉彎數是方形的 80%～125%（scripts/test-puzzle-maze.ts 再驗一次）。
+ * 而且平均的路長 ≥ 方形的 85%、岔路數跟方形差 ≤ max(0.5, 25%)、轉彎數是方形的 80%～125%、
+ * 收完東西再走到終點的總步數 ≥ 方形的 85%（scripts/test-puzzle-maze.ts 再驗一次）。
  * 圓、愛心、恐龍比較「空」，在列數剛升上去之前的那幾級（例如 5 列的第 7、8 級）放不下，那幾級跳過，輪到它就換下一個。
+ * 第 10～12 級（7 列、星星 3～5 顆）：總步數有上限（形狀裡 n 格的樹，收完再到終點最多 2(n−1) − 路長），方形 70 格、
+ * 圓 34、恐龍 35、車子 36、愛心 37、房子 42 格，星星再怎麼放也到不了方形的 85%（2026-12-15 驗收修正時量的：圓 0.6～0.7、房子第 11、12 級約 0.8），
+ * 這幾級跳過；魚、雲（47 格）排得到。
  */
 export const SHAPE_LEVELS: Record<ShapeId, readonly MazeLevel[]> = {
   square: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
-  heart: [5, 6, 10, 11, 12],
+  heart: [5, 6],
   fish: [4, 5, 6, 7, 8, 9, 10, 11, 12],
-  house: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
-  dino: [3, 5, 6, 10, 11, 12],
-  circle: [5, 6, 10, 11, 12],
-  car: [3, 4, 5, 6, 7, 8, 10, 11, 12],
-  cloud: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
+  house: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
+  dino: [3, 5, 6],
+  circle: [5, 6],
+  car: [3, 4, 5, 6, 7, 8],
+  cloud: [1, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
 }
 export const shapeFits = (level: MazeLevel, shape: ShapeId) => SHAPE_LEVELS[shape]?.includes(level) ?? false
 /** 要出的外形這一級放不下：照輪替的順序往後找第一個放得下的（方形一定放得下） */

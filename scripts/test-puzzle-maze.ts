@@ -8,7 +8,7 @@
 // T-171（家長 2026-12-14）：第 11、12 級格子不再變大（10×7）、星星 4、5 顆；數字小路、字母迷宮跟一般的輪流出：
 // 數字照數學課教到哪（至少 5、最多 10）、照順序踩才算、照提示走步數 = 最短；字母只用 A～H、今天英文課的字母一定在；東西越高級越多藏在岔路裡。
 // T-180（家長 2026-12-15）：一般的迷宮輪流出不同外形（愛心、魚、房子、恐龍、圓、車子、雲，方形也在裡面）：每種外形有出的每一級各 200 個，
-// 走得通、起點終點在形狀裡、形狀外面沒有路、格子不比方形小、路長岔路轉彎跟方形差不多；數字小路、字母迷宮不套外形。
+// 走得通、起點終點在形狀裡、形狀外面沒有路、格子不比方形小、路長岔路轉彎和收完東西再到終點的總步數跟方形差不多；數字小路、字母迷宮不套外形。
 import assert from 'node:assert/strict'
 import { problemsOf } from '../src/art/storybook/layout'
 import { GRID, OK_WRONGS, PUZZLE_MAX, PUZZLE_PICS, RECENT_PICS, afterPuzzle, normalizePuzzle, picOf, pickPic, puzzleRound, puzzleSkill, themeOf, trayOrder, type PuzzleLevel } from '../src/games/puzzle/plan'
@@ -748,16 +748,18 @@ function main() {
             assert.equal(steps, m.tour, '照提示走的步數 = 最短的')
           }
         }
-        // 難度跟同一級的方形差不多（平均）：路長 ≥ 80%、岔路數差 ≤ max(0.6, 30%)、轉彎數 75%～130%、也不會比方形難很多（路長 ≤ 115%）
+        // 難度跟同一級的方形差不多（平均，標準跟 plan.ts 的 SHAPE_LEVELS 註解一樣）：路長 ≥ 85%、岔路數差 ≤ max(0.5, 25%)、轉彎數 80%～125%、
+        // 收完東西再走到終點的總步數 ≥ 85%（沒有東西的級就是路長）；也不會比方形難很多（路長 ≤ 115%）
         const q = square[lv]
-        assert.ok(st.len >= 0.8 * q.len && st.len <= 1.15 * q.len, `${shape} 第 ${lv} 級平均路長 ${st.len.toFixed(1)}，方形 ${q.len.toFixed(1)}`)
-        assert.ok(Math.abs(st.choices - q.choices) <= Math.max(0.6, 0.3 * q.choices), `${shape} 第 ${lv} 級平均岔路 ${st.choices.toFixed(1)}，方形 ${q.choices.toFixed(1)}`)
-        assert.ok(st.turns >= 0.75 * q.turns && st.turns <= 1.3 * q.turns, `${shape} 第 ${lv} 級平均轉彎 ${st.turns.toFixed(1)}，方形 ${q.turns.toFixed(1)}`)
+        assert.ok(st.len >= 0.85 * q.len && st.len <= 1.15 * q.len, `${shape} 第 ${lv} 級平均路長 ${st.len.toFixed(1)}，方形 ${q.len.toFixed(1)}`)
+        assert.ok(Math.abs(st.choices - q.choices) <= Math.max(0.5, 0.25 * q.choices), `${shape} 第 ${lv} 級平均岔路 ${st.choices.toFixed(1)}，方形 ${q.choices.toFixed(1)}`)
+        assert.ok(st.turns >= 0.8 * q.turns && st.turns <= 1.25 * q.turns, `${shape} 第 ${lv} 級平均轉彎 ${st.turns.toFixed(1)}，方形 ${q.turns.toFixed(1)}`)
+        assert.ok(st.tour >= 0.85 * q.tour, `${shape} 第 ${lv} 級平均總步數 ${st.tour.toFixed(1)}，方形 ${q.tour.toFixed(1)}`)
         lines.push(`${shape}@${lv} ${g.cols}×${g.rows} ${mask.cells.length}格 路${(st.len / q.len).toFixed(2)} 岔${(st.choices - q.choices >= 0 ? '+' : '') + (st.choices - q.choices).toFixed(1)} 彎${(st.turns / q.turns).toFixed(2)} 步${(st.tour / q.tour).toFixed(2)}`)
       }
     }
     console.log(`#   ${lines.join('；')}`)
-    console.log(`ok 17 外形（T-180）：7 種外形 × 有出的每一級各 ${N} 個（共 ${total} 個）都排得出、走得通、起點終點在形狀裡而且離得夠遠、形狀外面沒有路、外框不出界、平板上一格不比方形小、路長岔路轉彎跟方形差不多`)
+    console.log(`ok 17 外形（T-180）：7 種外形 × 有出的每一級各 ${N} 個（共 ${total} 個）都排得出、走得通、起點終點在形狀裡而且離得夠遠、形狀外面沒有路、外框不出界、平板上一格不比方形小、路長岔路轉彎總步數跟方形差不多`)
   }
   {
     // 輪流：一般的迷宮走完換下一個外形（方形也在裡面）；數字小路、字母迷宮不換、也不套外形；這一級放不下的外形換成下一個放得下的
