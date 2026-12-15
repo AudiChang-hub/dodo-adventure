@@ -5,31 +5,34 @@
   width: 92%;
   height: 92%;
 }
-/* T-171：遊戲角只留幾個大卡，中間隔開（三歲不會一次點到兩張）；最下緣 2 cm 不放（TOUCH-5）。
-   T-179（家長 2026-12-15 拿掉恐龍賽跑棋）：剩迷宮、翻翻牌、積木三張，平板橫向排一排、置中，不留空格。
-   卡片照放得下的最大尺寸算：三張加兩個間距放得進選單區寬（左右各 3%），一排放得進高度 */
+/* T-171：遊戲角只留幾張大卡，中間隔開（三歲不會一次點到兩張）；最下緣 2 cm 不放（TOUCH-5）。
+   T-186：幾張排幾欄由 ./pick-grid.ts 的 cornerLayout 給（--cols、--rows；手機直式 --pcols、--prows）：
+   3 張以內一排、4 張 2×2、5～6 張兩排各 3 張（最後一排置中），不留空格。卡片照放得下的最大尺寸算：寬、高都放得進選單區 */
 .lg-pick.is-corner {
+  --cg: clamp(40px, 6cqw, 88px);
+  --rg: clamp(24px, 4cqh, 44px);
+  --card: min((94cqw - (var(--cols, 2) - 1) * var(--cg)) / var(--cols, 2), (100cqh - 88px - 24px - (var(--rows, 2) - 1) * var(--rg)) / var(--rows, 2) * 1.2);
   bottom: 88px;
-  display: grid;
-  grid-template-columns: repeat(3, auto);
+  display: flex;
+  flex-wrap: wrap;
   align-content: center;
   justify-content: center;
-  gap: clamp(24px, 4cqh, 44px) clamp(40px, 6cqw, 88px);
+  gap: var(--rg) var(--cg);
+  /* 一排剛好 --cols 張：左右留下多的寬度 */
+  padding-inline: max(0px, (94cqw - var(--cols, 2) * var(--card) - (var(--cols, 2) - 1) * var(--cg)) / 2 - 1px);
 }
 .lg-pick.is-corner .lg-pick-card {
-  width: min((94cqw - 2 * clamp(40px, 6cqw, 88px)) / 3, (100cqh - 88px - 24px) * 1.2);
+  width: var(--card);
 }
 .lg-pick.is-corner .lg-pick-card:focus-visible {
   outline: 4px solid var(--ink, #2e2a25);
   outline-offset: 6px;
 }
-/* 手機直式（只要求不跑版）：三張由上往下排一欄，卡片照高度縮 */
+/* 手機直式（只要求不跑版）：欄數換成 --pcols，卡片照寬、高縮 */
 @container (max-aspect-ratio: 1 / 1) {
   .lg-pick.is-corner {
-    grid-template-columns: auto;
-  }
-  .lg-pick.is-corner .lg-pick-card {
-    width: min(64cqw, (100cqh - 88px - 2 * clamp(24px, 4cqh, 44px) - 24px) / 3 * 1.2);
+    --card: min((94cqw - (var(--pcols, 2) - 1) * var(--cg)) / var(--pcols, 2) * 0.9, (100cqh - 88px - 24px - (var(--prows, 2) - 1) * var(--rg)) / var(--prows, 2) * 1.2);
+    padding-inline: max(0px, (94cqw - var(--pcols, 2) * var(--card) - (var(--pcols, 2) - 1) * var(--cg)) / 2 - 1px);
   }
 }
 

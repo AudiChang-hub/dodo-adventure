@@ -53,6 +53,8 @@ import '../games/order/lines'
 import '../games/listen/lines'
 // 遊戲角的蹺蹺板比輕重（家長 2026-11-17）
 import '../games/seesaw/lines'
+// T-186 挖恐龍化石
+import '../games/fossil/lines'
 
 export { def, defBridge, isBridge, line, hasLine, allLines, segments, plainText, type Speaker, type Line, type Segment } from './registry'
 

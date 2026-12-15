@@ -10,6 +10,8 @@ const PAGE = 100
 function Result({ a }: { a: Attempt }) {
   const p = phaseOf(a)
   if (p === 'teach') return <span className="chip teach">{a.metrics?.retaught ? '答錯後重教' : '新教'}</span>
+  // 沒有對錯的玩法（挖化石，T-186）：只記玩了什麼、玩多久
+  if (p === 'explore') return <span className="chip guided">{a.metrics?.done === 0 ? '玩到一半' : '玩完一次'}</span>
   if (p === 'guided') return <span className="chip guided">{a.attempts <= 1 ? '跟著點對' : `跟著點，${a.attempts} 次`}</span>
   if (a.metrics?.retaught) return <span className="chip no">錯兩次，重教</span>
   return <span className={`chip ${a.firstTryCorrect ? 'ok' : 'no'}`}>{a.firstTryCorrect ? '一次就對' : a.hintUsed ? '看了提示' : `${a.attempts} 次`}</span>

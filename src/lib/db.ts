@@ -7,8 +7,9 @@ export type StationId = 'english' | 'math' | 'mandarin' | 'draw' | 'park' | 'cod
 /**
  * 教學階段（PRD §5.8）：teach 教學卡／示範、guided 一起練、quiz 自己答。
  * 只有 quiz 會計入熟練度與難度。
+ * explore：沒有對錯的玩法（遊戲角的挖化石，T-186）：不更新熟練度、不算進 lib/concept.ts，家長區顯示「自己玩」。
  */
-export type Phase = 'teach' | 'guided' | 'quiz'
+export type Phase = 'teach' | 'guided' | 'quiz' | 'explore'
 
 /** 一題的完整作答紀錄：PRD §7 的資料模型 */
 export interface Attempt {

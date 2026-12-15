@@ -205,8 +205,8 @@ test.describe('邏輯遊戲', () => {
     const { k, c } = await setup(page, info, '選玩法', { taught: true })
     try {
       const picks = await page.evaluate(() => [...document.querySelectorAll('[data-pick]')].map((e) => e.getAttribute('data-pick')).join(','))
-      // T-171：豆豆收拾、串珠珠、拼圖等拿掉了；T-179：賽跑棋也拿掉，只剩三個大圖示，平板橫向排一排
-      c.outcome('進來是三個大圖示：迷宮、翻翻牌、積木', picks === 'maze,memory,blocks', picks)
+      // T-171：豆豆收拾、串珠珠、拼圖等拿掉了；T-179：賽跑棋也拿掉；T-186：加挖化石，四個大圖示排 2×2
+      c.outcome('進來是四個大圖示：迷宮、翻翻牌、積木、挖化石（T-186）', picks === 'maze,memory,blocks,fossil', picks)
       const boxes = await page.evaluate(() =>
         [...document.querySelectorAll('[data-pick]')].map((e) => {
           const r = e.getBoundingClientRect()

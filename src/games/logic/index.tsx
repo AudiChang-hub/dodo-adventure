@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode } from 'react'
+import { useEffect, useRef, type CSSProperties, type ReactNode } from 'react'
 import { motion } from 'motion/react'
 import { Shell } from '../Shell'
 import { go } from '../../lib/nav'
@@ -25,8 +25,10 @@ import { Hide } from '../hide/Hide'
 import { Order } from '../order/Order'
 import { Listen } from '../listen/Listen'
 import { Seesaw } from '../seesaw/Seesaw'
+import { Fossil } from '../fossil/Fossil'
+import { FossilPickArt } from '../fossil/art'
 import type { LogicGame } from '../../lib/nav'
-import { CORNER_GAMES, type CornerGame } from './pick-grid'
+import { CORNER_GAMES, cornerLayout, type CornerGame } from './pick-grid'
 import '../draw/coloring.css'
 import './logic.css'
 
@@ -66,10 +68,14 @@ export function LogicPick() {
     memory: { label: '翻翻牌', art: <MemoryPickArt /> },
     // T-162（家長 2026-11-17）：積木蓋蓋看（照圖蓋＋自由蓋）
     blocks: { label: '積木蓋蓋看', art: <BlocksPickArt /> },
+    // T-186（家長 2026-12-15）：挖恐龍化石
+    fossil: { label: '挖恐龍化石', art: <FossilPickArt /> },
   }
+  // 幾張排幾欄（logic.css 用）：不留空格
+  const grid = cornerLayout(CORNER_GAMES.length)
   return (
     <Shell station="logic" mood="idle" onExit={() => go({ name: 'home' }, { back: true })} hideHost hintText={LOGIC_PICK_HINT}>
-      <div className="draw-pick lg-pick is-corner" data-logic-pick="">
+      <div className="draw-pick lg-pick is-corner" data-logic-pick="" style={{ '--cols': grid.cols, '--rows': grid.rows, '--pcols': grid.pcols, '--prows': grid.prows } as CSSProperties}>
         {CORNER_GAMES.map((id, k) => (
           <motion.button
             key={id}
@@ -107,5 +113,6 @@ export function LogicPlay({ game }: { game: LogicGame }) {
   if (game === 'order') return <Order />
   if (game === 'listen') return <Listen />
   if (game === 'seesaw') return <Seesaw />
+  if (game === 'fossil') return <Fossil />
   return game === 'sort' ? <Sort /> : <Pattern />
 }
