@@ -4,7 +4,7 @@
 // 另外每週一章「故事時間」（莫莫在書房打開舊書，講一則經典），還有沒有故事時用的「通用章節」（12 扇魔法門＝現有 12 個主題）。
 //
 // 這個資料夾只放資料和純函式，不碰資料庫、不放畫面；決定今天播哪一章、記錄進度在 lib/story.ts。
-// 台詞的寫法和 BEATS 一樣：`|` 之後是加重的字；`{name}` 是孩子的英文名字，產生台詞時才換成 env 的名字（名字不進 repo）。
+// 台詞的寫法和 BEATS 一樣：`|` 之後是加重的字；`{name}` 是稱呼孩子的地方，產生台詞時換成 buddy（T-176：名字只存在裝置本機，不念名字）。
 import type { Speaker } from '../registry'
 import type { Band } from '../growth'
 import type { SceneKind, ThemeId } from '../themes'

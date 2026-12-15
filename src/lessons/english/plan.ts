@@ -1,5 +1,5 @@
 // 英文課的進度（家長定的規則，跟學校一樣）：
-// - 一天一個新字母。孩子認得 A、B 但還不熟，所以從 A 開始；有設孩子的英文名字（.env.local）的新帳號，名字裡的字母先上（A12）。
+// - 一天一個新字母。孩子認得 A、B 但還不熟，所以從 A 開始；家長區有填孩子的英文名字（只存在裝置本機）的新帳號，名字裡的字母先上（A12）。
 // - 同一天再進來：今天上完了就複習今天的字母（不往下走）；還沒上完（中途離開）就從離開的那一段接著上（T-95），
 //   已經做過的段落不再來一次，描字大寫描過了就只描小寫。複習也一樣：複習到一半離開，同一天回來從離開的那一段接著複習（T-116）。
 //   題目都做完了、還沒跟恐龍說完晚安就離開（慶祝、晚安道別的時候按返回）：同一天回來直接回到晚安道別（T-122），
@@ -13,7 +13,7 @@
 //   一堂的骨架換成：認字母（含打招呼）→ 描字 → 單字 → 玩一玩 3 題 → 做出來 → 星星挑戰題 → 寫寫看（PV 2）。
 // 存在 IndexedDB 的 kv（key: lesson.english），跟其他進度一樣會備份；作答紀錄另外照常寫（lib/record.ts）。
 import { getKV, setKV, today } from '../../lib/db'
-import { env } from '../../lib/env'
+import { getChildName } from '../../lib/child-name'
 import { ORDER, orderFor } from './data'
 
 export const KV_KEY = 'lesson.english'
@@ -82,8 +82,8 @@ export function resumeStage(p: Pick<EnglishProgress, 'stage' | 'round' | 'pv'>):
   return { stage: to, round: same ? (p.round ?? 0) : 0, same }
 }
 
-/** 新帳號的字母順序：孩子的英文名字（只在 .env.local，不進 repo）裡的字母先，沒設就 A→Z */
-export const nameOrder = () => orderFor(env('VITE_CHILD_NAME_EN'))
+/** 新帳號的字母順序：孩子的英文名字（家長區填的，只存在裝置本機，lib/child-name.ts）裡的字母先，沒填就 A→Z */
+export const nameOrder = () => orderFor(getChildName().en)
 
 /** 錯很多：第一次就答對的不到一半 */
 export const goodEnough = (right: number, total: number) => total === 0 || right / total >= 0.5

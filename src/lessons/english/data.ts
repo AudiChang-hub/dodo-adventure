@@ -114,7 +114,7 @@ export const LESSON_LETTERS: LessonLetter[] = [...ORDER].map((L) => {
 
 /**
  * 一輪字母的順序（A12）：孩子英文名字裡的字母先上（照名字裡出現的順序、不重複），其他的再照 A→Z 補上。
- * 名字只從 .env.local 的 VITE_CHILD_NAME_EN 讀（plan.ts 的 nameOrder），不寫進 repo；沒設名字就是 A→Z。
+ * 名字是家長區填的、只存在裝置本機（lib/child-name.ts，plan.ts 的 nameOrder 讀），不進 repo 也不進打包；沒填就是 A→Z。
  */
 export function orderFor(name: string | null | undefined): string {
   const first = [...new Set((name ?? '').toUpperCase().replace(/[^A-Z]/g, ''))].join('')

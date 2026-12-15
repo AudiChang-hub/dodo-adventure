@@ -9,8 +9,11 @@ import { enTodayOf, type EnSkip, type Heard } from '../src/screens/story/en-page
 import { ZH_RUN_MAX, zhRunKV, zhRunToday } from '../tests/ai-toddler/lib/zh-run'
 import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
+import { privateWordsFromEnv } from './story/rules'
 import { ZH_TEXTS, hanCount, linePics, longOf, plain, questionsOf, readPics, talkFor, talkOf, type ZhText } from '../src/lessons/chinese/data'
 import { FAR, GLYPH_START, NEAR_MAX, afterGlyph, charOf, glyphPool, glyphQuestion, glyphSim, needsDemo, type GlyphQuestion, type GlyphState } from '../src/lessons/chinese/match'
+/** 孩子的名字和私人字詞（.env.local；沒有這個檔就是空的） */
+const PRIVATE = privateWordsFromEnv()
 
 /** 固定的亂數（同一個 seed 每次一樣） */
 const rng = (seed: number) => {
@@ -550,8 +553,8 @@ function main() {
       assert.ok(x.long && x.lines === L && x.parentTip === t.parentTip)
       assert.deepEqual(questionsOf(x, new Set([t.day])), questionsOf(t, new Set([t.day])), `${where}：選圖題跟短版一樣`)
       assert.equal(readPics(x).length, L.length)
-      // 不能出現孩子的名字（課文裡的人都是故事裡的人）
-      assert.ok(!/孩子/.test(L.join('') + k!.q + k!.a), `${where}：出現孩子的名字`)
+      // 不能出現孩子的名字（課文裡的人都是故事裡的人）：名字只在 .env.local（沒有就不檢查），不寫進 repo
+      for (const p of PRIVATE) assert.ok(!(L.join('') + k!.q + k!.a).includes(p), `${where}：出現孩子的名字或私人字詞`)
     }
     assert.equal(longOf(ZH_TEXTS.find((t) => !t.linesLong)!), null, '沒有加長版的篇：用短版')
     console.log(`ok 16 加長版課文 ${longs.length} 篇（第 ${longs.map((t) => t.day).join('、')} 篇）：5～6 行、45～60 字、一行最多 10 字、紅字詞和選圖題跟短版一樣、有順序或原因、多一題順序或為什麼、字都有字形資料`)

@@ -119,13 +119,11 @@ const CHECKS = [
     cmd: ['node', 'scripts/verify.mjs', '--audio-check'],
     check: (s) => {
       const m = /missing (\d+), untimed (\d+), stale (\d+)/.exec(s)
-      // worktree 沒有 .env.local：孩子的名字變成預設的 buddy，台詞跟音檔對不上（從主 repo 複製一份，不進 git）
-      const env = fs.existsSync(path.join(root, '.env.local')) ? '' : '；這個資料夾沒有 .env.local，名字變成 buddy，從主 repo 複製一份'
       // 中文課文、中文數數的音檔 2026-11-03 拿掉：public/audio 底下不能再有 zh-lesson、zh-math（單字三明治的 zh/ 要留著）
       const zh = /zh dirs: (\d+)/.exec(s)?.[1]
       return {
         ok: !!m && m[1] === '0' && m[2] === '0' && zh === '0',
-        key: m ? `缺 ${m[1]}、沒時間軸 ${m[2]}（多出來的舊檔 ${m[3]}）、中文課文／數數音檔資料夾 ${zh ?? '?'}${m[1] !== '0' ? env : ''}` : '沒有結果',
+        key: m ? `缺 ${m[1]}、沒時間軸 ${m[2]}（多出來的舊檔 ${m[3]}）、中文課文／數數音檔資料夾 ${zh ?? '?'}` : '沒有結果',
       }
     },
   },

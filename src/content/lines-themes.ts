@@ -5,12 +5,11 @@
 //
 // 12 個主題已經轉成通用章節（content/story/evergreen.ts）：key 還是 theme.<id>.title／intro／stop.<i>／end，
 // 文字也一樣，所以字幕和音檔都跟轉換前相同（scripts/check-story-themes.ts 比對）。
-// 故事的台詞 key 是 story.<章 id>.<位置>；`{name}` 在這裡換成孩子的英文名字（env，名字不進 repo）。
-import { CHILD_EN } from '../lib/env'
+// 故事的台詞 key 是 story.<章 id>.<位置>；`{name}` 在這裡換成 buddy（T-176：名字只存在裝置本機，語音念不出來）。
 import { def } from './registry'
 import { allChapters, chapterLines } from './story'
 
-for (const ch of allChapters()) for (const [key, speaker, en] of chapterLines(ch)) def(key, speaker, en.replaceAll('{name}', CHILD_EN))
+for (const ch of allChapters()) for (const [key, speaker, en] of chapterLines(ch)) def(key, speaker, en.replaceAll('{name}', 'buddy'))
 
 // 我的故事書（screens/StoryBook.tsx）
 def('story.house.hello', 'dodo', 'Welcome back to the Magic House!')

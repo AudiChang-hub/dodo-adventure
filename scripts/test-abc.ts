@@ -66,7 +66,7 @@ assert.deepEqual(
 ok('26 個字母都有教過、真的是這個字母開頭的字（X 只配 x-ray）')
 
 // ── 隨機 200 種進度：不出沒學過的、選項 2～3 個 ──
-const names = ['', 'Ben', '孩子', 'Zoe', 'Max', 'Quinn', 'Ivy', 'Otto']
+const names = ['', 'Ben', 'Leo', 'Zoe', 'Max', 'Quinn', 'Ivy', 'Otto']
 let rounds = 0
 let boards = 0
 for (let k = 0; k < 200; k++) {

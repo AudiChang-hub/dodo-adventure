@@ -5,7 +5,7 @@ import { wordId } from '../../content/letters'
 import { isQuiz, type Attempt } from '../../lib/db'
 import { setUnknown, useUnknownWords, wasTaught } from '../../lib/words'
 import { requestSync } from '../../lib/sync'
-import { CHILD_ZH } from '../../lib/env'
+import { DEFAULT_ZH, useChildName } from '../../lib/child-name'
 import type { ParentData } from './data'
 import './words.css'
 
@@ -82,6 +82,7 @@ function WordTile({ w, unknown, taught, readOnly }: { w: Word; unknown: boolean;
  * 這台裝置的勾選存在 kv（重置學習進度會保留），同步時備份到雲端；看雲端資料時只能看、不能改。
  */
 export function WordList({ d }: { d: ParentData }) {
+  const kid = useChildName().zh || DEFAULT_ZH
   const local = useUnknownWords()
   const cloud = d.source === 'cloud'
   const flags = useMemo(() => (cloud ? new Map(Object.entries(d.unknownWords ?? {})) : local), [cloud, d.unknownWords, local])
@@ -101,7 +102,7 @@ export function WordList({ d }: { d: ParentData }) {
     <>
       <h2>單字清單</h2>
       <p className="sub">
-        {CHILD_ZH}在 App 裡會看到、會被考到的英文單字，依層級排列。勾了「他不認得」的字，就不會再當例子或錯的選項，也不會在點錯時唸它的名字；如果它是要學的字，會先重新教一次（看圖、聽名字），才會考。
+        {kid}在 App 裡會看到、會被考到的英文單字，依層級排列。勾了「他不認得」的字，就不會再當例子或錯的選項，也不會在點錯時唸它的名字；如果它是要學的字，會先重新教一次（看圖、聽名字），才會考。
       </p>
 
       <div className="grid">

@@ -1,13 +1,7 @@
 // 把所有台詞拆成要產生的音檔清單（感嘆詞、鋪陳段、加重的目標字各自一段），交給 gen_audio.py
-import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs'
+import { writeFileSync, mkdirSync } from 'node:fs'
 
-for (const f of ['.env', '.env.local']) {
-  if (!existsSync(f)) continue
-  for (const row of readFileSync(f, 'utf8').split(/\r?\n/)) {
-    const m = row.match(/^\s*([A-Z0-9_]+)\s*=\s*(.*)\s*$/)
-    if (m) process.env[m[1]] = m[2]
-  }
-}
+// 以前會先讀 .env.local（台詞裡的孩子名字）。T-176 起台詞一律叫孩子 buddy，名字只存在裝置本機，這裡不再讀 .env
 
 const { allLines, segments, line } = await import('../src/content/lines')
 const { clipName, segmentVoice, segmentFx, segmentGap, BRIDGE_GAP_MS } = await import('../src/lib/clip')

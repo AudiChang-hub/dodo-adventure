@@ -1,11 +1,11 @@
 // 學習引擎的台詞（第二批・工作線 A）：孩子 教豆豆、程度校準、功文式小練習
-import { CHILD_EN } from '../lib/env'
 import { def, hasLine, type Speaker } from './registry'
 import { LETTERS } from './letters'
 import { VOCAB } from './vocab'
 import { COLORS, SHAPES } from './park'
 
-const N = CHILD_EN
+// 稱呼孩子一律用 buddy（T-176）：名字只存在裝置本機，語音念不出來
+const N = 'buddy'
 const NUM = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen', 'twenty']
 const SPEAKERS: Speaker[] = ['dodo', 'bobo', 'momo']
 

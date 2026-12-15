@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState, useSyncExternalStore, type Keyboard
 import { useHold } from '../../ui/Hold'
 import { useSync, syncConfigured } from '../../lib/sync'
 import { resetCounts, resetLearning, type ResetCounts, type ResetStep } from '../../lib/reset'
-import { CHILD_ZH } from '../../lib/env'
+import { DEFAULT_ZH, useChildName } from '../../lib/child-name'
 import './reset.css'
 
 /** 按住多久才重置 */
@@ -85,6 +85,7 @@ function HoldToReset({ disabled, onDone }: { disabled: boolean; onDone: () => vo
 }
 
 export function ResetCard() {
+  const kid = useChildName().zh || DEFAULT_ZH
   const sync = useSync()
   const online = useOnline()
   const [open, setOpen] = useState(false)
@@ -139,7 +140,7 @@ export function ResetCard() {
     <div className="card reset-card">
       <h3>重置學習進度</h3>
       <p className="sub" style={{ marginTop: 0, marginBottom: 14 }}>
-        家長自己試玩過的話，交給{CHILD_ZH}之前清乾淨：作答紀錄、熟練度、收集的朋友和貼紙都會歸零，下次打開就是第一次玩、從頭教起。家長設定會留著。
+        家長自己試玩過的話，交給{kid}之前清乾淨：作答紀錄、熟練度、收集的朋友和貼紙都會歸零，下次打開就是第一次玩、從頭教起。家長設定會留著。
       </p>
       {!open && (
         <button type="button" className="btn reset-open" onClick={() => setOpen(true)}>
