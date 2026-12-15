@@ -243,16 +243,6 @@ export class PathTracker {
   }
 
   /**
-   * 放手時補到哪裡（null：不補）：這一段描到 pass（英文課 1/3，T-139）以上，補到這一段的結尾（T-183 驗收修正）。
-   * 一筆畫的字只補到下一個以前分筆的地方，綠點停在那裡等他接著描；還沒描到的段不會一次補完。
-   * 沒有分段的（以前就是一筆、或沒開 joints）這一段就是整筆，跟以前「整筆描到三分之一就補滿」一樣。
-   */
-  liftTo(pass: number): number | null {
-    if (this.progress <= 0 || this.done) return null
-    return this.partRatio >= pass ? this.part.to : null
-  }
-
-  /**
    * 從以前第二筆的起點下筆（T-183）：B 直線描到底、放手，從左上角下筆 → 跳過沿原路往上的那一段；
    * d 圓描完放手，從頂線下筆 → 跳過往上的那一段。要先描到折回的地方才可以跳（半路按別的地方不會亂跳）。
    */

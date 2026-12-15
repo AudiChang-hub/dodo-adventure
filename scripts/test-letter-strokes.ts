@@ -11,6 +11,7 @@ import { check, endOf, installSvgShim, pts, segs, startOf, zoneOf, type P, type 
 import { GLYPHS } from '../src/games/draw/glyphs'
 import { LESSON_LETTERS, LOWER } from '../src/lessons/english/data'
 import { PathTracker } from '../src/games/draw/track'
+import { PASS, liftOf } from '../src/lessons/english/trace-lift'
 
 let n = 0
 const ok = (name: string) => console.log(`ok ${++n} ${name}`)
@@ -161,7 +162,8 @@ ok(`一筆畫的 ${ONE.length} 個字母：一筆描下去就描完（手抖 5 �
 // （用 findJoints 找到的轉角、折回切開；沿原路折回的那一段不算，從以前那一筆的起點算起），每一段照樣檢查起點、方向，不放寬。
 // 下面是 T-153 的標準原封不動搬過來，只有這幾個是這次刻意改的：
 //   B：以前第二筆裡本來就有「回到直線中間再往右」，現在切成兩段，第二筆的終點 BL 檢查在最後一段；
-//   G：橫改成彎接著往左寫（以前提筆從中間往右），待家長對照學校；
+//   G：橫改成彎接著往左寫（以前提筆從中間往右），待家長對照學校；第二筆從 MC 往右改成 MR 往左，PM 2026-12-15 同意
+//      （G 改成一筆畫，順序本來就會變，而且 G 已經標成待家長對照）；
 //   R：斜腳從直線（28, 72）接著寫，不提筆（以前從 50, 72 另起一筆），起點在 ML；
 //   k：斜線寫到直線旁邊再往右下（轉角在 36, 89，以前第三筆從斜線中間 44, 84 起筆），起點在 BL。
 const PARTS: Record<string, S[]> = {
@@ -380,12 +382,13 @@ ok('寬容度不比以前嚴：轉角、折回的地方放手接得上；從以�
 
 // ── 4. 描到三分之一放手就補（T-139）：一筆畫的字照每一段算，不比以前寬（T-183 驗收修正）──────────
 // 以前 M 分四筆，每一筆都要描到三分之一放手才補滿那一筆；改成一筆以後，整個 M 描到三分之一放手就補完整個字，寬太多。
-// 放手補到哪裡是 PathTracker.liftTo（Trace.tsx 的 onUp 照它補），這裡模擬放手：照 liftTo 補到那裡。
-const PASS = 1 / 3
+// 放手的判定是 trace-lift.ts 的 liftOf，Trace.tsx 的 onUp 就是照它補（fill）、停在轉折（joint）；
+// 這裡模擬放手：照 liftOf 補到那裡（Trace.tsx 的 fillRest 補完也是把進度設到 to）。
 function lift(t: PathTracker) {
-  const to = t.liftTo(PASS)
-  if (to !== null) t.progress = to
-  return to
+  const r = liftOf(t)
+  if (r?.kind !== 'fill') return null
+  t.progress = r.to
+  return r.to
 }
 /** 改成一筆（或少筆）的字母裡，有轉角、折回的那幾筆 */
 const JOINED = Object.keys(PARTS).flatMap((c) => lined(c).map((d) => ({ c, d })).filter(({ d }) => track(d).joints.length > 0))

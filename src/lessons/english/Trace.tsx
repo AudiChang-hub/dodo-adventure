@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import { Ink, type InkHandle } from '../../games/draw/Ink'
-import { HELP_MS, LIFT_FINISH, PathTracker, PX_PER_MM, SNAP_MM, samplePath, type P2 } from '../../games/draw/track'
+import { HELP_MS, PathTracker, PX_PER_MM, SNAP_MM, samplePath, type P2 } from '../../games/draw/track'
 import { GoalStar, RainbowDef, RestGuide, ResumeDot } from '../../games/draw/TraceFx'
+import { PASS, liftOf } from './trace-lift'
 import { HandArt, PenArt, easeInOut, tween } from '../../games/Demo'
 import { Sparkles } from '../../ui/Sparkles'
 import { useIdle } from '../../games/idle'
@@ -77,13 +78,6 @@ const NEAT_OFF = 0.75
 /** 作答紀錄（熟練）的門檻：不變，而且要自己描完、中間沒有「沒描上」那一次（回饋寬鬆、熟練照樣嚴格） */
 const GOOD_OFF = 0.4
 
-/**
- * 描到這一筆的三分之一就放手，算過關（T-139，盲測 61ee1cf：描大 S 描到四成左右就放手，以前走「沒描好」→ You drew it! →
- * 筆帶著描完，平平地帶過、沒有彩虹，接著又是小 s 的示範；他說「一直畫都不知道對不對，好久喔」「我畫了好多次，還是不知道對不對」離開）。
- * 英文描字比共用的 LIFT_FINISH（60%，數學寫數字也用）寬：從綠點沿著跑道描到第一顆小星星再放手，剩下的很快補滿（fillRest）、
- * 彩虹、Great writing!，跟自己描完一樣慶祝。作答紀錄照樣嚴格：沒描到 LIFT_FINISH 就放手的不算描好（short）。
- */
-const PASS = 1 / 3
 /** 跑道上的小星星（T-139）：描到就亮、叮一聲，一筆畫下去看得到自己描到哪裡；第一顆就是過關的地方（PASS） */
 const MILES = [PASS, 2 / 3]
 /** 這一筆夠長（取樣點數）才放小星星：短短的一橫放兩顆會擠在一起 */
@@ -691,14 +685,13 @@ export function Trace({
     inkLen.current = 0
     inkLast.current = null
     const open = !!t && !t.done && !busy.current && phase.current === 'turn'
-    // 描到這一段的三分之一以上放手補到哪裡（track.ts 的 liftTo）：沒分段的字就是整筆；
-    // 一筆畫的字母（T-183 驗收修正）照以前分筆的地方一段一段算，只補到這一段的結尾，綠點停在那裡等他接著描
-    const fill = open && drawing.current ? t.liftTo(PASS) : null
-    if (open && fill !== null) {
+    // 放手的判定在 trace-lift.ts（liftOf，測試測的也是它）：這一段描到三分之一以上補到這一段的結尾；停在轉折的地方不算沒描好
+    const lift = open && drawing.current ? liftOf(t) : null
+    if (open && lift?.kind === 'fill') {
       // 描到三分之一以後放手：補滿、算描完、照樣慶祝（T-139；T-101 起是描到大部分）。沒到 LIFT_FINISH 的作答紀錄不算描好
-      if (t.partRatio < LIFT_FINISH) short.current = true
-      void fillRest(t, fill)
-    } else if (open && drawing.current && t.progress > 0 && t.atJoint) {
+      if (lift.short) short.current = true
+      void fillRest(t, lift.to)
+    } else if (open && lift?.kind === 'joint') {
       // 停在轉角、折回的地方放手（T-183，一筆畫的字母）：以前這裡是一筆的結尾，不算沒描好；
       // 綠點留在這裡（ResumeDot），從這裡接著描、或從以前第二筆的起點下筆都接得上（track.ts 的 skipTo）
       bump()
