@@ -378,6 +378,101 @@ const near = (a: P, b: P, r = 4) => Math.hypot(a.x - b.x, a.y - b.y) < r
 }
 ok('寬容度不比以前嚴：轉角、折回的地方放手接得上；從以前第二筆的起點下筆也接得上；描到一段的三分之一算那一段描到')
 
+// ── 4. 描到三分之一放手就補（T-139）：一筆畫的字照每一段算，不比以前寬（T-183 驗收修正）──────────
+// 以前 M 分四筆，每一筆都要描到三分之一放手才補滿那一筆；改成一筆以後，整個 M 描到三分之一放手就補完整個字，寬太多。
+// 放手補到哪裡是 PathTracker.liftTo（Trace.tsx 的 onUp 照它補），這裡模擬放手：照 liftTo 補到那裡。
+const PASS = 1 / 3
+function lift(t: PathTracker) {
+  const to = t.liftTo(PASS)
+  if (to !== null) t.progress = to
+  return to
+}
+/** 改成一筆（或少筆）的字母裡，有轉角、折回的那幾筆 */
+const JOINED = Object.keys(PARTS).flatMap((c) => lined(c).map((d) => ({ c, d })).filter(({ d }) => track(d).joints.length > 0))
+{
+  assert.ok(JOINED.length >= 27, `有轉角、折回的筆至少 27 筆（${JOINED.length}）`)
+  const bad: string[] = []
+  for (const { c, d } of JOINED) {
+    const t = track(d)
+    drag(t, finger(d, 0, 0.36))
+    assert.ok(t.ratio >= PASS, `${c} 要描到整筆的三分之一以上（${t.ratio}）`)
+    lift(t)
+    if (t.done) bad.push(c)
+  }
+  assert.deepEqual(bad, [], `整筆只描三分之一就放手，不能補完整個字：${bad.join(' ')}`)
+
+  // M 寫明白：整個 M 描三分之一放手，只補到這一段的結尾，後面的斜下、斜上、右豎都還沒描
+  const d = lined('M')[0]
+  const t = track(d)
+  drag(t, finger(d, 0, 0.36))
+  lift(t)
+  assert.ok(!t.done, 'M 整個字描三分之一放手不能算描完')
+  assert.ok(t.progress < t.joints[1].at, `M 整個字描三分之一放手，不能補過斜下的那一段（補到 ${t.progress}）`)
+}
+ok('一筆畫的字母：整個字只描三分之一就放手，不能判定完成（以前每一筆都要描到三分之一）')
+
+{
+  // 每一段各描三分之一（多一點點）就放手：補到這一段的結尾，接著描下一段，最後描完
+  for (const { c, d } of JOINED) {
+    const t = track(d)
+    const n = t.samples.length - 1
+    let lifts = 0
+    while (!t.done) {
+      const { from, to } = t.part
+      const goal = from + Math.ceil((to - from) * 0.36)
+      assert.ok(drag(t, finger(d, t.progress / n, goal / n)), `${c} 從綠點（${t.progress}）接著描要接得上`)
+      assert.ok(t.progress >= from + (to - from) * PASS, `${c} 這一段（${from}～${to}）要描到三分之一，停在 ${t.progress}`)
+      const at = lift(t)
+      assert.ok(at !== null, `${c} 這一段（${from}～${to}）描到三分之一放手要補`)
+      assert.ok(at === to, `${c} 只補到這一段的結尾 ${to}（補到 ${at}）`)
+      assert.ok(++lifts <= 12, `${c} 放手太多次`)
+    }
+    assert.ok(lifts >= 2, `${c} 有轉角、折回的字要分段補（放手 ${lifts} 次）`)
+  }
+}
+ok('一筆畫的字母：每一段各描三分之一放手，一段一段補，可以描完')
+
+{
+  // 補到哪裡照以前分筆的地方（不比以前嚴、也不比以前寬）：
+  // e 以前就是一筆（橫接著繞圈的轉角不是以前的接縫）：描三分之一放手照舊補完
+  const de = lined('e')[0]
+  const te = track(de)
+  drag(te, finger(de, 0, 0.36))
+  lift(te)
+  assert.ok(te.done, 'e 描三分之一放手照舊補完')
+  // B：以前第二筆（左上角 → 上面的彎 → 回到直線中間 → 下面的彎）描到三分之一放手就補完；中間回到直線的折回不分段
+  const dB = lined('B')[0]
+  const tB = track(dB)
+  const back = tB.joints[0]
+  drag(tB, finger(dB, 0, back.at / (tB.samples.length - 1)))
+  assert.equal(tB.penDown(tB.samples[back.to!]), 'go', 'B 從左上角下筆接得上')
+  const nB = tB.samples.length - 1
+  for (const p of finger(dB, back.to! / nB, (back.to! + Math.ceil((nB - back.to!) * 0.36)) / nB)) tB.feed(p)
+  lift(tB)
+  assert.ok(tB.done, 'B 以前第二筆描三分之一放手要補完')
+  // a、d：圓（以前第一筆）描到三分之一放手，補到圓的結尾；直線（以前第二筆）從頂端下筆
+  for (const c of ['a', 'd']) {
+    const d = lined(c)[0]
+    const t = track(d)
+    const k = t.joints[0]
+    const n = t.samples.length - 1
+    drag(t, finger(d, 0, Math.ceil(k.from! * 0.36) / n))
+    assert.equal(lift(t), k.from, `${c} 圓描三分之一放手，補到圓的結尾`)
+    assert.equal(drag(t, [t.samples[k.at], t.samples[k.at + 3]]), 'go', `${c} 從頂端下筆接得上`)
+  }
+  // u：以前第一筆是往下、繞過來、往上推回中線（到折回的點為止）；只描到繞過來那一段的三分之一不夠
+  const du = lined('u')[0]
+  const tu = track(du)
+  const ku = tu.joints[0]
+  const nu = tu.samples.length - 1
+  drag(tu, finger(du, 0, Math.ceil(ku.from! * 0.36) / nu))
+  assert.equal(lift(tu), null, 'u 只描到以前第一筆的四分之一，放手不補')
+  const tu2 = track(du)
+  drag(tu2, finger(du, 0, Math.ceil(ku.at * 0.36) / nu))
+  assert.equal(lift(tu2), ku.at, 'u 描到以前第一筆的三分之一放手，補到中線')
+}
+ok('補到哪裡照以前分筆的地方：e 照舊一筆、B 中間不分段、a d 圓是一段、u 往上推回中線是第一筆')
+
 {
   // 一筆畫的字：結尾不能停在起點旁邊（終點星星看得到），也不能超出描字板
   for (const c of ONE) {

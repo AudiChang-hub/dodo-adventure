@@ -81,22 +81,26 @@ function bend(a: P2, b: P2, c: P2, d: P2) {
   return l < 1e-9 ? 0 : (Math.acos(Math.max(-1, Math.min(1, (ux * vx + uy * vy) / l))) * 180) / Math.PI
 }
 
+/** 第 i 個取樣點轉了幾度（前後各 2 個取樣點量方向） */
+function turnAt(s: P2[], i: number) {
+  const n = s.length - 1
+  if (i < 2 || i > n - 2) return 0
+  const ax = s[i].x - s[i - 2].x
+  const ay = s[i].y - s[i - 2].y
+  const bx = s[i + 2].x - s[i].x
+  const by = s[i + 2].y - s[i].y
+  const la = Math.hypot(ax, ay)
+  const lb = Math.hypot(bx, by)
+  if (la < 1e-6 || lb < 1e-6) return 180
+  return (Math.acos(Math.max(-1, Math.min(1, (ax * bx + ay * by) / (la * lb)))) * 180) / Math.PI
+}
+
 /** 從取樣點找出一筆裡面的轉角、折回（取樣點要等距，samplePath） */
 export function findJoints(s: P2[]): Joint[] {
   const n = s.length - 1
   if (n < 6) return []
   const step = Math.hypot(s[1].x - s[0].x, s[1].y - s[0].y) || 1
-  const turn = (i: number) => {
-    if (i < 2 || i > n - 2) return 0
-    const ax = s[i].x - s[i - 2].x
-    const ay = s[i].y - s[i - 2].y
-    const bx = s[i + 2].x - s[i].x
-    const by = s[i + 2].y - s[i].y
-    const la = Math.hypot(ax, ay)
-    const lb = Math.hypot(bx, by)
-    if (la < 1e-6 || lb < 1e-6) return 180
-    return (Math.acos(Math.max(-1, Math.min(1, (ax * bx + ay * by) / (la * lb)))) * 180) / Math.PI
-  }
+  const turn = (i: number) => turnAt(s, i)
   /** 以 c 為中心前後對稱重疊幾個點 */
   const mirror = (c: number) => {
     let k = 0
@@ -139,6 +143,37 @@ export function findJoints(s: P2[]): Joint[] {
 }
 
 /**
+ * 描到三分之一放手補到哪裡（T-183 驗收修正）：以前分筆的地方。一筆畫的字照這些地方切段，每一段跟以前的一筆一樣，
+ * 描到這一段的三分之一放手才補到這一段的結尾；整個字描三分之一放手不能補完（以前 M 四筆，每一筆都要描到三分之一）。
+ * - 轉角（M、V、W、Z、L、K、k、G）：以前在這裡提筆另起一筆。轉角後面接的是彎（e 的橫接著繞圈）不算：e 以前就是一筆；
+ * - 折回的點（B 直線寫到底、u 推回中線）：以前第一筆在這裡結束；
+ * - to（可以從 to 接著描的，B、M、b、h…回到左上角或中線）：以前第二筆從這裡開始，沿原路往回的那一段自己一段；
+ * - from（圓接上直線有一個折角的，a、d、g、q）：以前第一筆（圓）在這裡結束，往上推的那一段自己一段；
+ *   u 繞過來順順地往上推，沒有折角：往上推回中線也是以前的第一筆，不切；
+ * - 折回到前面寫過的線上（B 的中間回到直線）：以前就在同一筆裡面，不切。
+ */
+function fillStops(s: P2[], joints: Joint[]): number[] {
+  const n = s.length - 1
+  const out: number[] = []
+  for (const j of joints) {
+    if (j.kind === 'corner') {
+      // 轉角後面是直的（線）才算以前的接縫；前後 2 個取樣點還在轉角裡，從第 4 個開始量
+      const after = Array.from({ length: 4 }, (_, k) => turnAt(s, Math.min(n, j.at + 4 + k)))
+      if (Math.max(...after) < 5) out.push(j.at)
+      continue
+    }
+    if (s.slice(0, Math.max(0, j.from! - 3)).some((p) => dist(p, s[j.at]) <= BACK_TOL)) continue
+    out.push(j.at)
+    if (j.skip?.includes('to')) out.push(j.to!)
+    let kink = 0
+    // 量到折回的點前 2 個取樣點為止（再過去就量到折回本身）
+    for (let i = j.from!; i < j.at - 2; i++) kink = Math.max(kink, turnAt(s, i))
+    if (kink > SKIP_DEG) out.push(j.from!)
+  }
+  return out
+}
+
+/**
  * 描線進度：筆只能「往前推」進度，而且要在路徑附近才算。
  * 同時記錄每個筆點離路徑多遠，作為運筆穩定度的指標。
  * joints（英文課描字母，T-183）：認得一筆裡面的轉角、折回（findJoints），在那裡放手、從以前第二筆的起點下筆都接得上；
@@ -151,6 +186,8 @@ export class PathTracker {
   joints: Joint[] = []
   /** 分段的地方（轉角、折回的頭尾，不含頭尾兩端），由小到大 */
   private cuts: number[] = []
+  /** 描到三分之一放手補到的地方（以前分筆的地方，fillStops），由小到大 */
+  private stops: number[] = []
   private devSum = 0
   private devN = 0
   private off = 0
@@ -167,6 +204,8 @@ export class PathTracker {
       const n = this.samples.length - 1
       const cuts = this.joints.flatMap((j) => (j.kind === 'back' ? [j.from!, j.at, j.to!] : [j.at])).filter((c) => c > 2 && c < n - 2)
       this.cuts = [...new Set(cuts)].sort((a, b) => a - b)
+      const stops = fillStops(this.samples, this.joints).filter((c) => c > 2 && c < n - 2)
+      this.stops = [...new Set(stops)].sort((a, b) => a - b)
     }
   }
 
@@ -186,21 +225,31 @@ export class PathTracker {
     return this.cuts.some((c) => this.progress >= c - 3 && this.progress <= c + 8)
   }
 
-  /** 現在描的這一段（兩個轉折之間；沒有轉折就是整筆） */
+  /** 現在描的這一段（以前分筆的地方之間，fillStops；沒有就是整筆） */
   get part(): { from: number; to: number } {
     const n = this.samples.length - 1
     let from = 0
-    for (const c of this.cuts) {
+    for (const c of this.stops) {
       if (c > this.progress) return { from, to: c }
       from = c
     }
     return { from, to: n }
   }
 
-  /** 這一段描了多少（以前每一筆描到三分之一放手就補滿，T-139；一筆畫的字照每一段算，不比以前嚴） */
+  /** 這一段描了多少（以前每一筆描到三分之一放手就補滿，T-139；一筆畫的字照每一段算，跟以前一樣） */
   get partRatio(): number {
     const { from, to } = this.part
     return to > from ? (this.progress - from) / (to - from) : 1
+  }
+
+  /**
+   * 放手時補到哪裡（null：不補）：這一段描到 pass（英文課 1/3，T-139）以上，補到這一段的結尾（T-183 驗收修正）。
+   * 一筆畫的字只補到下一個以前分筆的地方，綠點停在那裡等他接著描；還沒描到的段不會一次補完。
+   * 沒有分段的（以前就是一筆、或沒開 joints）這一段就是整筆，跟以前「整筆描到三分之一就補滿」一樣。
+   */
+  liftTo(pass: number): number | null {
+    if (this.progress <= 0 || this.done) return null
+    return this.partRatio >= pass ? this.part.to : null
   }
 
   /**

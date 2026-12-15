@@ -691,18 +691,17 @@ export function Trace({
     inkLen.current = 0
     inkLast.current = null
     const open = !!t && !t.done && !busy.current && phase.current === 'turn'
-    if (open && drawing.current && t.progress > 0 && t.atJoint) {
+    // 描到這一段的三分之一以上放手補到哪裡（track.ts 的 liftTo）：沒分段的字就是整筆；
+    // 一筆畫的字母（T-183 驗收修正）照以前分筆的地方一段一段算，只補到這一段的結尾，綠點停在那裡等他接著描
+    const fill = open && drawing.current ? t.liftTo(PASS) : null
+    if (open && fill !== null) {
+      // 描到三分之一以後放手：補滿、算描完、照樣慶祝（T-139；T-101 起是描到大部分）。沒到 LIFT_FINISH 的作答紀錄不算描好
+      if (t.partRatio < LIFT_FINISH) short.current = true
+      void fillRest(t, fill)
+    } else if (open && drawing.current && t.progress > 0 && t.atJoint) {
       // 停在轉角、折回的地方放手（T-183，一筆畫的字母）：以前這裡是一筆的結尾，不算沒描好；
       // 綠點留在這裡（ResumeDot），從這裡接著描、或從以前第二筆的起點下筆都接得上（track.ts 的 skipTo）
       bump()
-    } else if (open && drawing.current && t.progress > 0 && t.ratio >= PASS) {
-      // 描到第一顆小星星以後放手：算描完、照樣慶祝（T-139；T-101 起是描到大部分）。沒到 LIFT_FINISH 的作答紀錄不算描好
-      if (t.ratio < LIFT_FINISH) short.current = true
-      void fillRest(t)
-    } else if (open && drawing.current && t.progress > 0 && t.partRatio >= PASS) {
-      // 一筆畫的字母描到這一段的三分之一以上放手（T-183）：補到這一段的結尾，綠點停在轉折的地方等他接著描
-      if (t.partRatio < LIFT_FINISH) short.current = true
-      void fillRest(t, t.part.to)
     } else if (open && was && isAttempt(t, len) && !extra.current) {
       // 沒描好（沒描上、描到一半放手都算，T-112、T-113）：描到一半放手的，筆從斷掉的地方帶著描完往下走；
       // 完全沒描上的，整堂課第一次 Nice try! 再描一次，之後也是帶著描完（T-122，missed）。
