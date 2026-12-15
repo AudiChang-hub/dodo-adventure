@@ -1,0 +1,143 @@
+/* 恐龍推倒塔（T-185）：蓋在自由蓋的作答區上（.bk-play 裡）。位置由 Topple.tsx 依 geometry 算好，這裡只管樣子。 */
+.tp {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+}
+.tp-bricks {
+  position: absolute;
+  left: 0;
+  top: 0;
+  overflow: visible;
+}
+.tp-dino {
+  position: absolute;
+  pointer-events: auto;
+  touch-action: manipulation;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.tp-dino-bob,
+.tp-dino-art {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+/* 走進來：一步一步上下點（走路的樣子） */
+.tp-dino.is-walking .tp-dino-bob {
+  animation: tp-walk 0.35s ease-in-out infinite alternate;
+}
+@keyframes tp-walk {
+  from {
+    translate: 0 0;
+    rotate: -1.5deg;
+  }
+  to {
+    translate: 0 -4%;
+    rotate: 1.5deg;
+  }
+}
+/* 等他點：腳底下一圈淡淡的影子（站在地上，不是飄著） */
+.tp-dino::after {
+  content: '';
+  position: absolute;
+  left: 18%;
+  right: 18%;
+  bottom: -2%;
+  height: 7%;
+  border-radius: 50%;
+  background: rgba(46, 42, 37, 0.16);
+  z-index: -1;
+}
+/* 寶寶騎在媽媽背上：沒有地上的影子 */
+.tp-dino.is-riding::after {
+  display: none;
+}
+/* 吼、噴嚏、喇叭吹出去的風：幾道往左飛的短線 */
+.tp-gust {
+  position: absolute;
+  pointer-events: none;
+}
+.tp-gust span {
+  position: absolute;
+  right: 0;
+  width: 46%;
+  height: 7px;
+  border-radius: 4px;
+  background: rgba(46, 42, 37, 0.55);
+  opacity: 0;
+  animation: tp-gust 0.55s ease-out both;
+}
+@keyframes tp-gust {
+  from {
+    translate: 0 0;
+    opacity: 0.9;
+  }
+  to {
+    translate: -110% 0;
+    opacity: 0;
+  }
+}
+/* 等他點恐龍的時候，塔也點得到（點了晃一下、手指恐龍） */
+.tp-tower-hit {
+  position: absolute;
+  pointer-events: auto;
+  touch-action: manipulation;
+}
+/* 好高的塔倒下來：地上揚起幾團灰塵 */
+.tp-dust {
+  position: absolute;
+  height: 60px;
+  pointer-events: none;
+}
+.tp-dust span {
+  position: absolute;
+  bottom: 0;
+  width: 26%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: #e8dcc6;
+  opacity: 0;
+  animation: tp-dust 0.7s var(--ease-out, ease-out) both;
+}
+@keyframes tp-dust {
+  from {
+    scale: 0.3;
+    opacity: 0.85;
+  }
+  to {
+    scale: 1.3;
+    opacity: 0;
+    translate: 0 -30%;
+  }
+}
+/* 拍照（喀嚓）：白光閃一下 */
+.tp-flash {
+  position: absolute;
+  inset: 0;
+  z-index: 7;
+  background: #fff;
+  pointer-events: none;
+  animation: tp-flash 0.45s ease-out both;
+}
+@keyframes tp-flash {
+  from {
+    opacity: 0.85;
+  }
+  to {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tp-dino.is-walking .tp-dino-bob,
+  .tp-dust span,
+  .tp-gust span {
+    animation: none;
+  }
+  /* 閃光改成很淡、很短的一下 */
+  .tp-flash {
+    animation-duration: 0.2s;
+    opacity: 0.3;
+  }
+}
