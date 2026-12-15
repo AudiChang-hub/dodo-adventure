@@ -1,15 +1,19 @@
 /*
  * 找一樣的字的第二、三種玩法（T-174 A3）：翻翻牌（./ZhFlip.tsx）、找一樣的字迷宮（./ZhMaze.tsx），和星星挑戰題的星星（./Glyph.tsx 的 star）。
  * 跟字卡同一套樣子：粉圓體、同一個墨色（比的只有字的樣子，顏色不是線索）、紙色的卡、答對的綠。左邊讓給主持的恐龍（約 19vw）。
+ * 右邊讓出「下一步」大箭頭那一條（ui/ui.css 的 --next-lane，T-177：家長拍照，終點格被箭頭和手指蓋住）；
+ * 做完的打勾放在那一條裡、箭頭的正上方（不蓋牌、不蓋格子），看起來是「打勾 → 下一步」。
+ * 不重疊的檢查：scripts/check-overlap.mjs（npm run verify 的「不重疊」）。
  */
 
 /* ── 翻翻牌 ──────────────────────────────────────────────── */
 .zh-flip-board {
   --gap: 2.6cqmin;
   /* 兩排；牌寬是高的 0.82 */
-  --cw: min(calc((88cqh - var(--gap)) / 2 * 0.82), calc((74cqw - (var(--cols) - 1) * var(--gap)) / var(--cols)));
+  /* 寬放得下 cols 張：作答區扣掉左邊的恐龍（17cqw）、右邊的大箭頭（--next-lane） */
+  --cw: min(calc((88cqh - var(--gap)) / 2 * 0.82), calc((100cqw - 17cqw - var(--next-lane) - (var(--cols) - 1) * var(--gap)) / var(--cols)));
   position: absolute;
-  inset: 3cqh 5cqw 5cqh 17cqw;
+  inset: 3cqh var(--next-lane) 5cqh 17cqw;
   display: grid;
   place-content: center;
   grid-template-columns: repeat(var(--cols), var(--cw));
@@ -71,19 +75,29 @@
 /* ── 找一樣的字迷宮 ─────────────────────────────────────── */
 .zh-maze-wrap {
   --gap: 1.6cqmin;
-  --cell: min(calc((88cqh - (var(--rows) - 1) * var(--gap)) / var(--rows)), calc((52cqw - (var(--cols) - 1) * var(--gap)) / var(--cols)));
+  --target: min(26cqh, 17cqw);
+  /* 格子：高放得下 rows 格；寬是作答區扣掉左邊的恐龍（17cqw）、右邊的大箭頭（--next-lane）、大字卡和中間的間隔 */
+  --cell: min(
+    calc((88cqh - (var(--rows) - 1) * var(--gap)) / var(--rows)),
+    calc((100cqw - 17cqw - var(--next-lane) - var(--target) - 4cqw - (var(--cols) - 1) * var(--gap)) / var(--cols))
+  );
   position: absolute;
-  inset: 3cqh 5cqw 5cqh 17cqw;
+  inset: 3cqh var(--next-lane) 5cqh 17cqw;
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 4cqw;
 }
-/* 左邊的大字（要找的字）：跟字卡上面那個字同一個樣子 */
-.zh-maze-target {
+/*
+ * 左邊的大字（要找的字）：跟字卡上面那個字同一個樣子，正方形。
+ * 要寫成兩層（T-177 的根因）：chinese.css 比這個檔晚載入，它的 .zh-glyph-card { height: 100% } 會蓋掉同一層的 height: auto，
+ * 大字卡變成跟作答區一樣高的細長條；卡裡的字是 72cqh（卡的高），比卡還寬，整個字壓到右邊的格子底下。
+ */
+.zh-maze-wrap .zh-maze-target {
   flex: none;
+  width: var(--target);
   height: auto;
-  width: min(26cqh, 17cqw);
+  aspect-ratio: 1;
 }
 .zh-maze-grid {
   display: grid;
@@ -114,6 +128,10 @@
   container-type: size;
   pointer-events: none;
 }
+/* 格子裡的字留出四個角（腳印在左下、旗子在右上，T-177：以前腳印、旗子凸出格子外，壓到旁邊的格子和字） */
+.zh-maze-in .zh-glyph-char {
+  font-size: 66cqmin;
+}
 /* 走過的路：淡淡的綠（腳印在哪一格看得出來） */
 .zh-maze-cell.is-been {
   background: #e6f3ea;
@@ -129,31 +147,35 @@
 }
 .zh-maze-flag {
   position: absolute;
-  top: -12%;
-  right: -6%;
-  width: 34%;
+  top: 3%;
+  right: 3%;
+  width: 21%;
   pointer-events: none;
 }
 .zh-maze-me {
   position: absolute;
-  left: -9%;
-  bottom: -9%;
+  left: 3%;
+  bottom: 3%;
   z-index: 2;
-  width: 36%;
+  width: 22%;
   aspect-ratio: 1;
   filter: drop-shadow(0 3px 0 rgba(46, 42, 37, 0.15));
   pointer-events: none;
 }
 
-/* ── 配完、走完：打勾、星星（在牌、迷宮的中間） ───────────── */
+/*
+ * ── 配完、走完：打勾、星星 ─────────────────────────────────
+ * 放在右邊讓給大箭頭的那一條、箭頭的正上方（T-177：以前在牌、迷宮的正中間，蓋住格子和字）。
+ * 作答區（.stage-main）的右緣、下緣就是畫面的右緣、下緣，所以直接用大箭頭的尺寸（--next-*）對齊。
+ */
 .zh-play-yes {
   position: absolute;
-  left: calc(50% + 6cqw);
-  top: 50%;
+  right: calc(var(--next-edge) + var(--next-size) / 2);
+  bottom: calc(var(--next-rise) + 8px);
   z-index: 6;
-  width: min(22cqh, 15cqw);
+  width: min(22cqh, 15cqw, var(--next-size));
   aspect-ratio: 1;
-  translate: -50% -50%;
+  translate: 50% 0;
   pointer-events: none;
 }
 .zh-play-yes .zh-yes {
@@ -186,12 +208,11 @@
     flex-direction: column;
     gap: 2cqh;
   }
-  .zh-maze-target {
-    width: min(14cqh, 24vw);
+  .zh-maze-wrap {
+    --target: min(14cqh, 24vw);
   }
+  /* 打勾一樣在大箭頭正上方（--next-* 在直式換成手機的大小） */
   .zh-play-yes {
-    left: 50%;
-    top: 40%;
-    width: min(18cqh, 30vw);
+    width: min(14cqh, 22vw);
   }
 }

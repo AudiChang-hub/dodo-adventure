@@ -70,6 +70,15 @@ const CHECKS = [
     },
   },
   {
+    id: 'overlap',
+    name: '不重疊（T-177：平板 1200×786，中文找一樣的字的小迷宮、翻翻牌從開始到等下一步，字格、大字卡、打勾、腳印、下一步箭頭、提示手指、返回鍵、星星列、陪玩提示、恐龍互相不壓到）',
+    cmd: ['node', 'scripts/check-overlap.mjs'],
+    check: (s) => {
+      const m = /共 (\d+) 個畫面，遮擋 (\d+) 個/.exec(s)
+      return { ok: !!m && m[2] === '0', key: m ? `${m[1]} 個畫面、遮擋 ${m[2]} 個` : '沒有結果' }
+    },
+  },
+  {
     id: 'check-zh',
     name: '單字三明治的中文（check-zh：每個教學卡的字都有中文台詞和音檔）',
     cmd: ['npx', 'tsx', 'scripts/check-zh.ts'],
