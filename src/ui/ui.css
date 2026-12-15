@@ -452,12 +452,29 @@
  * 右下角、蓋在課和下課畫面上面（下課遮罩 60、左上角房子 61～62），返回鍵在左上角不會被蓋到。
  * 綠色圓鈕、白色粗箭頭：看起來是「可以按的大東西」，跟淡淡的大人按鈕（中文課的下一行）完全不一樣。
  */
+/*
+ * 大箭頭占的地方（T-177）：課、遊戲的版面要把要點、要看的東西放在這一塊外面（家長拍照：小迷宮的終點格被箭頭和手指蓋住）。
+ * --next-size 箭頭的直徑、--next-edge 離右邊和下緣多遠；--next-lane 從畫面右緣量進來、要讓出來的寬度
+ * （箭頭＋外面一圈 8px 白邊＋16px 間隔），--next-rise 從畫面下緣量上去的高度（一樣）。
+ */
+:root {
+  --next-size: clamp(120px, 16vmin, 150px);
+  --next-edge: 28px;
+  --next-lane: calc(var(--next-edge) + var(--next-size) + 24px);
+  --next-rise: calc(var(--next-edge) + var(--next-size) + 24px);
+}
+@media (orientation: portrait) {
+  :root {
+    --next-size: 112px;
+    --next-edge: 20px;
+  }
+}
 .next-step {
   position: fixed;
-  right: max(28px, env(safe-area-inset-right));
-  bottom: max(28px, env(safe-area-inset-bottom));
+  right: max(var(--next-edge), env(safe-area-inset-right));
+  bottom: max(var(--next-edge), env(safe-area-inset-bottom));
   z-index: 70;
-  width: clamp(120px, 16vmin, 150px);
+  width: var(--next-size);
   aspect-ratio: 1;
   border: 0;
   border-radius: 50%;
@@ -485,13 +502,6 @@
   position: absolute;
   inset: 0;
   pointer-events: none;
-}
-@media (orientation: portrait) {
-  .next-step {
-    right: 20px;
-    bottom: 20px;
-    width: 112px;
-  }
 }
 
 /*

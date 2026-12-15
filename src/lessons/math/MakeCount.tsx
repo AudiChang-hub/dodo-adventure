@@ -694,14 +694,15 @@ const judgeTo = (want: 'more' | 'less' | 'same', base: number) => (k: number): V
 }
 
 /** 積木比一比：他的托盤 4＋3（右邊），y 是積木本體的底 */
+// 托盤（右邊）兩排都在右下角大箭頭的上面：做完時托盤裡剩下的積木不會被大箭頭蓋住（T-177：原本第二排在 77%，壓到大箭頭）
 const TOWER_TRAY: Pt[] = [
-  { x: 66, y: 52 },
-  { x: 76, y: 52 },
-  { x: 86, y: 52 },
-  { x: 96, y: 52 },
-  { x: 71, y: 77 },
-  { x: 81, y: 77 },
-  { x: 91, y: 77 },
+  { x: 66, y: 48 },
+  { x: 76, y: 48 },
+  { x: 86, y: 48 },
+  { x: 96, y: 48 },
+  { x: 71, y: 70 },
+  { x: 81, y: 70 },
+  { x: 91, y: 70 },
 ]
 /** 兩座塔：波波的在左、他的在右，同一條底線、一塊對一塊 */
 const TOWER = { bobo: 37, mine: 49, y: 90 }
@@ -735,7 +736,7 @@ export function TowerPart({ ctx, q }: { ctx: PartCtx; q: Extract<TopicQ, { kind:
   return (
     <div className="mk-host" ref={box}>
       <Frame m={m} kind="tower" done={{ x: 81, y: 6 }} data={{ 'data-make-ask': ask, 'data-make-base': base }}>
-        <div className="mk-tray" style={{ left: '60%', top: '32%', width: '39.5%', height: '52%' }} aria-hidden="true" />
+        <div className="mk-tray" style={{ left: '60%', top: '32%', width: '39.5%', height: '41%' }} aria-hidden="true" />
         <div className="mk-plate is-wide" style={{ left: `${(TOWER.bobo + TOWER.mine) / 2}%`, top: `${TOWER.y}%` }} aria-hidden="true" />
         {range(0, base - 1).map((i) => (
           <div key={i} className="mk-block is-bobo" data-make-block="bobo" style={{ left: `${TOWER.bobo}%`, top: `calc(${TOWER.y}% - ${i} * var(--lu))`, zIndex: 3 + i }} aria-hidden="true">
@@ -754,7 +755,8 @@ export function TowerPart({ ctx, q }: { ctx: PartCtx; q: Extract<TopicQ, { kind:
 }
 
 /** 積木排長長：他的托盤在最下面一排 */
-const TRAIN_TRAY: Pt[] = range(0, MAKE_CAP - 1).map((i) => ({ x: 30 + i * 9, y: 95 }))
+// 下面一排托盤：夾在左下角波波和右下角大箭頭中間（T-177：原本 30%～84%，最右邊兩塊壓到大箭頭）
+const TRAIN_TRAY: Pt[] = range(0, MAKE_CAP - 1).map((i) => ({ x: 26 + i * 8, y: 95 }))
 /** 兩列火車：左邊對齊，波波的在上排、他的在下排；y 是積木本體的底（鐵軌） */
 const TRAIN = { x: 22, bobo: 40, mine: 66 }
 const carAt = (row: number, i: number) => ({ left: `calc(${TRAIN.x}% + ${i + 0.5} * var(--bu))`, top: `${row}%` })

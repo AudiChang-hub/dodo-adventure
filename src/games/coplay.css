@@ -1,15 +1,17 @@
 /* ── 給爸爸的一句話：右上角、家長閘門左邊的一行小字 ─────────────
    孩子不識中文、也不會被吸引：沒有顏色、沒有動畫、不接收點擊。
    紙感螢幕對比偏低，所以不用太淡的灰，靠「小」和「沒有底色」退到背景 */
+/* 四行以內都留在上方那一排（96px）裡：字幕（subtitle.css 的 top 84px）出來時不會蓋到最後一行
+   （T-177：原本 top 26px、15px、行高 1.45，第三行就伸進字幕那一條） */
 .coplay-hint {
   position: absolute;
-  top: 26px;
+  top: 12px;
   right: 108px;
   max-width: min(330px, 30vw);
   margin: 0;
   font-family: 'Huninn', sans-serif;
-  font-size: 15px;
-  line-height: 1.45;
+  font-size: 14px;
+  line-height: 1.3;
   letter-spacing: 0.02em;
   color: rgba(46, 42, 37, 0.6);
   text-align: right;
@@ -24,7 +26,7 @@
   border-radius: 99px;
   border: 1px solid rgba(46, 42, 37, 0.22);
   font-size: 12px;
-  line-height: 19px;
+  line-height: 17px;
   letter-spacing: 0.08em;
   color: rgba(46, 42, 37, 0.5);
 }

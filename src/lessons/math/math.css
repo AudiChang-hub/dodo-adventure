@@ -342,6 +342,13 @@
   width: min(78cqh, 35cqw);
   aspect-ratio: 1.25;
 }
+/* 比一比的兩大張（只有 Compare 用 wide）：平板橫向往上挪，底下讓出左下角的波波、右下角大箭頭那一條
+   （T-177：原本置中到底，左邊那張的左下角壓到波波、右邊那張的右下角壓到大箭頭的白圈） */
+@media (orientation: landscape) {
+  .ma-options.wide {
+    padding-bottom: var(--next-rise);
+  }
+}
 /* 兩堆東西：卡片內距小一點，東西大一點 */
 .ma-tile.wide .tile-in {
   inset: 6%;

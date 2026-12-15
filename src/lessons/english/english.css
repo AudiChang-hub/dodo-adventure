@@ -478,6 +478,16 @@
     0 0 0 6px #fbf8f2;
   pointer-events: none;
 }
+/* T-177：卡片排一排的時候，打勾小一點、往上抬到卡片上緣外面：不伸進隔壁那張卡，也不壓到自己卡上的大字母；
+   泡泡是圓的、四周有空：打勾往上抬，不壓到泡泡裡的字 */
+.en-options:not(.en-bubbles) .en-yes {
+  top: -28%;
+  right: -6%;
+  width: 36%;
+}
+.en-bubbles .en-yes {
+  top: -32%;
+}
 /* 示範中（我做，PHASE-1）：作答區淡一點，只有手要點的那一張是全亮的 */
 .en-options.is-demo .en-opt:not(.is-shown) {
   opacity: 0.5;
@@ -775,6 +785,8 @@
 .en-quiz.is-feed .en-options.en-feed {
   inset: 0 36% 0 min(14vw, 180px);
 }
+/* 餵豆豆：豆豆本人在畫面裡吃，左下角的主持豆豆先藏起來（不然會跟左邊的食物卡疊在一起；A3 起這一段叫 play，T-177） */
+.en-lesson[data-phase='play'][data-look='feed'] .en-host,
 .en-lesson[data-phase='quiz'][data-look='feed'] .en-host {
   opacity: 0;
 }
