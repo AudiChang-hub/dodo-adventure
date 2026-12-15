@@ -205,7 +205,7 @@ test.describe('邏輯遊戲', () => {
     try {
       const picks = await page.evaluate(() => [...document.querySelectorAll('[data-pick]')].map((e) => e.getAttribute('data-pick')).join(','))
       // T-171：只剩四個大圖示（豆豆收拾、串珠珠、拼圖等拿掉了），排 2×2
-      c.outcome('進來是四個大圖示：迷宮、翻翻牌、積木、賽跑棋', picks === 'maze,memory,blocks,race', picks)
+      c.outcome('進來是五個大圖示：迷宮、翻翻牌、積木、賽跑棋、挖化石（T-186）', picks === 'maze,memory,blocks,race,fossil', picks)
       const boxes = await page.evaluate(() =>
         [...document.querySelectorAll('[data-pick]')].map((e) => {
           const r = e.getBoundingClientRect()

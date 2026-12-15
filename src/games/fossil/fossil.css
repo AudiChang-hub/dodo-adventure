@@ -1,0 +1,176 @@
+/* 挖恐龍化石（T-186）：尺寸以 stage-main（平板橫向 1200×786 時約 1200×628）為準。
+   沙地是一塊圓角的沙箱，左右下留一點邊（不挖到螢幕邊緣）；上面是字幕的路（ui.css 的 --sub-lane），不被沙地蓋住。 */
+.fs {
+  position: absolute;
+  inset: 0;
+}
+.fs-box {
+  position: absolute;
+  inset: 0 18px 18px 18px;
+}
+.fs-world {
+  position: absolute;
+  transform-origin: 0 0;
+  border-radius: 34px;
+  overflow: hidden;
+  background: var(--under, #c99a5e);
+  box-shadow:
+    inset 0 0 0 4px rgba(46, 42, 37, 0.18),
+    0 8px 0 var(--paper-edge, #e6dccb);
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.fs-sand {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  transition: opacity 0.7s var(--ease-out, ease-out);
+}
+.fs-sand.is-gone {
+  opacity: 0;
+}
+/* 埋著的東西：位置、轉角由 motion 的 transform 決定（左上角是 0,0） */
+.fs-item {
+  position: absolute;
+  left: 0;
+  top: 0;
+  pointer-events: none;
+  transition: opacity 0.4s ease;
+}
+.fs-bone {
+  width: 100%;
+  height: 100%;
+}
+/* 挖出來了：淡淡的一圈亮光（靜止的，不閃） */
+.fs-item.is-out:not(.is-flown) .fs-bone,
+.fs-item.is-surprise.is-out > svg {
+  filter: drop-shadow(0 0 7px rgba(255, 247, 214, 0.95));
+}
+/* 結束時的地面：地點的深色，上緣一條線 */
+.fs-ground {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: color-mix(in srgb, var(--under, #c99a5e) 78%, #2e2a25);
+  border-top: 4px solid rgba(46, 42, 37, 0.35);
+  opacity: 0;
+  transition: opacity 0.7s ease;
+  pointer-events: none;
+}
+.fs-ground.is-on {
+  opacity: 1;
+}
+/* 拼好的恐龍：下緣切在地面，趴下時腳沉到地面後面 */
+.fs-stage {
+  position: absolute;
+  left: 0;
+  top: 0;
+  right: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.fs-dino {
+  position: absolute;
+  transform-origin: 50% 98%;
+}
+.fs-walk {
+  width: 100%;
+  height: 100%;
+  transition: translate 0.9s ease-in-out;
+}
+.fs-color {
+  opacity: 0;
+  transition: opacity 0.9s ease;
+}
+.fs-dino:not(.is-skeleton) .fs-color {
+  opacity: 1;
+}
+/* 長出顏色以後骨架藏起來（腿骨的骨頭頭不會露在恐龍外面） */
+.fs-skel {
+  transition: opacity 0.9s ease;
+}
+.fs-dino:not(.is-skeleton) .fs-skel {
+  opacity: 0;
+}
+/* 走一走：往右走一段、轉身走回來（一次就停，MOTION-2 同時只有它在動） */
+.fs-dino.is-walk .fs-walk {
+  animation: fs-walk 2.6s ease-in-out both;
+}
+@keyframes fs-walk {
+  0% {
+    translate: 0 0;
+    scale: 1 1;
+  }
+  12% {
+    translate: 3% -1.5%;
+  }
+  24% {
+    translate: 6% 0;
+  }
+  36% {
+    translate: 9% -1.5%;
+    scale: 1 1;
+  }
+  44% {
+    translate: 10% 0;
+    scale: -1 1;
+  }
+  58% {
+    translate: 7% -1.5%;
+  }
+  72% {
+    translate: 4% 0;
+  }
+  86% {
+    translate: 1% -1.5%;
+    scale: -1 1;
+  }
+  100% {
+    translate: 0 0;
+    scale: 1 1;
+  }
+}
+/* 趴下睡覺：往下沉，腳藏到地面後面 */
+.fs-dino.is-nap .fs-walk {
+  translate: 0 17%;
+}
+.fs-zz {
+  animation: fs-zz 0.8s ease-out both;
+}
+@keyframes fs-zz {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .fs-dino.is-walk .fs-walk {
+    animation: none;
+  }
+  .fs-walk,
+  .fs-color,
+  .fs-skel,
+  .fs-sand,
+  .fs-ground {
+    transition: none;
+  }
+}
+/* 存作品用的圖：不顯示 */
+.fs-thumb {
+  position: absolute;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+/* 停在恐龍上：右邊一欄是再挖一次／回首頁（draw/DoneChoices），蓋在沙箱上面 */
+.fs .draw-next-col {
+  z-index: 4;
+}

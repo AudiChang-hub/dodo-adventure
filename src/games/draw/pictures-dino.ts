@@ -5,7 +5,7 @@
 // 座標：恐龍站在 x 0～340、地面 y 245 的框裡（面向右邊）；場景放在左右兩邊（x -110～-5、345～450）。
 import { egg, ell, rect, type Picture, type Region } from './shapes'
 
-interface Dino {
+export interface DinoSpecies {
   id: string
   title: string
   regions: Region[]
@@ -19,7 +19,7 @@ interface Dino {
 
 const leg = (id: string, x: number, y: number, w = 30, h = 52) => ({ id, d: rect(x, y, w, h, 12) })
 
-const SPECIES: Dino[] = [
+export const SPECIES: DinoSpecies[] = [
   {
     id: 'trex',
     title: '暴龍',
@@ -287,7 +287,7 @@ const bowAt = (p: { x: number; y: number }): Region[] => [
 /** 每一種恐龍配哪幾個場景、戴什麼（5 張都不一樣） */
 const WEAR: ('' | 'hat' | 'crown' | 'bow')[] = ['', 'hat', '', 'crown', 'bow']
 
-function make(d: Dino, s: Scene, wear: (typeof WEAR)[number]): Picture {
+function make(d: DinoSpecies, s: Scene, wear: (typeof WEAR)[number]): Picture {
   const extra: Region[] = wear === 'hat' ? [hatAt(d.hat)] : wear === 'crown' ? [crownAt(d.hat)] : wear === 'bow' ? bowAt(d.bow) : []
   const off = s.deco.length
   return {

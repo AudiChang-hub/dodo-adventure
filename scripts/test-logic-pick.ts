@@ -1,8 +1,9 @@
 // 遊戲角「邏輯遊戲」選單的分類和排法（2026-11-17：16 張分成 4 類）的單元測試。
 // 執行：npx tsx scripts/test-logic-pick.ts（npm run verify 的「單元：遊戲角選單分類」）
-// 驗收：lib/nav.ts 的 LogicGame 每一種都在選單、剛好在一類、沒有重複、共 16 張、4 類；
+// 驗收：lib/nav.ts 的 LogicGame 每一種都在選單、剛好在一類、沒有重複、共 16 張、4 類（T-186 的挖化石只在遊戲角選單，不在這套舊分類）；
 // 平板橫向 1200×786 一頁放下（不捲動），卡片 ≥ 2.5 公分（112px）、間距 ≥ 0.6 公分（28px）；手機直的每類最多 3 欄。
 // T-171（家長 2026-12-14，遊戲角少而精）：孩子端選單只有迷宮、翻翻牌、積木、恐龍賽跑棋四張（CORNER_GAMES）；其他遊戲的程式和 16 張分類排法留著（下面 1～4 照舊測）。
+// T-186（家長 2026-12-15）：加挖恐龍化石，只放進遊戲角選單（CORNER_GAMES）；16 張的舊分類排法不動（放進去卡片會小於 2.5 公分）。
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { CARD_RATIO, CORNER_GAMES, PICK_GAP, PICK_GROUPS, TABLET_BOX, groupLayout } from '../src/games/logic/pick-grid'
@@ -10,16 +11,19 @@ import { CARD_RATIO, CORNER_GAMES, PICK_GAP, PICK_GROUPS, TABLET_BOX, groupLayou
 // LogicGame 是型別，執行時讀原始碼取出全部的遊戲
 const nav = fs.readFileSync('src/lib/nav.ts', 'utf8')
 const union = /export type LogicGame =([^\n]+)/.exec(nav)?.[1] ?? ''
-const ALL = [...union.matchAll(/'([a-z-]+)'/g)].map((m) => m[1])
+// 只在遊戲角選單、不在舊分類的新遊戲（T-186）
+const CORNER_ONLY = ['fossil']
+const ALL = [...union.matchAll(/'([a-z-]+)'/g)].map((m) => m[1]).filter((id) => !CORNER_ONLY.includes(id))
 
 {
-  assert.equal(ALL.length, 16, `LogicGame 有 ${ALL.length} 種`)
+  assert.equal(ALL.length, 16, `LogicGame 有 ${ALL.length} 種（不算只在遊戲角選單的）`)
+  for (const id of CORNER_ONLY) assert.ok(union.includes(`'${id}'`) && !PICK_GROUPS.some((g) => g.games.includes(id as never)), `${id} 是 LogicGame、不在舊分類`)
   const listed = PICK_GROUPS.flatMap((g) => [...g.games])
   assert.equal(listed.length, 16, `選單有 ${listed.length} 張`)
   assert.equal(new Set(listed).size, listed.length, '有遊戲放在兩類或重複')
   for (const id of ALL) assert.equal(PICK_GROUPS.filter((g) => g.games.includes(id as never)).length, 1, `${id} 要剛好在一類`)
   for (const id of listed) assert.ok(ALL.includes(id), `${id} 不是 LogicGame`)
-  console.log('ok 1 16 張都在選單、每張剛好一類、沒有重複')
+  console.log('ok 1 16 張都在選單、每張剛好一類、沒有重複（挖化石只在遊戲角選單）')
 }
 
 {
@@ -63,15 +67,15 @@ const ALL = [...union.matchAll(/'([a-z-]+)'/g)].map((m) => m[1])
 
 {
   // T-171：孩子端選單只有他選得最多、玩得最久的四個（迷宮在左上），選單畫面照 CORNER_GAMES 畫、不再用 16 張的分類；拿掉的遊戲程式還在
-  assert.deepEqual([...CORNER_GAMES], ['maze', 'memory', 'blocks', 'race'])
-  for (const id of CORNER_GAMES) assert.ok(ALL.includes(id), `${id} 是 LogicGame`)
+  assert.deepEqual([...CORNER_GAMES], ['maze', 'memory', 'blocks', 'race', 'fossil'])
+  for (const id of CORNER_GAMES) assert.ok(ALL.includes(id) || CORNER_ONLY.includes(id), `${id} 是 LogicGame`)
   const pick = fs.readFileSync('src/games/logic/index.tsx', 'utf8')
   const body = pick.slice(pick.indexOf('export function LogicPick'), pick.indexOf('export function LogicPlay'))
   assert.ok(body.includes('CORNER_GAMES.map'), '選單照 CORNER_GAMES 畫')
   assert.ok(!body.includes('PICK_GROUPS'), '選單不再畫 16 張的分類')
   for (const f of ['src/games/logic/Sort.tsx', 'src/games/logic/Pattern.tsx', 'src/games/puzzle/Puzzle.tsx']) assert.ok(fs.existsSync(f), `${f} 留著`)
   for (const c of ['<Sort />', '<Pattern />', '<Puzzle />', '<Picnic />']) assert.ok(pick.includes(c), `${c} 還開得起來（LogicPlay）`)
-  console.log('ok 5 孩子端選單只有迷宮、翻翻牌、積木、恐龍賽跑棋四張（T-171）；串珠珠、拼圖、野餐等的程式和路由留著')
+  console.log('ok 5 孩子端選單只有迷宮、翻翻牌、積木、恐龍賽跑棋、挖化石（T-171、T-186）；串珠珠、拼圖、野餐等的程式和路由留著')
 }
 
 console.log('ALL PASS')

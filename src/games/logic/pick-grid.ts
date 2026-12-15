@@ -6,14 +6,26 @@ export type PickGroupId = 'count' | 'think' | 'look' | 'talk'
 /**
  * 孩子端選單上的遊戲（T-171，家長 2026-12-14：遊戲角「少而精」，照 T-15 檢查點他選得最多、玩得最久的留下；畫畫是首頁另一扇窗）。
  * 迷宮（選最多次、玩最久）、翻翻牌（次多）、積木（一次玩最久）、恐龍賽跑棋（天天玩、答對 91%）。四張大卡排 2×2（./index.tsx 的 LogicPick）。
+ * T-186（家長 2026-12-15 同意，T-181 設計稿點子 B）：加挖恐龍化石。遊戲角最多 4 張（設計稿第四節），T-179 拿掉賽跑棋以後剛好 4 張。
  * 其他遊戲的程式、進度都還在，只是不放進選單；下面的 PICK_GROUPS、groupLayout 是 T-160 的 16 張分類排法，留著之後要放回來時用。
  */
-export const CORNER_GAMES = ['maze', 'memory', 'blocks', 'race'] as const satisfies readonly LogicGame[]
+export const CORNER_GAMES = ['maze', 'memory', 'blocks', 'race', 'fossil'] as const satisfies readonly LogicGame[]
 export type CornerGame = (typeof CORNER_GAMES)[number]
+
+/**
+ * 遊戲角選單幾張排幾欄（T-186）：不留空格、卡片盡量大。平板橫向：3 張以內一排；4 張 2×2；5、6 張兩排各 3 張（最後一排置中）。
+ * 手機直式（只要求不跑版）：3 張以內一欄，4 張以上兩欄。./index.tsx 把它當 CSS 變數給 logic.css。
+ */
+export function cornerLayout(n: number): { cols: number; rows: number; pcols: number; prows: number } {
+  const cols = n <= 3 ? Math.max(1, n) : n === 4 ? 2 : 3
+  const pcols = n <= 3 ? 1 : 2
+  return { cols, rows: Math.ceil(n / cols), pcols, prows: Math.ceil(n / pcols) }
+}
 
 /**
  * 選單的 4 類（家長 2026-11-17：16 張要好找）。孩子不識字，分類只靠底色和標頭的圖示；名字只給家長看（小字）。
  * 一張遊戲只在一類；順序就是畫面上的順序。新遊戲要放進其中一類，scripts/test-logic-pick.ts 會檢查。
+ * T-186 的挖恐龍化石是遊戲角的新遊戲，只在 CORNER_GAMES，不放進這套 16 張的舊分類（放了卡片會小於 2.5 公分）。
  */
 export const PICK_GROUPS: readonly { id: PickGroupId; label: string; games: readonly LogicGame[] }[] = [
   { id: 'count', label: '數一數', games: ['picnic', 'drum', 'race', 'hide'] },
