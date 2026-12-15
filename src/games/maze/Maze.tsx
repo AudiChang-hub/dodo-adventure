@@ -38,6 +38,7 @@ import {
   isDino,
   linked,
   makeMaze,
+  maskOf,
   mazeOk,
   mazeSkill,
   mazeSmooth,
@@ -56,6 +57,7 @@ import {
   type ThemeId,
 } from './plan'
 import { loadMaze, loadMazeLinks, saveMaze } from './progress'
+import { EDGE, OUTLINE, boardLayout, padOf, placeShape, type ShapePart } from './shapes'
 import '../draw/tools.css'
 import './maze.css'
 
@@ -63,10 +65,6 @@ import './maze.css'
 const ARM_MS = 300
 /** 一路走過去時每一格多久 */
 const STEP_MS = 150
-/** 一格最大多少 px（3×3 在平板上約 180） */
-const CELL_MAX = 200
-/** 橫的時候右邊留給「再一個／難一點／回首頁」那一欄（draw/tools.css 的 .draw-home-col：右 14 ＋ 寬 218） */
-const SIDE_COL = 240
 /** 第 9、10 級要先拿的東西：鑰匙、星星（Fluent Emoji） */
 const ITEM_ICON = { key: 'key', stars: 'star' } as const
 const FIRST_LINE = { key: 'mz.key.first', stars: 'mz.stars.first' } as const
@@ -108,7 +106,14 @@ export function Maze() {
   const [n, setN] = useState(0)
   const [resting, setResting] = useState(false)
   const make = (p: MazeState) =>
-    makeMaze(p.level as MazeLevel, { sigs: p.sigs, theme: p.theme, goal: p.goal }, Math.random, { mode: p.mode, numMax: links.current.numMax, letter: links.current.letter, lastLetters: p.letters })
+    makeMaze(p.level as MazeLevel, { sigs: p.sigs, theme: p.theme, goal: p.goal }, Math.random, {
+      mode: p.mode,
+      numMax: links.current.numMax,
+      letter: links.current.letter,
+      lastLetters: p.letters,
+      // T-180：一般的迷宮輪流出不同外形
+      shape: p.shape,
+    })
   useEffect(() => {
     let on = true
     void Promise.all([loadMaze(), loadMazeLinks().catch(() => links.current)]).then(([p, l]) => {
@@ -155,16 +160,25 @@ function seeded(text: string) {
   }
 }
 
+/** 外形的一塊（圓、橢圓、多邊形）畫成 SVG */
+function PartEl({ p }: { p: ShapePart }) {
+  if (p.k === 'circle') return <circle cx={p.cx} cy={p.cy} r={p.r} />
+  if (p.k === 'ellipse') return <ellipse cx={p.cx} cy={p.cy} rx={p.rx} ry={p.ry} />
+  return <polygon points={p.pts.map(([x, y]) => `${x},${y}`).join(' ')} />
+}
+
 /** 迷宮的圖：背景（牆）、走道、牆縫裡的裝飾、起點的圈。單位是格子（1 格 = 1），外面留 padOf 格 */
 const PATH_W = 0.6
-/** 外框留多寬（格）：6 列以上（T-158 的大迷宮）留窄一點，格子才不會小於約 70px */
-const padOf = (rows: number) => (rows >= 6 ? 0.12 : 0.22)
 const Board = memo(function Board({ maze }: { maze: MazeData }) {
-  const { cols, rows, links, theme, start } = maze
+  const { cols, rows, links, theme, start, inside } = maze
   const PAD = padOf(rows)
   const look = THEME_LOOK[theme]
+  // 外形（T-180）：形狀的框、哪幾格之間可以有路（牆縫的裝飾只放在形狀裡兩格中間）
+  const shaped = maze.shape !== 'square' && !!inside
+  const sh = useMemo(() => (shaped ? placeShape(maze.shape as Exclude<typeof maze.shape, 'square'>, cols, rows) : null), [shaped, maze.shape, cols, rows])
   const segs: string[] = []
   for (let c = 0; c < cols * rows; c++) {
+    if (inside && !inside[c]) continue
     const x = (c % cols) + 0.5
     const y = Math.floor(c / cols) + 0.5
     segs.push(`M${x} ${y}h0`)
@@ -178,22 +192,65 @@ const Board = memo(function Board({ maze }: { maze: MazeData }) {
     // 這個主題的裝飾（4～6 樣），不放終點的東西、不放正在走的那隻動物
     const icons = decoFor(theme, maze.dino, maze.goalId)
     const out: { x: number; y: number; icon: string }[] = []
+    const open = shaped ? maskOf(maze.shape, cols, rows).open : null
     for (let c = 0; c < cols * rows; c++)
       for (const dd of [1, 2]) {
         const nb = step(cols, rows, c, dd)
         if (nb < 0 || linked(maze, c, nb)) continue
+        // 有外形：只放在形狀裡、本來可以通的兩格中間（形狀外面、凹口那裡不放）
+        if (open && !(open[c] & (1 << dd))) continue
         if (rnd() < 0.25) continue
         const x = (c % cols) + 0.5 + DX[dd] * 0.5
         const y = Math.floor(c / cols) + 0.5 + DY[dd] * 0.5
         out.push({ x, y, icon: icons[Math.floor(rnd() * icons.length) % icons.length] })
       }
     return out
-  }, [maze, cols, rows, theme])
+  }, [maze, cols, rows, theme, shaped])
+  // 魚、恐龍的眼睛、車子的輪子：離路夠遠才畫（不會被看成路上的東西）
+  const marks = useMemo(() => {
+    if (!sh?.marks || !inside) return []
+    // 輪子、恐龍抬起來的頭上的眼睛一定畫（裡面沒有路，路最多從邊上經過）；其他眼睛離路夠遠才畫
+    return sh.marks.filter((m) => m.kind === 'wheel' || m.always || inside.every((v, c) => !v || Math.hypot((c % cols) + 0.5 - m.x, Math.floor(c / cols) + 0.5 - m.y) >= m.r + 0.4))
+  }, [sh, inside, cols])
   const sx = (start % cols) + 0.5
   const sy = Math.floor(start / cols) + 0.5
   return (
     <svg className="mz-svg" viewBox={`${-PAD} ${-PAD} ${cols + PAD * 2} ${rows + PAD * 2}`} width="100%" height="100%" aria-hidden="true">
-      <rect x={-PAD + 0.03} y={-PAD + 0.03} width={cols + PAD * 2 - 0.06} height={rows + PAD * 2 - 0.06} rx={0.3} fill={look.bg} stroke={look.edge} strokeWidth={0.05} />
+      {sh ? (
+        // 外形：每一塊先描粗邊（深色）、再蓋底色，拼起來的地方看不到接縫，外面剩一圈清楚的邊；框往外推 OUTLINE 格，路一定在框裡
+        <g data-shape-outline={maze.shape}>
+          <g fill={look.edge} stroke={look.edge} strokeWidth={2 * (OUTLINE + EDGE)} strokeLinejoin="round">
+            {sh.parts.map((p, i) => (
+              <PartEl key={i} p={p} />
+            ))}
+          </g>
+          <g fill={look.bg} stroke={look.bg} strokeWidth={2 * OUTLINE} strokeLinejoin="round">
+            {sh.parts.map((p, i) => (
+              <PartEl key={i} p={p} />
+            ))}
+          </g>
+          {marks.map((m, i) =>
+            m.kind === 'eye' ? (
+              m.always ? (
+                // 恐龍抬起來的頭：深色的底也看得到（白眼珠＋黑眼睛）
+                <g key={i}>
+                  <circle cx={m.x} cy={m.y} r={Math.max(0.09, m.r) * 1.8} fill="#FFFDF7" />
+                  <circle cx={m.x + Math.max(0.09, m.r) * 0.35} cy={m.y} r={Math.max(0.09, m.r)} fill="#2E2A25" />
+                </g>
+              ) : (
+                <circle key={i} cx={m.x} cy={m.y} r={Math.max(0.09, m.r)} fill="#2E2A25" />
+              )
+            ) : (
+              <g key={i}>
+                <circle cx={m.x} cy={m.y} r={m.r} fill="#3A3530" />
+                <circle cx={m.x} cy={m.y} r={m.r * 0.42} fill={look.path} />
+              </g>
+            ),
+          )}
+        </g>
+      ) : (
+        <rect x={-PAD + 0.03} y={-PAD + 0.03} width={cols + PAD * 2 - 0.06} height={rows + PAD * 2 - 0.06} rx={0.3} fill={look.bg} stroke={look.edge} strokeWidth={0.05} />
+      )}
       <path d={d} fill="none" stroke={look.pathEdge} strokeWidth={PATH_W + 0.07} strokeLinecap="round" strokeLinejoin="round" />
       <path d={d} fill="none" stroke={look.path} strokeWidth={PATH_W} strokeLinecap="round" strokeLinejoin="round" />
       {/* 起點：地上一個淡淡的圈 */}
@@ -230,15 +287,9 @@ function MazeView({ maze, prog, onDone, onAgain, onHarder, resting }: { maze: Ma
     ro.observe(el)
     return () => ro.disconnect()
   }, [])
-  // 版面：格子盡量大（最大 CELL_MAX），整個迷宮置中；右邊留給「再一個／回首頁」那一欄。
+  // 版面：格子盡量大，整個迷宮置中；右邊留給「再一個／回首頁」那一欄（./shapes.ts 的 boardLayout，測試也用同一個算）。
   // 大迷宮（T-158，最大 10×7）置中會壓到那一欄：改成在那一欄左邊的空間置中（平板上一格約 75px）
-  const wide = size.w >= 900
-  const avail = wide ? size.w - SIDE_COL - 16 : size.w * 0.92
-  const cs = Math.max(30, Math.min(CELL_MAX, avail / (cols + PAD * 2), (size.h - 20) / (rows + PAD * 2)))
-  const bw = cs * (cols + PAD * 2)
-  const bh = cs * (rows + PAD * 2)
-  const bx = wide && (size.w + bw) / 2 > size.w - SIDE_COL ? Math.max(8, (size.w - SIDE_COL - bw) / 2) : (size.w - bw) / 2
-  const by = (size.h - bh) / 2
+  const { cs, bw, bh, bx, by } = boardLayout(size.w, size.h, cols, rows)
   const geo = useRef({ cs, bx, by, w: size.w, h: size.h })
   geo.current = { cs, bx, by, w: size.w, h: size.h }
   const centerOf = (c: number) => {
@@ -326,7 +377,7 @@ function MazeView({ maze, prog, onDone, onAgain, onHarder, resting }: { maze: Ma
     void logAttempt({
       station: 'logic',
       game: MAZE_GAME,
-      itemId: mode === 'plain' ? `maze:${cols}x${rows}:${goalId}` : `maze:${cols}x${rows}:${mode}:${goalId}`,
+      itemId: mode !== 'plain' ? `maze:${cols}x${rows}:${mode}:${goalId}` : maze.shape !== 'square' ? `maze:${cols}x${rows}:${maze.shape}:${goalId}` : `maze:${cols}x${rows}:${goalId}`,
       skill: mazeSkill(level),
       phase,
       level,
@@ -676,6 +727,7 @@ function MazeView({ maze, prog, onDone, onAgain, onHarder, resting }: { maze: Ma
       data-theme={maze.theme}
       data-extra={extra}
       data-mode={mode}
+      data-shape={maze.shape}
       data-items={items.join(',') || undefined}
       data-labels={labels?.join(',') || undefined}
       data-got={got.join(',') || undefined}
@@ -699,7 +751,7 @@ function MazeView({ maze, prog, onDone, onAgain, onHarder, resting }: { maze: Ma
             {glow != null && <span className="mz-glow" style={{ left: centerOf(glow).x, top: centerOf(glow).y, width: cs * 0.72, height: cs * 0.72 }} aria-hidden="true" />}
             {/* 每一格的位置（三歲測試找格子用，看不見、不接收點擊） */}
             {Array.from({ length: cols * rows }, (_, c) => (
-              <span key={c} className="mz-cell" data-cell={c} style={{ left: centerOf(c).x - cs / 2, top: centerOf(c).y - cs / 2, width: cs, height: cs }} />
+              <span key={c} className="mz-cell" data-cell={c} data-off={maze.inside && !maze.inside[c] ? '1' : undefined} style={{ left: centerOf(c).x - cs / 2, top: centerOf(c).y - cs / 2, width: cs, height: cs }} />
             ))}
             {/* 數字小路（T-171）：石頭上寫 1、2、3…，踩過的變金色（留在地上，看得出數到哪裡）；踩到還沒輪到的搖一下 */}
             {mode === 'numbers' &&

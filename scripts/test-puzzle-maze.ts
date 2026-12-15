@@ -7,6 +7,8 @@
 // 照提示走一定拿完再到終點；順利走完直接升一級、「難一點」往上跳一級、示範只在新玩法第一次。
 // T-171（家長 2026-12-14）：第 11、12 級格子不再變大（10×7）、星星 4、5 顆；數字小路、字母迷宮跟一般的輪流出：
 // 數字照數學課教到哪（至少 5、最多 10）、照順序踩才算、照提示走步數 = 最短；字母只用 A～H、今天英文課的字母一定在；東西越高級越多藏在岔路裡。
+// T-180（家長 2026-12-15）：一般的迷宮輪流出不同外形（愛心、魚、房子、恐龍、圓、車子、雲，方形也在裡面）：每種外形有出的每一級各 200 個，
+// 走得通、起點終點在形狀裡、形狀外面沒有路、格子不比方形小、路長岔路轉彎和收完東西再到終點的總步數跟方形差不多；數字小路、字母迷宮不套外形。
 import assert from 'node:assert/strict'
 import { problemsOf } from '../src/art/storybook/layout'
 import { GRID, OK_WRONGS, PUZZLE_MAX, PUZZLE_PICS, RECENT_PICS, afterPuzzle, normalizePuzzle, picOf, pickPic, puzzleRound, puzzleSkill, themeOf, trayOrder, type PuzzleLevel } from '../src/games/puzzle/plan'
@@ -67,8 +69,17 @@ import {
   numMaxOf,
   orderLen,
   pickLetters,
+  SHAPE_LEVELS,
+  SHAPE_ORDER,
+  maskOf,
+  nextShape,
+  shapeFits,
+  shapeFor,
+  shapeGrid,
+  step,
   type MazeLevel,
 } from '../src/games/maze/plan'
+import { EDGE, OUTLINE, TABLET_PLAY, boardLayout, insideShape, padOf, placeShape, tabletCell } from '../src/games/maze/shapes'
 import { MASTER_OF } from '../src/games/logic/sort-plan'
 import { logicSkillLabel, logicSummary, LOGIC_GAME_NAME } from '../src/games/logic/report'
 import '../src/content/lines'
@@ -635,6 +646,161 @@ function main() {
       for (const v of [d.harder, d.again, d.home]) assert.ok(v >= 76, `h=${h} 每一顆 ≥ 2 公分`)
     }
     console.log('ok 12 走完的三顆（難一點、再一個、回首頁）由上往下、不重疊、不出界')
+  }
+
+  // ── 迷宮的外形（T-180，家長 2026-12-15：迷宮不一定要是方形）──
+  {
+    // 每種外形、每一級（有出的）各 200 個：真的是那個外形、走得到、起點終點在形狀裡而且離得夠遠、形狀外面沒有路、格子不比方形小、難度照這一級
+    const N = 200
+    const stat = () => ({ len: 0, choices: 0, turns: 0, tour: 0 })
+    const add = (s: ReturnType<typeof stat>, m: ReturnType<typeof makeMaze>) => {
+      s.len += m.path.length / N
+      s.choices += choicesOf(m.links, m.path) / N
+      s.turns += turnsOf(m.cols, m.rows, m.path) / N
+      s.tour += m.tour / N
+    }
+    const square: Record<number, ReturnType<typeof stat>> = {}
+    for (let lv = 1; lv <= MAZE_MAX; lv++) {
+      const rnd = seeded(7000 + lv)
+      square[lv] = stat()
+      for (let k = 0; k < N; k++) add(square[lv], makeMaze(lv as MazeLevel, {}, rnd, { shape: 'square' }))
+    }
+    // 第 10～12 級（孩子常玩最高級）每一級至少 6 種外形（方形也算）：方形、魚、房子、恐龍、車子、雲
+    for (const lv of [10, 11, 12] as MazeLevel[]) {
+      const n = SHAPE_ORDER.filter((s) => SHAPE_LEVELS[s].includes(lv)).length
+      assert.ok(n >= 6, `第 ${lv} 級只有 ${n} 種外形`)
+    }
+    const lines: string[] = []
+    let total = 0
+    for (const shape of SHAPE_ORDER.filter((s) => s !== 'square')) {
+      // 每種外形至少出現在 2 級（PM 2026-12-15 同意：圓、愛心在第 10～12 級格子不夠，排不到方形的難度，只在低等級出；原本是至少 5 級、最高級也會出）
+      assert.ok(SHAPE_LEVELS[shape].length >= 2, `${shape} 至少在 2 級出現`)
+      for (const lv of SHAPE_LEVELS[shape]) {
+        const L = MAZE_LEVELS[lv]
+        const g = shapeGrid(lv, shape)
+        const mask = maskOf(shape, g.cols, g.rows)
+        // 格子不比同一級的方形小（平板 1200×786 的作答區），也 ≥ 70px
+        assert.ok(tabletCell(g.cols, g.rows) >= tabletCell(L.cols, L.rows) - 1e-9, `${shape} 第 ${lv} 級一格 ${tabletCell(g.cols, g.rows)} < 方形 ${tabletCell(L.cols, L.rows)}`)
+        assert.ok(tabletCell(g.cols, g.rows) >= 70, `${shape} 第 ${lv} 級一格 ≥ 70px`)
+        assert.equal(g.rows, L.rows, '列數照這一級')
+        // 外框（往外推 OUTLINE、加上邊）整個在迷宮的框裡（不會超出去碰到別的東西）
+        const P = padOf(g.rows)
+        const sh = placeShape(shape, g.cols, g.rows)
+        for (const p of sh.parts) {
+          const [x0, y0, x1, y1] =
+            p.k === 'circle' ? [p.cx - p.r, p.cy - p.r, p.cx + p.r, p.cy + p.r] : p.k === 'ellipse' ? [p.cx - p.rx, p.cy - p.ry, p.cx + p.rx, p.cy + p.ry] : [Math.min(...p.pts.map((q) => q[0])), Math.min(...p.pts.map((q) => q[1])), Math.max(...p.pts.map((q) => q[0])), Math.max(...p.pts.map((q) => q[1]))]
+          const m = OUTLINE + EDGE - 1e-9
+          assert.ok(x0 - m >= -P && y0 - m >= -P && x1 + m <= g.cols + P && y1 + m <= g.rows + P, `${shape} 第 ${lv} 級的外框超出迷宮的框`)
+        }
+        // 形狀裡的格子：中心都在形狀裡；可以開路的方向，兩格中間也在形狀裡
+        for (const c of mask.cells) {
+          assert.ok(insideShape(sh, (c % g.cols) + 0.5, Math.floor(c / g.cols) + 0.5), `${shape} 第 ${c} 格的中心不在形狀裡`)
+          for (let d = 0; d < 4; d++) if (mask.open[c] & (1 << d)) assert.ok(mask.inside[step(g.cols, g.rows, c, d)], '開路的方向通到形狀裡的格子')
+        }
+        const rnd = seeded(9000 + lv * 17 + shape.length)
+        const st = stat()
+        let sigs: string[] = []
+        for (let k = 0; k < N; k++) {
+          const m = makeMaze(lv, { sigs }, rnd, { shape })
+          total++
+          assert.equal(m.shape, shape, `${shape} 第 ${lv} 級第 ${k} 個沒有排出來（換成了 ${m.shape}）`)
+          assert.equal(m.cols, g.cols)
+          assert.equal(m.rows, g.rows)
+          assert.deepEqual(m.inside, mask.inside)
+          const dist = distances(m, m.start)
+          // 形狀裡每一格都走得到、形狀外面一條路都沒有；完美迷宮（任兩格剛好一條路）
+          for (let c = 0; c < m.cols * m.rows; c++) {
+            if (mask.inside[c]) assert.ok(dist[c] >= 0, `${shape} 形狀裡的第 ${c} 格走不到`)
+            else assert.equal(m.links[c], 0, `${shape} 形狀外面的第 ${c} 格有路`)
+            for (let d = 0; d < 4; d++) if (m.links[c] & (1 << d)) assert.ok(mask.open[c] & (1 << d), '路只開在形狀允許的方向')
+          }
+          const edges = m.links.reduce((a, b) => a + [1, 2, 4, 8].filter((x) => b & x).length, 0) / 2
+          assert.equal(edges, mask.cells.length - 1, '完美迷宮')
+          // 起點、終點：在形狀裡、不同格、路夠長、直線距離 ≥ 形狀裡最遠兩格的一半
+          assert.ok(mask.inside[m.start] && mask.inside[m.goal] && m.start !== m.goal, '起點、終點在形狀裡')
+          assert.ok(dist[m.goal] > 0, '終點走得到')
+          assert.ok(Math.hypot((m.start % m.cols) - (m.goal % m.cols), Math.floor(m.start / m.cols) - Math.floor(m.goal / m.cols)) >= mask.span - 1e-9, '起點、終點離得夠遠')
+          assert.deepEqual(m.path, shortest(m, m.start, m.goal))
+          assert.ok(fitsLevel(lv, m), `${shape} 第 ${lv} 級：路長、岔路、轉彎照這一級`)
+          // 鑰匙、星星：個數照這一級、在形狀裡、要繞進岔路才拿得到
+          assert.equal(m.items.length, L.extra === 'key' ? 1 : L.extra === 'stars' ? (L.stars ?? STAR_COUNT) : 0)
+          const { off } = offPath(m, m.path)
+          for (const c of m.items) assert.ok(mask.inside[c] && off[c] >= ITEM_OFF, '東西在形狀裡、離路 ≥ 2 格')
+          assert.equal(m.tour, m.items.length ? bestTour(m, m.start, m.items, m.goal).len : m.path.length - 1)
+          assert.ok(!sigs.includes(m.sig), '不跟最近 5 個一樣')
+          sigs = [...sigs, m.sig].slice(-RECENT_MAZES)
+          add(st, m)
+          // 一部分拿來走走看：只沿著通的路走、點形狀外面走不過去、照提示一定走到終點
+          if (k % 25 === 0) {
+            for (const a of mask.cells)
+              for (let b = 0; b < m.cols * m.rows; b++) {
+                const w = walkTo(m, a, b)
+                let c = a
+                for (const x of w) {
+                  assert.ok(linked(m, c, x) && mask.inside[x], `${shape} ${a}→${b} 穿牆或走出形狀`)
+                  c = x
+                }
+              }
+            let at = m.start
+            let got: number[] = []
+            let steps = 0
+            while (!(at === m.goal && readyFor(m, got)) && steps <= 4 * mask.cells.length) {
+              at = nextStep(m, at, got)
+              assert.ok(mask.inside[at], '提示只指形狀裡的格子')
+              steps++
+              if (m.items.includes(at) && !got.includes(at)) got = [...got, at]
+            }
+            assert.equal(steps, m.tour, '照提示走的步數 = 最短的')
+          }
+        }
+        // 難度跟同一級的方形差不多（平均，標準跟 plan.ts 的 SHAPE_LEVELS 註解一樣）：路長 ≥ 85%、岔路數差 ≤ max(0.5, 25%)、轉彎數 80%～125%、
+        // 收完東西再走到終點的總步數 ≥ 85%（沒有東西的級就是路長）；也不會比方形難很多（路長 ≤ 115%）
+        const q = square[lv]
+        assert.ok(st.len >= 0.85 * q.len && st.len <= 1.15 * q.len, `${shape} 第 ${lv} 級平均路長 ${st.len.toFixed(1)}，方形 ${q.len.toFixed(1)}`)
+        assert.ok(Math.abs(st.choices - q.choices) <= Math.max(0.5, 0.25 * q.choices), `${shape} 第 ${lv} 級平均岔路 ${st.choices.toFixed(1)}，方形 ${q.choices.toFixed(1)}`)
+        assert.ok(st.turns >= 0.8 * q.turns && st.turns <= 1.25 * q.turns, `${shape} 第 ${lv} 級平均轉彎 ${st.turns.toFixed(1)}，方形 ${q.turns.toFixed(1)}`)
+        assert.ok(st.tour >= 0.85 * q.tour, `${shape} 第 ${lv} 級平均總步數 ${st.tour.toFixed(1)}，方形 ${q.tour.toFixed(1)}`)
+        lines.push(`${shape}@${lv} ${g.cols}×${g.rows} ${mask.cells.length}格 路${(st.len / q.len).toFixed(2)} 岔${(st.choices - q.choices >= 0 ? '+' : '') + (st.choices - q.choices).toFixed(1)} 彎${(st.turns / q.turns).toFixed(2)} 步${(st.tour / q.tour).toFixed(2)}`)
+      }
+    }
+    console.log(`#   ${lines.join('；')}`)
+    console.log(`ok 17 外形（T-180）：7 種外形 × 有出的每一級各 ${N} 個（共 ${total} 個）都排得出、走得通、起點終點在形狀裡而且離得夠遠、形狀外面沒有路、外框不出界、平板上一格不比方形小、路長岔路轉彎總步數跟方形差不多`)
+  }
+  {
+    // 輪流：一般的迷宮走完換下一個外形（方形也在裡面）；數字小路、字母迷宮不換、也不套外形；這一級放不下的外形換成下一個放得下的
+    assert.equal(SHAPE_ORDER[0], 'square')
+    assert.equal(new Set(SHAPE_ORDER).size, SHAPE_ORDER.length)
+    assert.ok(SHAPE_ORDER.length - 1 >= 5 && SHAPE_ORDER.length - 1 <= 8, '外形 5～8 種（不算方形）')
+    assert.equal(normalizeMaze(null).shape, undefined, '新的：從方形開始')
+    assert.equal(normalizeMaze({ shape: 'fish' }).shape, 'fish')
+    assert.equal(normalizeMaze({ shape: 'bogus' }).shape, undefined)
+    const d = '2026-12-15'
+    let s = normalizeMaze({ level: 12, mode: 'plain' })
+    const seen: string[] = []
+    // 第 12 級有出的外形（PM 2026-12-15 同意：原本是 8 種全部，圓、愛心在第 12 級不出）
+    const top = SHAPE_ORDER.filter((sh) => shapeFits(MAZE_MAX, sh))
+    assert.ok(top.length >= 6, `第 12 級只有 ${top.length} 種外形`)
+    for (let i = 0; i <= top.length; i++) {
+      const m = makeMaze(s.level as MazeLevel, { sigs: s.sigs }, seeded(300 + i), { mode: 'plain', shape: s.shape })
+      seen.push(m.shape)
+      s = afterMaze({ ...s, mode: 'plain' }, m, { date: d, ok: true, counted: false })
+    }
+    assert.deepEqual(seen, [...top, top[0]], '最高級：有出的外形照順序輪一圈，再回到方形')
+    // 數字小路、字母迷宮：不套外形、走完不換外形
+    const num = makeMaze(12, {}, seeded(1), { mode: 'numbers', shape: 'heart' })
+    assert.equal(num.shape, 'square')
+    assert.equal(num.inside, undefined)
+    assert.equal(afterMaze({ ...s, shape: 'heart' }, num, { date: d, ok: true, counted: false }).shape, 'heart')
+    // 這一級放不下：換成輪替裡下一個放得下的（第 7 級沒有愛心、恐龍、圓）
+    assert.ok(!shapeFits(7, 'heart'))
+    assert.equal(shapeFor(7, 'heart'), 'fish')
+    assert.equal(shapeFor(7, 'circle'), 'car')
+    assert.equal(makeMaze(7, {}, seeded(2), { shape: 'circle' }).shape, 'car')
+    for (let lv = 1; lv <= MAZE_MAX; lv++) for (const sh of SHAPE_ORDER) assert.ok(shapeFits(lv as MazeLevel, shapeFor(lv as MazeLevel, sh)))
+    assert.equal(nextShape(SHAPE_ORDER[SHAPE_ORDER.length - 1]), 'square')
+    // 版面：boardLayout 跟以前 Maze.tsx 的算法一樣（平板 1200×558 的作答區：10×7 一格約 74px）
+    assert.ok(Math.abs(boardLayout(TABLET_PLAY.w, TABLET_PLAY.h, 10, 7).cs - 538 / 7.24) < 1e-6)
+    console.log('ok 18 外形輪流（方形也在裡面、最高級有出的 6 種照順序輪一圈）、數字小路和字母迷宮不套外形、放不下的換下一個、舊進度從方形開始')
   }
 
   console.log('ALL PASS')
