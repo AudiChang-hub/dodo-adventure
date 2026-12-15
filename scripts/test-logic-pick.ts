@@ -2,7 +2,8 @@
 // 執行：npx tsx scripts/test-logic-pick.ts（npm run verify 的「單元：遊戲角選單分類」）
 // 驗收：lib/nav.ts 的 LogicGame 每一種都在選單、剛好在一類、沒有重複、共 16 張、4 類；
 // 平板橫向 1200×786 一頁放下（不捲動），卡片 ≥ 2.5 公分（112px）、間距 ≥ 0.6 公分（28px）；手機直的每類最多 3 欄。
-// T-171（家長 2026-12-14，遊戲角少而精）：孩子端選單只有迷宮、翻翻牌、積木、恐龍賽跑棋四張（CORNER_GAMES）；其他遊戲的程式和 16 張分類排法留著（下面 1～4 照舊測）。
+// T-171（家長 2026-12-14，遊戲角少而精）：孩子端選單只有幾張大卡（CORNER_GAMES）；其他遊戲的程式和 16 張分類排法留著（下面 1～4 照舊測）。
+// T-179（家長 2026-12-15，他不愛擲骰子）：恐龍賽跑棋從選單拿掉，剩迷宮、翻翻牌、積木三張；賽跑棋的程式、路由留著。
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { CARD_RATIO, CORNER_GAMES, PICK_GAP, PICK_GROUPS, TABLET_BOX, groupLayout } from '../src/games/logic/pick-grid'
@@ -62,16 +63,22 @@ const ALL = [...union.matchAll(/'([a-z-]+)'/g)].map((m) => m[1])
 
 
 {
-  // T-171：孩子端選單只有他選得最多、玩得最久的四個（迷宮在左上），選單畫面照 CORNER_GAMES 畫、不再用 16 張的分類；拿掉的遊戲程式還在
-  assert.deepEqual([...CORNER_GAMES], ['maze', 'memory', 'blocks', 'race'])
+  // T-171：孩子端選單只有他選得最多、玩得最久的幾個（迷宮在最左），選單畫面照 CORNER_GAMES 畫、不再用 16 張的分類；拿掉的遊戲程式還在
+  // T-179：賽跑棋拿掉，剩三張
+  assert.deepEqual([...CORNER_GAMES], ['maze', 'memory', 'blocks'])
+  assert.ok(!(CORNER_GAMES as readonly string[]).includes('race'), '賽跑棋不在選單（T-179）')
   for (const id of CORNER_GAMES) assert.ok(ALL.includes(id), `${id} 是 LogicGame`)
   const pick = fs.readFileSync('src/games/logic/index.tsx', 'utf8')
   const body = pick.slice(pick.indexOf('export function LogicPick'), pick.indexOf('export function LogicPlay'))
   assert.ok(body.includes('CORNER_GAMES.map'), '選單照 CORNER_GAMES 畫')
   assert.ok(!body.includes('PICK_GROUPS'), '選單不再畫 16 張的分類')
   for (const f of ['src/games/logic/Sort.tsx', 'src/games/logic/Pattern.tsx', 'src/games/puzzle/Puzzle.tsx']) assert.ok(fs.existsSync(f), `${f} 留著`)
-  for (const c of ['<Sort />', '<Pattern />', '<Puzzle />', '<Picnic />']) assert.ok(pick.includes(c), `${c} 還開得起來（LogicPlay）`)
-  console.log('ok 5 孩子端選單只有迷宮、翻翻牌、積木、恐龍賽跑棋四張（T-171）；串珠珠、拼圖、野餐等的程式和路由留著')
+  for (const c of ['<Sort />', '<Pattern />', '<Puzzle />', '<Picnic />', '<Race />']) assert.ok(pick.includes(c), `${c} 還開得起來（LogicPlay）`)
+  assert.ok(fs.existsSync('src/games/race/Race.tsx') && fs.existsSync('src/games/race/progress.ts'), '賽跑棋的程式和進度留著')
+  // 三張在平板橫向排一排（不留空格）
+  const css = fs.readFileSync('src/games/logic/logic.css', 'utf8')
+  assert.match(css, /\.lg-pick\.is-corner \{[^}]*grid-template-columns: repeat\(3, auto\)/, '平板橫向三張排一排')
+  console.log('ok 5 孩子端選單只有迷宮、翻翻牌、積木三張（T-171、T-179）；賽跑棋、串珠珠、拼圖、野餐等的程式和路由留著')
 }
 
 console.log('ALL PASS')

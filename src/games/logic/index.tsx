@@ -21,7 +21,6 @@ import { Feel } from '../feel/Feel'
 import { Blocks } from '../blocks/Blocks'
 import { BlocksPickArt } from '../blocks/art'
 import { Race } from '../race/Race'
-import { RacePickArt } from '../race/art'
 import { Hide } from '../hide/Hide'
 import { Order } from '../order/Order'
 import { Listen } from '../listen/Listen'
@@ -34,13 +33,14 @@ import './logic.css'
 // 遊戲角的邏輯遊戲（T-152 設計稿第三節案 A）：首頁「邏輯遊戲」的圓窗進來先選一種玩法（跟畫畫的 DrawPick 一樣，大圖示、沒有字）。
 // T-156（家長 2026-11-16）加上拼圖（games/puzzle）、迷宮（games/maze）；T-160 起陸續加到 16 個（家長 2026-11-17）。
 // T-171（家長 2026-12-14，T-15 檢查點：選項太多反而無聊，要「少而精」）：孩子端只留他最常選、玩最久的四個：
-// 迷宮、翻翻牌、積木、恐龍賽跑棋（./pick-grid 的 CORNER_GAMES），四張大卡排 2×2（每張 ≥ 4 cm，比 16 張時大一倍多）。
+// 迷宮、翻翻牌、積木（./pick-grid 的 CORNER_GAMES），平板橫向三張大卡排一排（每張 ≥ 4 cm）。
+// T-179（家長 2026-12-15：他不愛擲骰子）恐龍賽跑棋從選單拿掉，程式、進度、路由留著（LogicPlay 還開得起來）。
 // 其他 12 個遊戲的程式、進度、路由都還在（LogicPlay 照樣開得起來），只是選單不放；PICK_GROUPS、groupLayout 留著，之後要放回來再用。
 // 每一層返回鍵點一下回上一層：玩到一半 → 選玩法 → 首頁（lib/nav.ts 的 parentOf）。
 // 上次玩的那一個不另外標記（不暗示該玩哪個）。
 
 /**
- * 選玩法：迷宮、翻翻牌、積木、恐龍賽跑棋四張大圖示（CORNER_GAMES）。進來說一句 Pick a game!。
+ * 選玩法：迷宮、翻翻牌、積木三張大圖示（CORNER_GAMES）。進來說一句 Pick a game!。
  * 連點、兩根手指同時點兩張：只照第一下換畫面。時間到了（從一局回到這裡）：去睡覺，不再開新的一局。
  */
 export function LogicPick() {
@@ -64,7 +64,6 @@ export function LogicPick() {
   const cards: Record<CornerGame, { label: string; art: ReactNode }> = {
     maze: { label: '迷宮', art: <MazePickArt /> },
     memory: { label: '翻翻牌', art: <MemoryPickArt /> },
-    race: { label: '恐龍賽跑棋', art: <RacePickArt /> },
     // T-162（家長 2026-11-17）：積木蓋蓋看（照圖蓋＋自由蓋）
     blocks: { label: '積木蓋蓋看', art: <BlocksPickArt /> },
   }
