@@ -10,8 +10,9 @@ import { Checker, centerOf, holdHome, waitLive } from './lib/flows'
  * 首頁的入口是 P2 做的；這裡直接從「選玩法」開始（更新前記下的畫面 dodo.resume = logic）。
  * 三歲孩子會做的事：連點、兩根手指一起點兩張、示範時搶著點、拖到一半放手、一直點錯、發呆、亂點、隨時返回。
  * 每一層返回鍵點一下回上一層：玩到一半 → 選玩法 → 首頁。
- * T-171（家長 2026-12-14，遊戲角少而精）：選玩法只剩迷宮、翻翻牌、積木、恐龍賽跑棋四張。豆豆收拾、串珠珠從孩子端入口拿掉（程式留著），
- * 它們的測試先跳過（SORT_PATTERN_HIDDEN）；選玩法那一條改用這四張測。要放回選單時把 SORT_PATTERN_HIDDEN 改成 false。
+ * T-171（家長 2026-12-14，遊戲角少而精）：豆豆收拾、串珠珠從孩子端入口拿掉（程式留著），
+ * 它們的測試先跳過（SORT_PATTERN_HIDDEN）。要放回選單時把 SORT_PATTERN_HIDDEN 改成 false。
+ * T-179（家長 2026-12-15）：恐龍賽跑棋也拿掉，選玩法只剩迷宮、翻翻牌、積木三張；選玩法那一條改用這三張測。
  * 翻翻牌加了字母牌（大寫配小寫）、數字牌（數字配點點），跟圖輪流出：最後一條測。
  */
 const SORT_PATTERN_HIDDEN = true
@@ -204,8 +205,8 @@ test.describe('邏輯遊戲', () => {
     const { k, c } = await setup(page, info, '選玩法', { taught: true })
     try {
       const picks = await page.evaluate(() => [...document.querySelectorAll('[data-pick]')].map((e) => e.getAttribute('data-pick')).join(','))
-      // T-171：只剩四個大圖示（豆豆收拾、串珠珠、拼圖等拿掉了），排 2×2
-      c.outcome('進來是四個大圖示：迷宮、翻翻牌、積木、賽跑棋', picks === 'maze,memory,blocks,race', picks)
+      // T-171：豆豆收拾、串珠珠、拼圖等拿掉了；T-179：賽跑棋也拿掉，只剩三個大圖示，平板橫向排一排
+      c.outcome('進來是三個大圖示：迷宮、翻翻牌、積木', picks === 'maze,memory,blocks', picks)
       const boxes = await page.evaluate(() =>
         [...document.querySelectorAll('[data-pick]')].map((e) => {
           const r = e.getBoundingClientRect()
@@ -216,8 +217,18 @@ test.describe('邏輯遊戲', () => {
       const vw = page.viewportSize()?.width ?? 0
       const vh = page.viewportSize()?.height ?? 0
       const apart = boxes.every((a, i) => boxes.every((b, j) => i === j || a.r <= b.l || b.r <= a.l || a.b <= b.t || b.b <= a.t))
-      c.outcome('四張不重疊、都在畫面裡', apart && boxes.every((x) => x.l >= 0 && x.r <= vw && x.t >= 0 && x.b <= vh), JSON.stringify(boxes))
-      if (info.project.name === 'tab1200') c.outcome('四張都夠大（≥ 150px）', boxes.every((x) => x.w >= 150), boxes.map((x) => x.w).join(','))
+      c.outcome('三張不重疊、都在畫面裡', apart && boxes.every((x) => x.l >= 0 && x.r <= vw && x.t >= 0 && x.b <= vh), JSON.stringify(boxes))
+      if (info.project.name === 'tab1200') {
+        c.outcome('三張都夠大（≥ 150px）', boxes.every((x) => x.w >= 150), boxes.map((x) => x.w).join(','))
+        // T-179：平板橫向三張排一排、左右置中（不留空格）
+        const row = boxes.every((x) => Math.abs(x.t - boxes[0].t) < 2)
+        const mid = (Math.min(...boxes.map((x) => x.l)) + Math.max(...boxes.map((x) => x.r))) / 2
+        const area = await page.evaluate(() => {
+          const r = document.querySelector('[data-logic-pick]')!.getBoundingClientRect()
+          return (r.left + r.right) / 2
+        })
+        c.outcome('平板橫向三張排一排、置中', row && Math.abs(mid - area) < 2, `三張中心 ${Math.round(mid)}／選單區中心 ${Math.round(area)}`)
+      }
       await shot(page, info, '01-選玩法')
       // 連點迷宮：只進一次
       k.behavior = '連點迷宮'
@@ -234,13 +245,14 @@ test.describe('邏輯遊戲', () => {
       await settle(page, 4000)
       // 兩根手指一起點兩張：只進一個
       k.behavior = '兩根手指'
-      const a = (await centerOf(page, '[data-pick="race"]'))!
+      // T-179：賽跑棋拿掉了，改點相鄰的積木和翻翻牌
+      const a = (await centerOf(page, '[data-pick="blocks"]'))!
       const b = (await centerOf(page, '[data-pick="memory"]'))!
       await k.twoFinger([a], b, 120)
-      l = await waitLive(page, (x) => x === 'logic-race' || x === 'logic-memory', 5000)
+      l = await waitLive(page, (x) => x === 'logic-blocks' || x === 'logic-memory', 5000)
       await k.wait(1500)
       const l2 = (await snap(page)).live
-      c.outcome('兩根手指一起點兩張：只進一個、不跳兩次', (l2 === 'logic-race' || l2 === 'logic-memory') && l2 === l, `${l} → ${l2}`)
+      c.outcome('兩根手指一起點兩張：只進一個、不跳兩次', (l2 === 'logic-blocks' || l2 === 'logic-memory') && l2 === l, `${l} → ${l2}`)
       await holdHome(k, c, '玩法 → 選玩法')
       await settle(page, 4000)
       // 剛返回的 1 秒內同一個位置再點不算（lib/nav.ts 的 BACK_LOCK_MS，連點不多跳一層）：像孩子一樣停一下再點

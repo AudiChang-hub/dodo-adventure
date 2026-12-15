@@ -5,10 +5,11 @@ export type PickGroupId = 'count' | 'think' | 'look' | 'talk'
 
 /**
  * 孩子端選單上的遊戲（T-171，家長 2026-12-14：遊戲角「少而精」，照 T-15 檢查點他選得最多、玩得最久的留下；畫畫是首頁另一扇窗）。
- * 迷宮（選最多次、玩最久）、翻翻牌（次多）、積木（一次玩最久）、恐龍賽跑棋（天天玩、答對 91%）。四張大卡排 2×2（./index.tsx 的 LogicPick）。
+ * 迷宮（選最多次、玩最久）、翻翻牌（次多）、積木（一次玩最久）。三張大卡平板橫向排一排（./index.tsx 的 LogicPick）。
+ * T-179（家長 2026-12-15）：他不愛擲骰子，恐龍賽跑棋從選單拿掉（程式、進度留著）。
  * 其他遊戲的程式、進度都還在，只是不放進選單；下面的 PICK_GROUPS、groupLayout 是 T-160 的 16 張分類排法，留著之後要放回來時用。
  */
-export const CORNER_GAMES = ['maze', 'memory', 'blocks', 'race'] as const satisfies readonly LogicGame[]
+export const CORNER_GAMES = ['maze', 'memory', 'blocks'] as const satisfies readonly LogicGame[]
 export type CornerGame = (typeof CORNER_GAMES)[number]
 
 /**
