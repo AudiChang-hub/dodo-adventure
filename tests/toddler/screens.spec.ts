@@ -327,8 +327,8 @@ test.describe('畫面', () => {
     }
   })
 
-  // 貼紙本（T-132，src/screens/StickerBook.tsx）：首頁牆上的貼紙板點進去，只看不改。
-  // 有貼紙：每一張都在、最新的在最前面、點了會跳一下念名字；亂點、連點、多指、拖到一半放手都不出錯、不改資料；返回鍵點一下回首頁。
+  // 貼紙本（T-132，src/screens/StickerBook.tsx）：首頁牆上的貼紙板點進去。
+  // 有貼紙（T-187 起是貼貼樂）：每一張都在口袋裡、拖上去或點兩下貼到場景、點了會動念名字；亂點、連點、多指、拖到一半放手都不出錯、貼紙不多不少；返回鍵點一下回首頁。
   // 沒有貼紙：本子上是虛線剪影、沒有字；返回鍵點一下回首頁。
   test('貼紙本', async ({ page }, info) => {
     test.skip(!want('stickers'))
@@ -351,6 +351,8 @@ test.describe('畫面', () => {
               const t0 = Date.now() - n * 3_600_000
               const log = Array.from({ length: n }, (_, i) => ({ id: `stk-test-${i}`, ts: t0 + i * 3_600_000, date: '2026-11-01', kind: 'sticker', art: ARTS[i % ARTS.length], seed: 500 + i * 13, why: { round: 1, learn: 0, fix: 0, level: 0 } }))
               st.put({ key: 'achieve', value: { ...v, v: 2, log, seen: log.map((m) => m.id), since: 0 } })
+              // T-187 以前的舊資料：還沒有貼貼樂的位置
+              st.delete('stickerPlay')
             }
             tx.oncomplete = () => {
               db.close()
@@ -365,7 +367,7 @@ test.describe('畫面', () => {
       await page.waitForSelector('.screen.home', { timeout: 20_000 })
       await settle(page)
     }
-    /** 貼紙本裡的資料（achieve）有沒有被改：只看不改 */
+    /** 貼紙本裡的資料（achieve）有沒有被改：貼貼樂只改 stickerPlay */
     const achieve = () =>
       page.evaluate(
         () =>
@@ -411,12 +413,6 @@ test.describe('畫面', () => {
       c.outcome(`${ctx}：返回鍵點一下 → 首頁`, l === 'home', `到 ${l}`)
       if (l !== 'home') await c.once(`back:${ctx}`, '無法返回', `貼紙本點一下返回鍵沒有回首頁（${ctx}）`, `停在 ${l}`)
     }
-    /** 貼紙本裡的貼紙（畫面上的順序） */
-    const items = () =>
-      page.evaluate(() => {
-        const root = [...document.querySelectorAll<HTMLElement>('.scene')].filter((e) => !e.inert).pop()
-        return [...(root?.querySelectorAll<HTMLElement>('.sb-item') ?? [])].map((e) => ({ key: e.dataset.sticker ?? '', ts: Number(e.dataset.ts) }))
-      })
     try {
       // ── 沒有貼紙 ──
       k.behavior = '沒有貼紙'
@@ -504,7 +500,9 @@ test.describe('畫面', () => {
         await c.screenOk('沒有貼紙返回後')
       }
 
-      // ── 有貼紙 ──
+      // ── 有貼紙：貼貼樂（T-187，家長 2026-12-15 同意，貼紙本不再只看不改）──
+      // 舊資料（沒有 stickerPlay）打開：貼紙一張都不少、全部在口袋裡；示範把一張拖到場景；拖上去、點一下再點場景都能貼；
+      // 點場景上的貼紙會動、念名字；拖到一半放手不改資料；亂點、連點、多指之後貼紙不多不少；返回鍵、Android 返回一步回首頁。
       const N = 14
       k.behavior = `有 ${N} 張貼紙`
       await seed(N)
@@ -512,196 +510,117 @@ test.describe('畫面', () => {
       c.outcome('首頁貼紙板露出最新的 3 張', board === 3, `${board} 張`)
       const before = await achieve()
       const tIn = await page.evaluate(() => performance.now())
-      if (await enter('有貼紙')) {
-        const list = await items()
-        const newest = list.every((x, i) => !i || list[i - 1].ts >= x.ts)
-        const ok = list.length === N && newest && list[0]?.key === `stk-test-${N - 1}`
-        c.outcome(`有 ${N} 張：每一張都在、最新的在最前面`, ok, `${list.length} 張；第一張 ${list[0]?.key}；由新到舊 ${newest}`)
-        if (!ok) await c.once('list', '困惑', '貼紙本沒有列出全部的貼紙，或最新的不在最前面', JSON.stringify(list.slice(0, 5)))
-
-        // T-140（AI 小男生盲測 73d57c7 低 6：點了 8 次說「不知道要做什麼」）：一進來就看得出「這些是我的貼紙、可以點」——
-        // 豆豆介紹一句、最新那張亮起來、示範的手指點它一下（它就動、念名字）。孩子不動手也會看到
-        k.behavior = '一進來：看示範'
-        let intro = { glow: false, demo: 0 }
-        for (let i = 0; i < 20 && !intro.demo; i++) {
-          await k.wait(400)
-          intro = await page.evaluate(() => {
-            const root = [...document.querySelectorAll<HTMLElement>('.scene')].filter((e) => !e.inert).pop()!
-            const first = root.querySelector<HTMLElement>('.sb-item')
-            // data-demos：示範點了幾下（T-141 起 data-demo 只在手指還在的時候標 1）
-            return { glow: !!first?.closest('.sb-slot')?.querySelector('.sb-new'), demo: Number(first?.dataset.demos ?? first?.dataset.demo ?? 0) }
-          })
-        }
-        await k.wait(2500)
-        const introSaid = (await linesSince(page, tIn)).map((l) => l.text ?? '')
-        const shown = intro.glow && intro.demo > 0 && introSaid.length >= 2
-        c.outcome('一進來：最新那張亮起來、手指示範點它、它念名字', shown, `亮 ${intro.glow}；示範 ${intro.demo} 次；說了「${introSaid.join('／')}」`)
-        if (!shown) await c.once('intro', '困惑', '貼紙本一進來沒有示範要做什麼（最新那張沒亮、沒有手指示範點）', JSON.stringify(intro))
-
-        // ── T-141（AI 小男生盲測 c9bb003 低 6）：第一張發光，孩子點了別張；之後「點了好多次都一樣」就走了 ──
-        /** 現在這一層的貼紙本狀態：還標著示範中的、亮著的是第幾張、有記號（點過）的有哪幾張、手指在不在、慶祝了沒 */
-        const book = () =>
-          page.evaluate(() => {
-            const root = [...document.querySelectorAll<HTMLElement>('.scene')].filter((e) => !e.inert).pop()!
-            const slots = [...root.querySelectorAll<HTMLElement>('.sb-slot')]
-            return {
-              demoing: root.querySelectorAll('[data-demo="1"]').length,
-              glow: slots.findIndex((s) => !!s.querySelector('.sb-new')),
-              glows: root.querySelectorAll('.sb-new').length,
-              seen: slots.map((s, i) => (s.querySelector('.sb-seen') ? i : -1)).filter((i) => i >= 0),
-              hand: !!root.querySelector('.sb-hand'),
-              cheer: Number(root.querySelector<HTMLElement>('.sticker-book')?.dataset.cheer ?? 0),
-              // T-143：手指在不在亮的那一張上、亮的那一張有沒有在動、星星盒（幾格、亮了幾格、第幾輪）、點亮的那張的特別反應
-              handOnGlow: slots.some((s) => !!s.querySelector('.sb-new') && !!s.querySelector('.sb-hand')),
-              glowMoves: slots.some((s) => !!s.querySelector('.sb-new') && getComputedStyle(s.querySelector('.sb-item')!).animationName !== 'none'),
-              tray: root.querySelectorAll('.sb-tray .sb-tray-slot').length,
-              trayOn: root.querySelectorAll('.sb-tray .sb-tray-slot.is-on').length,
-              round: Number(root.querySelector<HTMLElement>('.sb-tray')?.dataset.round ?? 0),
-              pop: [...root.querySelectorAll<HTMLElement>('.sb-item')].reduce((n, e) => n + Number(e.dataset.pop ?? 0), 0),
-            }
-          })
-        /** 第 i 張貼紙捲進畫面、回傳中心點 */
-        const at = (i: number) =>
-          page.evaluate((i) => {
-            const root = [...document.querySelectorAll<HTMLElement>('.scene')].filter((e) => !e.inert).pop()!
-            const e = root.querySelectorAll('.sb-item')[i]
-            e?.scrollIntoView({ block: 'center' })
-            const r = e?.getBoundingClientRect()
-            return r ? { x: r.left + r.width / 2, y: r.top + r.height / 2 } : null
-          }, i)
-
-        // 示範做完（手指收起來）：不能還標著「示範中」——c9bb003 整段 26 步都被探針當成示範中
-        k.behavior = 'T-141：示範做完'
-        await k.wait(1500)
-        const done = await book()
-        c.outcome('示範做完：不再標著示範中', done.demoing === 0, `手指 ${done.hand}；標著示範中 ${done.demoing} 個`)
-        if (done.demoing) await c.once('demo-stuck', '困惑', '貼紙本示範做完了，還一直標著示範中', JSON.stringify(done))
-
-        // 孩子點的是別張（不是亮的那一張）：點過的有記號，亮光換到下一張還沒點過的，不是直接收掉
-        k.behavior = 'T-141：點了別張'
-        const other = await at(2)
-        if (other) await k.tap(other, '第三張貼紙（不是亮的那張）')
-        await k.wait(600)
-        const after1 = await book()
-        const follow = after1.seen.includes(2) && after1.glows === 1 && after1.glow >= 0 && after1.glow !== 2
-        c.outcome('點了別張：那張有記號、亮光還在（換到還沒點過的）', follow, JSON.stringify(after1))
-        if (!follow) await c.once('glow-follow', '困惑', '孩子點了不是亮的那一張，亮光就收掉了、點過的也沒有記號', JSON.stringify(after1))
-
-        // ── T-143（AI 小男生盲測 9231aa6 低 5）：亮的那張他一直沒去點（手指只在一進來和發呆 6 秒後才出現、還會念名字蓋過他點的那張），
-        // 點了 10 下說「一直點都不知道要幹嘛」1:48 就走了 ──
-        // 點了別張：手指很快（4 秒內）回到亮的那一張、一直輕輕點著等他（不說話，不蓋過他點的那張）；亮的那一張自己也一直輕輕在動
-        k.behavior = 'T-143：點了別張，手指回到亮的那張'
-        const tOther = await page.evaluate(() => performance.now())
-        let backAt = -1
-        for (let i = 0; i < 10 && backAt < 0; i++) {
-          await k.wait(400)
-          if ((await book()).handOnGlow) backAt = (i + 1) * 400
-        }
-        await k.wait(Math.max(0, 9000 - Math.max(backAt, 4000)))
-        const stay = await book()
-        const quiet = (await linesSince(page, tOther + 3000)).map((l) => l.text ?? '')
-        const led = backAt > 0 && stay.handOnGlow && !quiet.length
-        c.outcome('點了別張：4 秒內手指回到亮的那張、9 秒時還在等他、不說話', led, `回來 ${backAt} ms；9 秒時在亮的那張 ${stay.handOnGlow}；3 秒後說了「${quiet.join('／')}」`)
-        if (!led) await c.once('lead', '困惑', '孩子點了別張之後，示範的手指沒有很快回到亮的那一張等他（或回來時又念一次名字）', JSON.stringify({ backAt, stay, quiet }))
-        c.outcome('亮的那一張自己一直輕輕在動', stay.glowMoves, stay.glowMoves ? '' : '只有淡淡的光，沒有動')
-        if (!stay.glowMoves) await c.once('glow-move', '困惑', '亮的那一張貼紙只有淡淡的光，沒有動，孩子看不出來要點它', '')
-
-        // 點一張：跳一下（波紋）、念名字
-        k.behavior = '點一張貼紙'
-        await k.wait(1500)
-        const first = await page.evaluate(() => {
+      /** 貼貼樂現在的樣子：口袋（畫面裡看得到的）、場景上的貼紙、場景的框、拿著哪一張、示範、拖著的 */
+      const play = () =>
+        page.evaluate(() => {
           const root = [...document.querySelectorAll<HTMLElement>('.scene')].filter((e) => !e.inert).pop()!
-          const r = root.querySelector('.sb-item')!.getBoundingClientRect()
-          return { x: r.left + r.width / 2, y: r.top + r.height / 2 }
+          const mid = (e: Element) => {
+            const r = e.getBoundingClientRect()
+            return { x: r.left + r.width / 2, y: r.top + r.height / 2 }
+          }
+          const sc = root.querySelector('.sp-scene')?.getBoundingClientRect()
+          const pk = root.querySelector('.sp-pocket-row')?.getBoundingClientRect()
+          const all = [...root.querySelectorAll<HTMLElement>('[data-pocket]')].map((e) => ({ key: e.dataset.pocket ?? '', ts: Number(e.dataset.ts), ...mid(e) }))
+          return {
+            pocket: all.filter((p) => !pk || (p.x > pk.left + 40 && p.x < pk.right - 40)),
+            pocketAll: all,
+            placed: [...root.querySelectorAll<HTMLElement>('[data-placed]')].map((e) => ({ key: e.dataset.placed ?? '', move: e.dataset.move ?? '', ...mid(e) })),
+            scene: sc ? { x: sc.left, y: sc.top, w: sc.width, h: sc.height } : null,
+            held: root.querySelector<HTMLElement>('.sticker-play')?.dataset.held ?? null,
+            demo: root.querySelectorAll('[data-demo]').length,
+            ghost: document.querySelectorAll('.sp-ghost').length,
+          }
         })
+      /** 存起來的位置（kv 的 stickerPlay） */
+      const saved = () =>
+        page.evaluate(
+          () =>
+            new Promise<{ placed: { key: string; x: number; y: number; scene: string }[] } | null>((res) => {
+              const rq = indexedDB.open('dodo-adventure')
+              rq.onsuccess = () => {
+                const db = rq.result
+                const g = db.transaction('kv').objectStore('kv').get('stickerPlay')
+                g.onsuccess = () => {
+                  db.close()
+                  res(g.result?.value ?? null)
+                }
+              }
+            }),
+        )
+      const near = (a: { x: number; y: number } | undefined, x: number, y: number) => !!a && Math.hypot(a.x - x, a.y - y) <= 3
+      if (await enter('有貼紙')) {
+        let s = await play()
+        const newest = s.pocketAll.every((x, i) => !i || s.pocketAll[i - 1].ts >= x.ts)
+        const whole = s.pocketAll.length === N && !s.placed.length && newest && s.pocketAll[0]?.key === `stk-test-${N - 1}`
+        c.outcome(`舊資料：${N} 張全部在口袋裡、最新的在最前面、場景上沒有`, whole, `口袋 ${s.pocketAll.length}；場景 ${s.placed.length}；第一張 ${s.pocketAll[0]?.key}`)
+        if (!whole) await c.once('pocket', '困惑', '貼貼樂打開時口袋裡的貼紙少了（或順序不對）', JSON.stringify(s.pocketAll.slice(0, 4)))
+
+        // 一進來：豆豆說一句，示範的手指把口袋的第一張拖到場景上（孩子不動手也看得到怎麼玩）
+        k.behavior = '一進來：看示範'
+        let demo = 0
+        for (let i = 0; i < 25 && !demo; i++) {
+          await k.wait(400)
+          demo = (await play()).demo
+        }
+        const introSaid = (await linesSince(page, tIn)).map((l) => l.text ?? '')
+        c.outcome('一進來：豆豆說話、示範把貼紙拖到場景', demo > 0 && introSaid.length > 0, `示範 ${demo}；說了「${introSaid.join('／')}」`)
+        if (!demo) await c.once('intro', '困惑', '貼貼樂一進來沒有示範怎麼貼', JSON.stringify({ introSaid }))
+        await k.wait(2500)
+
+        // 拖一張到場景：放開的地方就是手指放開的地方
+        k.behavior = '拖一張到場景'
+        s = await play()
+        const sc = s.scene!
+        const p0 = s.pocket[0]
+        const to1 = { x: Math.round(sc.x + sc.w * 0.3), y: Math.round(sc.y + sc.h * 0.6) }
+        await k.drag([p0, { x: p0.x, y: p0.y - 40 }, to1], { label: '口袋 → 場景' })
+        await k.wait(500)
+        s = await play()
+        const got = s.placed.find((x) => x.key === p0.key)
+        c.outcome('拖一張到場景：貼在手指放開的地方', near(got, to1.x, to1.y), got ? `差 ${Math.hypot(got.x - to1.x, got.y - to1.y).toFixed(1)} px` : '沒貼上去')
+        if (!near(got, to1.x, to1.y)) await c.once('drag', '困惑', '把貼紙拖到場景放開，沒貼在手指放開的地方', JSON.stringify({ got, to1 }))
+
+        // 不用拖：點口袋的一張拿起來，再點場景（TOUCH-2）
+        k.behavior = '點一下再點場景'
+        const p1 = s.pocket[0]
+        await k.tap(p1, '口袋的貼紙')
+        await k.wait(400)
+        const held = (await play()).held
+        const to2 = { x: Math.round(sc.x + sc.w * 0.7), y: Math.round(sc.y + sc.h * 0.45) }
+        await k.tap(to2, '場景')
+        await k.wait(500)
+        s = await play()
+        const got2 = s.placed.find((x) => x.key === p1.key)
+        const byTap = held === p1.key && near(got2, to2.x, to2.y)
+        c.outcome('點口袋的貼紙拿起來、再點場景就貼上去（不用拖）', byTap, `拿著 ${held}；${got2 ? `差 ${Math.hypot(got2.x - to2.x, got2.y - to2.y).toFixed(1)} px` : '沒貼上去'}`)
+        if (!byTap) await c.once('tap-place', '困惑', '點口袋的貼紙再點場景，貼不上去（只能用拖的）', JSON.stringify({ held, got2 }))
+
+        // 點場景上的貼紙：會動、念名字
+        k.behavior = '點場景上的貼紙'
+        await k.wait(2500)
         const t0 = await page.evaluate(() => performance.now())
-        await k.tap(first, '第一張貼紙')
-        await k.wait(250)
-        const ring = await page.evaluate(() => !!document.querySelector('.sb-ring'))
+        await k.tap(got2 ?? to2, '場景上的貼紙')
+        await k.wait(300)
+        const mv = (await play()).placed.find((x) => x.key === p1.key)?.move
         await k.wait(1800)
         const said = (await linesSince(page, t0)).map((l) => l.text ?? '')
-        c.outcome('點一張：跳一下、念名字', ring && said.length > 0, `波紋 ${ring}；說了「${said.join('／')}」`)
-        if (!ring || !said.length) await c.once('tap', '困惑', '點貼紙本裡的貼紙沒有反應', `波紋 ${ring}；語音 ${said.length} 句`)
+        c.outcome('點場景上的貼紙：動一下、念名字', !!mv && said.length > 0, `動作 ${mv}；說了「${said.join('／')}」`)
+        if (!mv || !said.length) await c.once('tap', '困惑', '點場景上的貼紙沒有反應', JSON.stringify({ mv, said }))
 
-        // T-139（AI 小男生盲測 becf39a、61ee1cf：點 8～9 張就說「一直點都一樣」「好多都在講話，我聽不懂」）：
-        // 名字念單字三明治（有中文音檔的詞）；同一張再點換一個反應；不同種類的貼紙動作不一樣
-        k.behavior = '同一張再點、點別種貼紙'
-        await k.wait(2500)
-        const allSaid0 = (await linesSince(page, t0)).map((l) => l.text ?? '')
-        const zhSaid = allSaid0.some((t) => /[一-鿿]/.test(t))
-        c.outcome('點一張：名字念中文三明治', zhSaid, `說了「${allSaid0.join('／')}」`)
-        if (!zhSaid) await c.once('zh', '困惑', '貼紙的名字沒有念中文三明治（這個詞有中文音檔）', allSaid0.join('／'))
-        /** 第 i 張貼紙現在的動作 */
-        const moveOf = (i: number) =>
-          page.evaluate((i) => {
-            const root = [...document.querySelectorAll<HTMLElement>('.scene')].filter((e) => !e.inert).pop()!
-            return root.querySelectorAll<HTMLElement>('.sb-item')[i]?.dataset.move ?? ''
-          }, i)
-        const move0 = await moveOf(0)
-        const t2 = await page.evaluate(() => performance.now())
-        await k.tap(first, '第一張貼紙（第二下）')
-        await k.wait(300)
-        const move1 = await moveOf(0)
-        await k.wait(2500)
-        const said2 = (await linesSince(page, t2)).map((l) => l.text ?? '')
-        const changed = !!move1 && move1 !== move0 && said2.join('／') !== allSaid0.join('／')
-        c.outcome('同一張點第二下：換一個反應', changed, `動作 ${move0} → ${move1}；第二下說「${said2.join('／')}」`)
-        if (!changed) await c.once('same', '困惑', '同一張貼紙再點一次，反應跟第一次一樣', `動作 ${move0} → ${move1}`)
-        const second = await page.evaluate(() => {
-          const root = [...document.querySelectorAll<HTMLElement>('.scene')].filter((e) => !e.inert).pop()!
-          const r = root.querySelectorAll('.sb-item')[1]!.getBoundingClientRect()
-          return { x: r.left + r.width / 2, y: r.top + r.height / 2 }
-        })
-        await k.tap(second, '第二張貼紙（別種）')
-        await k.wait(300)
-        const moveB = await moveOf(1)
-        const differ = !!moveB && moveB !== move0
-        c.outcome('不同種類的貼紙：動作不一樣', differ, `第一張 ${move0}、第二張 ${moveB}`)
-        if (!differ) await c.once('kind', '困惑', '不同種類的貼紙點了動作都一樣', `${move0} / ${moveB}`)
-        await k.wait(2500)
+        // 拖到一半放手（手指被系統接走）：回到原來的地方，資料不變
+        k.behavior = '拖到一半放手'
+        const keep = JSON.stringify(await saved())
+        const on1 = (await play()).placed[0]
+        await k.drag([on1, { x: on1.x + 80, y: on1.y - 30 }, { x: on1.x + 160, y: on1.y + 20 }], { cancel: true, label: '場景上的貼紙拖到一半' })
+        await k.wait(400)
+        s = await play()
+        const same = JSON.stringify(await saved()) === keep && !s.ghost && near(s.placed.find((x) => x.key === on1.key), on1.x, on1.y)
+        c.outcome('拖到一半放手：回到原來的地方、資料不變', same, same ? '' : JSON.stringify(s.placed))
+        if (!same) await c.once('cancel', '誤記作答', '拖到一半放手，貼紙跑掉了（或還黏在手指上）', '')
 
-        // 點亮的那一張：特別的反應（data-pop），一顆星星飛進旁邊的星星盒
-        k.behavior = 'T-143：點亮的那張'
-        const g0 = await book()
-        const gp = g0.glow >= 0 ? await at(g0.glow) : null
-        if (gp) await k.tap(gp, '亮的那張貼紙')
-        await k.wait(1200)
-        const g1 = await book()
-        const popped = g1.pop > g0.pop && g1.tray > 0 && g1.trayOn > g0.trayOn
-        c.outcome('點亮的那張：特別的反應、星星盒多一顆星', popped, `反應 ${g0.pop} → ${g1.pop}；星星盒 ${g0.trayOn} → ${g1.trayOn}/${g1.tray}`)
-        if (!popped) await c.once('pop', '困惑', '照示範點了亮的那一張，跟點別張一樣，看不到累積（沒有星星盒）', JSON.stringify({ g0, g1 }))
-        await k.wait(2500)
-
-        // T-141：一張一張點下去有累積（點過的有記號），全部點過一次：大家一起跳、豆豆說 Hooray
-        // T-143：每點一張新的，星星盒亮一格；5 格滿了就慶祝一次、星星盒清空再來一輪（14 張：5、10、14 各慶祝一次）
-        k.behavior = 'T-141：每一張都點一次'
-        const tAll = await page.evaluate(() => performance.now())
-        let rounds = 0
-        for (let i = 0; i < N; i++) {
-          if ((await live()) !== 'stickers') break
-          if ((await book()).seen.includes(i)) continue
-          const p = await at(i)
-          if (!p) continue
-          await k.tap(p, `第 ${i + 1} 張貼紙`)
-          await k.wait(900)
-          rounds = Math.max(rounds, (await book()).round)
-        }
-        await k.wait(3000)
-        const all = await book()
-        rounds = Math.max(rounds, all.round)
-        const cheerSaid = (await linesSince(page, tAll)).map((l) => l.text ?? '')
-        const cheered = all.seen.length === N && all.cheer >= 3 && rounds >= 2 && cheerSaid.some((t) => /Hooray/i.test(t))
-        c.outcome('每一張都點過：都有記號；星星盒每滿一次就慶祝、清空再來（14 張慶祝 3 次）', cheered, `記號 ${all.seen.length}/${N}；慶祝 ${all.cheer} 次；到第 ${rounds + 1} 輪；說了「${cheerSaid.slice(-3).join('／')}」`)
-        if (!cheered) await c.once('cheer', '困惑', '貼紙本一張張點下去沒有累積感（星星盒沒有一輪一輪滿、沒有慶祝）', JSON.stringify(all))
-        await page.evaluate(() => {
-          const root = [...document.querySelectorAll<HTMLElement>('.scene')].filter((e) => !e.inert).pop()!
-          root.querySelector('.sb-scroll')?.scrollTo({ top: 0 })
-        })
-        await k.wait(600)
-
-        // 連點同一張、點別張、手掌壓、拖到一半放手、捲動：不出錯、不離開
+        // 亂點、連點、多指、手掌壓
         k.behavior = '連點、多指、亂點'
-        await k.spam(first, 8, '連點第一張')
+        if (s.pocket[0]) await k.spam(s.pocket[0], 8, '連點口袋的貼紙')
         for (let i = 0; i < 14; i++) {
           if ((await live()) !== 'stickers') break
           await toddlerStep(k, c)
@@ -711,25 +630,14 @@ test.describe('畫面', () => {
         if ((await live()) === 'home') await enter('亂點回首頁後再進來')
         const still = await live()
         c.outcome('亂點、連點、多指之後還在貼紙本', still === 'stickers', `在 ${still}`)
+        await k.wait(800)
+        const b = await saved()
+        s = await play()
+        const total = s.pocketAll.length + (b?.placed.length ?? 0)
+        c.outcome(`亂玩之後貼紙不多不少（口袋＋各場景 = ${N}）`, total === N && !s.ghost, `口袋 ${s.pocketAll.length} + 場景 ${b?.placed.length}`)
+        if (total !== N) await c.once('count', '誤記作答', '亂玩之後貼紙多了或少了', `口袋 ${s.pocketAll.length} + 場景 ${b?.placed.length}`)
         await c.screenOk('貼紙本亂玩後')
         await alive(k, c, '貼紙本亂玩', 20_000)
-
-        // 捲到最舊的那一張
-        k.behavior = '捲到最下面'
-        await page.evaluate(() => {
-          const root = [...document.querySelectorAll<HTMLElement>('.scene')].filter((e) => !e.inert).pop()!
-          const all = root.querySelectorAll('.sb-item')
-          all[all.length - 1]?.scrollIntoView({ block: 'center' })
-        })
-        await k.wait(600)
-        const lastVisible = await page.evaluate(() => {
-          const root = [...document.querySelectorAll<HTMLElement>('.scene')].filter((e) => !e.inert).pop()!
-          const all = root.querySelectorAll('.sb-item')
-          const r = all[all.length - 1]?.getBoundingClientRect()
-          return !!r && r.top >= 0 && r.bottom <= innerHeight
-        })
-        c.outcome('捲得到最舊的那一張', lastVisible, lastVisible ? '' : '最後一張捲不進畫面')
-        if (!lastVisible) await c.once('scroll', '困惑', '貼紙本捲不到最舊的那一張', '')
 
         // Android 返回
         k.behavior = 'Android 返回'
@@ -740,9 +648,12 @@ test.describe('畫面', () => {
         c.outcome('貼紙本 Android 返回 → 首頁', l === 'home', `到 ${l}`)
         if (l !== 'home') await c.once('android', '無法返回', '貼紙本按 Android 返回沒有回首頁', `停在 ${l}`)
 
-        // 再進來，一進來就連點返回鍵 6 下：只回首頁
-        k.behavior = '連點返回鍵'
+        // 再進來：貼的位置還在；一進來就連點返回鍵 6 下：只回首頁
+        k.behavior = '再進來、連點返回鍵'
+        const kept = await saved()
         if (await enter('再進來')) {
+          const again = await saved()
+          c.outcome('再進來：貼的位置都還在', JSON.stringify(again?.placed) === JSON.stringify(kept?.placed), `${again?.placed.length} 張`)
           await k.wait(900)
           const h = await homeButton(page)
           if (h) {
@@ -757,9 +668,10 @@ test.describe('畫面', () => {
         if ((await live()) === 'stickers') await backOnce('有貼紙')
         await c.screenOk('有貼紙返回後')
       }
+      // 貼貼樂只改 stickerPlay（貼在哪裡），貼紙本身（achieve）一張都不動
       const after = await achieve()
-      c.outcome('只看不改：貼紙的資料沒有變', before === after, before === after ? '' : '貼紙本改到了 achieve')
-      if (before !== after) await c.once('write', '誤記作答', '貼紙本改到了貼紙的資料（應該只看不改）', '')
+      c.outcome('貼紙的資料（achieve）沒有變：貼貼樂只記貼在哪裡', before === after, before === after ? '' : '貼貼樂改到了 achieve')
+      if (before !== after) await c.once('write', '誤記作答', '貼貼樂改到了貼紙的資料（應該只改 stickerPlay）', '')
       await c.flush()
     } finally {
       finish(k, c, '貼紙本')

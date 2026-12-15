@@ -1,14 +1,15 @@
 import Dexie, { type Table } from 'dexie'
 import type { Band } from '../content/growth'
 
-/** logic：遊戲角的邏輯遊戲（T-152，只是多一個值，IndexedDB 不用升版） */
-export type StationId = 'english' | 'math' | 'mandarin' | 'draw' | 'park' | 'code' | 'logic'
+/** logic：遊戲角的邏輯遊戲（T-152）；sticker：貼紙本的貼貼樂（T-187）。只是多一個值，IndexedDB 不用升版 */
+export type StationId = 'english' | 'math' | 'mandarin' | 'draw' | 'park' | 'code' | 'logic' | 'sticker'
 
 /**
  * 教學階段（PRD §5.8）：teach 教學卡／示範、guided 一起練、quiz 自己答。
+ * explore：沒有對錯的純玩（T-185 恐龍推倒塔起，遊戲角的新遊戲用），只記「玩了什麼、玩多久」。
  * 只有 quiz 會計入熟練度與難度。
  */
-export type Phase = 'teach' | 'guided' | 'quiz'
+export type Phase = 'teach' | 'guided' | 'quiz' | 'explore'
 
 /** 一題的完整作答紀錄：PRD §7 的資料模型 */
 export interface Attempt {

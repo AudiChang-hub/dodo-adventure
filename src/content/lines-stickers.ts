@@ -30,9 +30,9 @@ def('stk.pick.idle.0', 'dodo', 'Take your time. Which one do you like?')
 def('stk.pick.idle.1', 'dodo', 'You can pick one now, or later!')
 def('stk.pick.later', 'dodo', 'Okay! Your sticker will wait for you!')
 
-// ── 貼紙本（T-132，首頁牆上的貼紙板點進去；只看不改）──────────────────
+// ── 貼紙本（T-132，首頁牆上的貼紙板點進去）：還沒有貼紙的那一頁 ──────────────────
 // 還沒有貼紙時不說「上完課就有」：貼紙是不定時出現的，事先不說（T-87）
-def('stk.book.hi', 'dodo', 'Look! || Your stickers! Tap one!')
+// （T-187 起有貼紙時是貼貼樂，台詞在下面的 stk.play.*；以前的 stk.book.hi、stk.book.all 跟著星星盒一起拿掉）
 def('stk.book.empty', 'dodo', 'Your stickers will go here!')
 // 空的貼紙本：帶他回去玩（T-135，AI 小男生盲測：點灰貼紙沒回應就走了）。只說「去玩」，不說哪一堂、什麼時候會有
 def('stk.book.go', 'dodo', "Let's go play! Stickers come when you play!")
@@ -40,8 +40,33 @@ def('stk.book.go', 'dodo', "Let's go play! Stickers come when you play!")
 // 盲測 c9bb003 看到的是按返回離開、回首頁還要再找門；改成本子上就有門，一步進課）
 def('stk.book.poke.0', 'dodo', "Hmm... || Not yet! Let's go play!")
 def('stk.book.poke.1', 'dodo', "Look! || Pick one! Let's go play!")
-// 貼紙本裡每一張都點過一次（T-141：點了好多次都一樣）：大家一起跳一下
-def('stk.book.all', 'dodo', 'Hooray! || So many stickers!')
+
+// ── 貼貼樂（T-187，家長 2026-12-15 同意：貼紙本從「只看不改」改成可以貼在場景上）──────────────
+// 全部英文、叫他 buddy、一句 ≤ 6 個字（PHASE-6），不念中文、不唱歌。不說「貼滿」「全部」這類目標（FB-6）
+// 一進來：還沒貼過 → 教他貼；貼過了 → 再貼一些；口袋裡有新拿到的 → 先說有新的
+def('stk.play.hi', 'dodo', 'Look! || Your stickers! Stick them on!')
+def('stk.play.more', 'dodo', 'Look! || Stick some more, buddy!')
+def('stk.play.new', 'dodo', 'Ooh! || A new sticker for you!')
+// 點了口袋裡的一張（拿起來）：點場景上的哪裡就貼在哪裡（準則 TOUCH-2：拖曳也一定能用點的）
+def('stk.play.held', 'dodo', 'Now tap a spot!')
+// 貼上去：輪流說，不是每一張都說（lib 那邊隔幾秒才說一次）
+def('stk.play.stuck.0', 'dodo', 'Stuck it!')
+def('stk.play.stuck.1', 'dodo', 'Pat, pat!')
+def('stk.play.stuck.2', 'dodo', 'Nice spot, buddy!')
+// 拿下來放回口袋
+def('stk.play.pocket', 'dodo', 'Back in your pocket!')
+// 手上沒有貼紙時點場景：帶他去拿口袋裡的
+def('stk.play.grab', 'dodo', 'Grab a sticker!')
+
+/** 場景的名字（點下面的小圖換場景時念）：screens/sticker-play.ts 的 SCENES */
+export const SCENE_LINE: Record<string, string> = {
+  dino: 'Dino land!',
+  road: 'The road!',
+  beach: 'The beach!',
+  sky: 'Up in the sky!',
+  garden: 'The garden!',
+}
+for (const [id, text] of Object.entries(SCENE_LINE)) def(`stk.scene.${id}`, 'dodo', text)
 
 // ── 點貼紙念它的英文名字（順便學詞彙）──────────────────────────────
 // 「這是 ___」全站只用一種說法（2026-10-28 單字盤點第 4 章）：This is a | dog! ／ These are | grapes!

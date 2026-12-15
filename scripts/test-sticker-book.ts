@@ -1,10 +1,11 @@
 // 貼紙本（T-132，src/screens/sticker-book.ts）的單元測試：最新的在最前面、同時間的照原本先後倒過來、不改原本的清單、
 // 沒有貼紙是空的；每張貼紙歪的角度固定、在 -5° ～ 5° 之間。
 // T-139：點貼紙的反應有變化（不同種類動作不同、同一張再點換一個），名字的單字三明治只用已經有中文音檔的詞。
+// T-187 起貼紙本是貼貼樂，這些反應用在場景上的貼紙。
 // 執行：npx tsx scripts/test-sticker-book.ts（失敗就 exit 1）
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync } from 'node:fs'
-import { BOARD_PEEK, CAT_MOVE, TRAY, nextToShow, newestFirst, reactionOf, tiltOf, trayOf, type Cat } from '../src/screens/sticker-book'
+import { BOARD_PEEK, CAT_MOVE, newestFirst, reactionOf, tiltOf, type Cat } from '../src/screens/sticker-book'
 
 const { hasLine, line } = await import('../src/content/lines')
 const { STICKER_ART } = await import('../src/content/sticker-art')
@@ -122,40 +123,12 @@ if (existsSync('public/audio/zh/index.json')) {
   ok(`有中文音檔的貼紙 ${yes.length}/${STICKER_ART.length} 張念三明治，其他只念英文`)
 }
 
-// T-141：亮光跟著他走——點了別張，亮的換到畫面上第一張還沒點過的；都點過了就不亮
-{
-  const list = [{ key: 'd' }, { key: 'c' }, { key: 'b' }]
-  assert.equal(nextToShow(list, new Set()), 'd')
-  assert.equal(nextToShow(list, new Set(['c'])), 'd')
-  assert.equal(nextToShow(list, new Set(['d'])), 'c')
-  assert.equal(nextToShow(list, new Set(['d', 'c', 'b'])), null)
-  assert.equal(nextToShow([], new Set()), null)
-  ok('亮光在第一張還沒點過的；都點過了不亮')
-}
-
-// T-143：星星盒一輪 5 格，滿了先留著慶祝，清空後換下一輪；最後一輪剩幾張就幾格（點完全部剛好滿）
-{
-  assert.equal(TRAY, 5)
-  assert.deepEqual(trayOf(0, 14), { round: 0, size: 5, filled: 0, full: false })
-  assert.deepEqual(trayOf(3, 14), { round: 0, size: 5, filled: 3, full: false })
-  assert.deepEqual(trayOf(5, 14), { round: 0, size: 5, filled: 5, full: true })
-  assert.deepEqual(trayOf(5, 14, 5), { round: 1, size: 5, filled: 0, full: false })
-  assert.deepEqual(trayOf(6, 14, 5), { round: 1, size: 5, filled: 1, full: false })
-  assert.deepEqual(trayOf(10, 14, 10), { round: 2, size: 4, filled: 0, full: false })
-  assert.deepEqual(trayOf(14, 14, 10), { round: 2, size: 4, filled: 4, full: true })
-  // 全部點過了：不清空，留著滿滿的
-  assert.deepEqual(trayOf(14, 14, 14), { round: 2, size: 4, filled: 4, full: true })
-  // 只有 3 張：一輪 3 格
-  assert.deepEqual(trayOf(3, 3), { round: 0, size: 3, filled: 3, full: true })
-  assert.deepEqual(trayOf(0, 0), { round: 0, size: 0, filled: 0, full: false })
-  ok('星星盒一輪 5 格、滿了清空再來、最後一輪剛好滿')
-}
-
-// T-141：空的貼紙本不再叫他點小房子（返回鍵）；全部點過一次豆豆說 Hooray（溫和的感嘆詞）
+// T-141：空的貼紙本不再叫他點小房子（返回鍵）。
+// T-187：星星盒、亮光（trayOf、nextToShow）跟著「只看不改」一起拿掉，全部點過的 Hooray（stk.book.all）也拿掉；貼貼樂的測試在 scripts/test-sticker-play.ts
 {
   assert.ok(!/house/i.test(line('stk.book.poke.1').text), 'stk.book.poke.1 還在叫他點小房子')
-  assert.ok(hasLine('stk.book.all') && /^Hooray!/.test(line('stk.book.all').text))
-  ok('空的貼紙本不叫他點小房子；全部點過說 Hooray')
+  assert.ok(!hasLine('stk.book.all') && !hasLine('stk.book.hi'), '只看不改時的台詞還在')
+  ok('空的貼紙本不叫他點小房子；只看不改時的台詞拿掉了')
 }
 
 console.log('ALL PASS')

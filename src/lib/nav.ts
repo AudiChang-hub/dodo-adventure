@@ -17,7 +17,7 @@ export type Route =
   /** 學校的一堂課（src/lessons/）：首頁的三個大門 */
   | { name: 'lesson'; subject: Subject }
   | { name: 'storybook' }
-  /** 首頁牆上的貼紙板點進去：只看不改的貼紙本（T-132，screens/StickerBook.tsx） */
+  /** 首頁牆上的貼紙板點進去：貼紙本（T-132；T-187 起是貼貼樂，screens/StickerBook.tsx） */
   | { name: 'stickers' }
   /** 遊戲角的「邏輯遊戲」進去：選豆豆收拾還是串珠珠（T-152，games/logic/index.tsx） */
   | { name: 'logic' }
