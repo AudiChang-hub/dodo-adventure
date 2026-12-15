@@ -75,6 +75,8 @@ const CHECKS = [
     cmd: ['npx', 'tsx', 'scripts/check-zh.ts'],
     check: (s) => ({ ok: /缺漏 0/.test(s), key: (/(教學卡上的字 \d+ 個.*缺漏 \d+)/.exec(s)?.[1] ?? '沒有結果').replace(/（[^）]*）/, '') }),
   },
+  { id: 'test-child-name', name: '單元：孩子的稱呼只存本機（讀取、整理空白、預設值、localStorage 不能用、JSON 壞掉、英文課照本機的英文名字排字母）', cmd: ['npx', 'tsx', 'scripts/test-child-name.ts'], check: unit },
+  { id: 'check-private', name: '名字不進公開網站（帶假的 VITE_CHILD_NAME_* 打包，dist 找不到；全部台詞不含名字，有 .env.local 才比對真名字）', cmd: ['npx', 'tsx', 'scripts/check-private.ts'], check: unit },
   { id: 'test-english', name: '單元：英文課（開頭音不算重上、名字的字母先、答錯的說明）', cmd: ['npx', 'tsx', 'scripts/test-english.ts'], check: unit },
   { id: 'test-stroke-order', name: '單元：字母數字筆順（大小寫 52 個、數字 0～9 的筆數、起點、方向照台灣課本，T-153）', cmd: ['npx', 'tsx', 'scripts/test-stroke-order.ts'], check: unit },
   { id: 'test-abc', name: '單元：字母遊戲時間（只用學過的字母和教過的字、選項 2～3 個、接著玩、換遊戲）', cmd: ['npx', 'tsx', 'scripts/test-abc.ts'], check: unit },
@@ -119,13 +121,11 @@ const CHECKS = [
     cmd: ['node', 'scripts/verify.mjs', '--audio-check'],
     check: (s) => {
       const m = /missing (\d+), untimed (\d+), stale (\d+)/.exec(s)
-      // worktree 沒有 .env.local：孩子的名字變成預設的 buddy，台詞跟音檔對不上（從主 repo 複製一份，不進 git）
-      const env = fs.existsSync(path.join(root, '.env.local')) ? '' : '；這個資料夾沒有 .env.local，名字變成 buddy，從主 repo 複製一份'
       // 中文課文、中文數數的音檔 2026-11-03 拿掉：public/audio 底下不能再有 zh-lesson、zh-math（單字三明治的 zh/ 要留著）
       const zh = /zh dirs: (\d+)/.exec(s)?.[1]
       return {
         ok: !!m && m[1] === '0' && m[2] === '0' && zh === '0',
-        key: m ? `缺 ${m[1]}、沒時間軸 ${m[2]}（多出來的舊檔 ${m[3]}）、中文課文／數數音檔資料夾 ${zh ?? '?'}${m[1] !== '0' ? env : ''}` : '沒有結果',
+        key: m ? `缺 ${m[1]}、沒時間軸 ${m[2]}（多出來的舊檔 ${m[3]}）、中文課文／數數音檔資料夾 ${zh ?? '?'}` : '沒有結果',
       }
     },
   },

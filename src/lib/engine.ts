@@ -31,9 +31,9 @@ export const overdueBy = (s: Sched, day: number) => Math.max(0, day - (s.due ?? 
 type M = Pick<Attempt, 'metrics'>
 /** 程度校準的探測題（舊的站點遊戲）：故意出比較難的，不計入答對率 */
 export const isProbe = (a: M) => !!a.metrics?.probe
-/** 孩子 教豆豆：豆豆故意說錯、孩子糾正 */
+/** 孩子教豆豆：豆豆故意說錯、孩子糾正 */
 export const isProtege = (a: M) => !!a.metrics?.protege
-/** 計入「第一次答對率」的作答：自己答，排除探測題與 孩子 教豆豆 */
+/** 計入「第一次答對率」的作答：自己答，排除探測題與孩子教豆豆 */
 export const isScored = (a: Pick<Attempt, 'phase' | 'metrics'>) => phaseOf(a) === 'quiz' && !isProbe(a) && !isProtege(a)
 
 // ── 又對又快才算熟練（功文式）────────────────────────────────

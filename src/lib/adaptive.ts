@@ -79,7 +79,7 @@ export interface SkillInput {
  * - 已熟（3 格以上）的技能排到期複習：依序隔 1、2、4、7、14 個有玩的日子。
  *   到期那天答對就拉長間隔；答錯就降一格、隔天再考，間隔從頭開始。
  * - 延遲提示亮了才答對（softHint）：不算第一次答對，但也不退格。
- * - 探測題答錯、孩子 教豆豆：不改熟練度（舊資料的標記；前者是用比較難的題型考學過的內容，後者是另一種題型）。
+ * - 探測題答錯、孩子教豆豆：不改熟練度（舊資料的標記；前者是用比較難的題型考學過的內容，後者是另一種題型）。
  */
 export function recordSkill(key: string, firstTry: boolean, info?: SkillInput) {
   const m = info?.metrics

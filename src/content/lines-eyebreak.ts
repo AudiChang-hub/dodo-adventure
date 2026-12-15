@@ -4,11 +4,10 @@
 // → 「再看遠方」→ 時間到說一句鼓勵。看遠方佔大部分時間，身體小任務只是穿插。
 // 全部是豆豆說；`|` 之後是加重的目標字（要找的東西）。這些不是考題，字幕不挖空。
 import { def } from './registry'
-import { CHILD_EN } from '../lib/env'
 import type { ThemeId } from './themes'
 
 def('eye.break', 'dodo', "Eye break! Let's look far, far away.")
-def('eye.done', 'dodo', `All rested! Great job, ${CHILD_EN}. Let's keep going!`)
+def('eye.done', 'dodo', `All rested! Great job, buddy. Let's keep going!`)
 
 /** 看遠方找東西：icon 是 Fluent Emoji 名稱；color 是找顏色的題目（畫一團低彩度的顏色，不用圖示） */
 export interface EyeFind {

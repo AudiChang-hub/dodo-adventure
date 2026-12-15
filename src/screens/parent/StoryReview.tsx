@@ -12,7 +12,6 @@ import { WEEKLY, beatKey, doorStop, draftChapters, draftId, voiceOf, type Beat, 
 import { THEMES } from '../../content/themes'
 import { StoryPic } from '../../ui/StoryPic'
 import { download } from './data'
-import { CHILD_EN } from '../../lib/env'
 import '../story.css'
 import './review.css'
 
@@ -59,9 +58,9 @@ function segsOf(ch: Chapter): Seg[] {
   return segs
 }
 
-/** 英文：`|` 後面加重的字用粗體；{name} 換成孩子的英文名字（App 裡就是這樣念） */
+/** 英文：`|` 後面加重的字用粗體；{name} 換成 buddy（App 裡就是這樣念，T-176 起不念名字） */
 function English({ en }: { en: string }) {
-  const [body, emph] = en.replace(/\{name\}/g, CHILD_EN).split('|')
+  const [body, emph] = en.replace(/\{name\}/g, 'buddy').split('|')
   return (
     <span lang="en">
       {body}

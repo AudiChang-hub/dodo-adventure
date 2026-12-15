@@ -74,7 +74,7 @@ try {
   /* 沒有 git */
 }
 
-// Node 24 的 fs.rmSync(recursive) 在中文路徑（孩子學習APP）上會整個崩掉（exit 127／-1073740791，沒有任何訊息），自己一層層刪
+// Node 24 的 fs.rmSync(recursive) 在中文路徑上會整個崩掉（exit 127／-1073740791，沒有任何訊息），自己一層層刪
 function rmrf(p) {
   let st
   try {

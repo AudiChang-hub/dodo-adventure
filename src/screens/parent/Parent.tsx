@@ -11,7 +11,8 @@ import { SettingsPanel } from './SettingsPanel'
 import { WordList } from './WordList'
 import { StoryReview } from './StoryReview'
 import { RESET_DONE_KEY } from '../../lib/reset'
-import { CHILD_ZH } from '../../lib/env'
+import { DEFAULT_ZH, useChildName } from '../../lib/child-name'
+import { ChildNameCard } from './ChildNameCard'
 // 中文課文（src/lessons/chinese/）：180 篇課文跟著這一頁分開下載
 const ZhParent = lazy(() => import('../../lessons/chinese/ParentPicker').then((m) => ({ default: m.ZhParent })))
 import './parent.css'
@@ -49,6 +50,7 @@ export function Parent() {
   const [reload, setReload] = useState(0)
   const { data, error } = useParentData(source, reload)
   const [resetDone, setResetDone] = useState(takeResetDone)
+  const name = useChildName()
 
   const canCloud = syncConfigured && !!sync.user
   const body = useMemo(() => {
@@ -89,13 +91,15 @@ export function Parent() {
         {resetDone && (
           <div className="reset-done" role="status">
             <p>
-              <strong>已重置學習進度。</strong>這台平板回到全新開始，{CHILD_ZH}下次打開會從第一次玩、從頭教起；家長設定都還在。
+              <strong>已重置學習進度。</strong>這台平板回到全新開始，{name.zh || DEFAULT_ZH}下次打開會從第一次玩、從頭教起；家長設定都還在。
             </p>
             <button type="button" onClick={() => setResetDone(false)}>
               知道了
             </button>
           </div>
         )}
+        {/* 第一次進家長區：先問孩子的稱呼（T-176，只存在這台裝置；可以先跳過）。設定與同步本來就有一張，那一頁不重複擺 */}
+        {!name.asked && tab !== 'settings' && <ChildNameCard first />}
         {body}
       </main>
     </div>

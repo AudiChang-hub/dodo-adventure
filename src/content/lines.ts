@@ -17,7 +17,6 @@ import './lines-math-topic'
 import './lines-math-a3'
 import './lines-en-a3'
 import './lines-world'
-import { CHILD_EN } from '../lib/env'
 import { LETTERS } from './letters'
 import { VOCAB, DEFERRED_VOCAB, TAG_QUESTION, CAT_EXAMPLES, catLine, vocab, type Tag } from './vocab'
 import { LEXICON, articleOf, keyOfVocab, thisIs, thisIsText } from './lexicon'
@@ -63,7 +62,8 @@ export { def, defBridge, isBridge, line, hasLine, allLines, segments, plainText,
 const NUM = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen', 'twenty']
 const cap = (s: string) => s[0].toUpperCase() + s.slice(1)
 
-const N = CHILD_EN
+// 稱呼孩子一律用 buddy（T-176）：名字只存在裝置本機，語音是預先產生的，念不出本機輸入的名字
+const N = 'buddy'
 const SPEAKERS: Speaker[] = ['dodo', 'bobo', 'momo']
 
 // ── 通用：稱讚、再試一次、提示 ─────────────────────────────

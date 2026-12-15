@@ -26,6 +26,9 @@ const APP_VERSION = gitVersion()
 
 export default defineConfig({
   base: '/dodo-adventure/',
+  // 只有 Firebase 的設定能進打包（T-176）：src/lib/env.ts 整包讀 import.meta.env，Vite 會把所有符合前綴的變數寫進公開的 JS。
+  // 孩子的稱呼以前放在 .env.local 的 VITE_CHILD_NAME_*，現在只存在裝置本機（src/lib/child-name.ts）；舊的 .env.local 還留著也不會進 JS
+  envPrefix: 'VITE_FIREBASE_',
   server: {
     watch: {
       // 主 repo 底下的 .claude/worktrees（二十幾個 worktree、約 20 萬個檔，裡面還有連回主 repo 的 public/audio）、docs/（上萬個報告、截圖）、

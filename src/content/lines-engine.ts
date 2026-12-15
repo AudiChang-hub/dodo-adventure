@@ -1,15 +1,15 @@
-// 學習引擎的台詞（第二批・工作線 A）：孩子 教豆豆、程度校準、功文式小練習
-import { CHILD_EN } from '../lib/env'
+// 學習引擎的台詞（第二批・工作線 A）：孩子教豆豆、程度校準、功文式小練習
 import { def, hasLine, type Speaker } from './registry'
 import { LETTERS } from './letters'
 import { VOCAB } from './vocab'
 import { COLORS, SHAPES } from './park'
 
-const N = CHILD_EN
+// 稱呼孩子一律用 buddy（T-176）：名字只存在裝置本機，語音念不出來
+const N = 'buddy'
 const NUM = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen', 'twenty']
 const SPEAKERS: Speaker[] = ['dodo', 'bobo', 'momo']
 
-// ── 孩子 教豆豆（benchmark 手法 9）────────────────────────────
+// ── 孩子教豆豆（benchmark 手法 9）────────────────────────────
 // 主持的恐龍故意指錯：「Hmm... is this B?」（指著 D），孩子點真正的 B 來糾正。
 // 語氣是疑問、不是肯定；加重的目標字和題目句同一段音檔（Where is | B?），不會多出新音檔。
 // 舊版字母表的 tease.word.*（Hmm... is this the | queen?）沒有遊戲會唸，2026-10-28 單字盤點時刪掉

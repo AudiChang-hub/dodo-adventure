@@ -6,7 +6,8 @@ import { useEffect, useState } from 'react'
 import { useUpdateStatus, checkForUpdate, forceUpdate, APP_VERSION, BUILD_TIME, type UpdateStatus } from '../../lib/update'
 import { useAudioCache } from '../../lib/audio-cache'
 import { minutesUsedToday } from '../../lib/session'
-import { CHILD_EN, CHILD_ZH } from '../../lib/env'
+import { DEFAULT_ZH, useChildName } from '../../lib/child-name'
+import { ChildNameCard } from './ChildNameCard'
 import { ResetCard } from './ResetCard'
 import { useUnlockToday } from '../../lib/play-gate'
 import { ZhBookCard } from './ZhBookCard'
@@ -184,6 +185,7 @@ function SchoolLettersCard({ value, onChange }: { value: Settings['schoolLetters
 export function SettingsPanel({ onChanged }: { onChanged: () => void }) {
   const s = useSettings()
   const sync = useSync()
+  const kid = useChildName().zh || DEFAULT_ZH
   const daily = s.dailyMinutes
   const eyeBreak = s.eyeBreakEvery
   const set = (p: Partial<Settings>) => {
@@ -195,8 +197,10 @@ export function SettingsPanel({ onChanged }: { onChanged: () => void }) {
     <>
       <h2>設定與同步</h2>
       <p className="sub">
-        孩子的稱呼：{CHILD_ZH}／{CHILD_EN}（語音已預先產生，要改名需要重新產生音檔）。今天已玩 {minutesUsedToday()} 分鐘。
+        今天已玩 {minutesUsedToday()} 分鐘。
       </p>
+
+      <ChildNameCard />
 
       <div className="card">
         <h3>使用時間與內容</h3>
@@ -298,7 +302,7 @@ export function SettingsPanel({ onChanged }: { onChanged: () => void }) {
           </>
         ) : (
           <>
-            <p className="sub" style={{ marginTop: 0 }}>用家長的 Google 帳號登入一次，之後有網路就會自動上傳。在手機上打開同一個網址、登入同一個帳號，就能看到{CHILD_ZH}的紀錄。</p>
+            <p className="sub" style={{ marginTop: 0 }}>用家長的 Google 帳號登入一次，之後有網路就會自動上傳。在手機上打開同一個網址、登入同一個帳號，就能看到{kid}的紀錄。</p>
             {sync.error && <p style={{ color: '#8a3f2a' }}>{sync.error}</p>}
             <button className="btn primary" onClick={() => void signIn()}>
               用 Google 登入
