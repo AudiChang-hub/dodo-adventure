@@ -27,13 +27,15 @@ export function measureOverlap(opts = {}) {
     { name: '主持恐龍', sel: '.stage-host > svg, .stage-host > * > svg, .en-host svg' },
     { name: '恐龍名牌', sel: '.stage-host-name' },
     { name: '跳過舊篇', sel: '.zh-skip-old' },
+    // 字幕（念台詞時才出來）：只跟陪玩提示比（字幕底下那一條本來就是留給字幕的）
+    { name: '字幕', sel: '.subtitle .sub-pill', only: ['陪玩提示'] },
     ...(opts.chrome ?? []),
   ]
   const MARKS = [
-    { name: '打勾', sel: '.zh-yes, .yes-mark, [data-mark="yes"]' },
+    { name: '打勾', sel: '.zh-yes, .en-yes, .yes-mark, [data-mark="yes"]' },
     { name: '腳印', sel: '.zh-maze-me' },
     { name: '終點旗', sel: '.zh-maze-flag' },
-    { name: '星星記號', sel: '.zh-star-mark' },
+    { name: '星星記號', sel: '.zh-star-mark, .en-star-mark' },
     ...(opts.marks ?? []),
   ]
   const ignoreSel = ['.wait-shield', '.scenery', '.sparkles', '.demo-hand', '.subtitle', '.parent-corner', ...(opts.ignore ?? [])].join(', ')
@@ -52,14 +54,15 @@ export function measureOverlap(opts = {}) {
     const i = inter(a, b)
     return i.right - i.left > TOL && i.bottom - i.top > TOL
   }
-  const textRects = (el) => {
+  const textRects = (el, own = false) => {
     const out = []
     const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT)
     const range = document.createRange()
     for (let n = walker.nextNode(); n; n = walker.nextNode()) {
       if (!(n.textContent ?? '').trim()) continue
       const p = n.parentElement
-      if (!p || !visible(p) || p.closest(ignoreSel)) continue
+      // own：框自己的字（陪玩提示）——框在忽略清單裡也要量（忽略清單是給內容用的）
+      if (!p || !visible(p) || (!own && p.closest(ignoreSel))) continue
       range.selectNodeContents(n)
       // 字的外框只算字級那麼高（行高多出來的上下空白不算：大字卡 line-height 不是 1 的時候，外框會比字高很多）
       const fs = parseFloat(getComputedStyle(p).fontSize) || 0
@@ -105,11 +108,11 @@ export function measureOverlap(opts = {}) {
       if (used.has(el) || !visible(el)) continue
       used.add(el)
       if (spec.text) {
-        for (const t of textRects(el)) boxes.push({ kind: 'chrome', name: spec.name, el, r: t.r })
+        for (const t of textRects(el, true)) boxes.push({ kind: 'chrome', name: spec.name, el, r: t.r, only: spec.only })
         continue
       }
       const r = R(el.getBoundingClientRect(), spec.grow ?? 0)
-      if (area(r) > 16) boxes.push({ kind: 'chrome', name: spec.name, el, r })
+      if (area(r) > 16) boxes.push({ kind: 'chrome', name: spec.name, el, r, only: spec.only })
     }
   for (const spec of MARKS)
     for (const el of document.querySelectorAll(spec.sel)) {
@@ -130,6 +133,11 @@ export function measureOverlap(opts = {}) {
     for (const el of root.querySelectorAll(contentSel)) {
       if (used.has(el) || el.closest(ignoreSel) || inChromeOrMark(el) || !visible(el)) continue
       if (el.closest('.next-step')) continue
+      // 關掉的透明點擊區（裡面沒東西、沒底色、點不到）：畫面上看不到，不算
+      if (!el.children.length && !(el.textContent ?? '').trim()) {
+        const cs = getComputedStyle(el)
+        if (cs.pointerEvents === 'none' && /rgba\(0, 0, 0, 0\)|transparent/.test(cs.backgroundColor) && cs.borderStyle === 'none') continue
+      }
       const r = R(el.getBoundingClientRect())
       if (r.right - r.left < 6 || r.bottom - r.top < 6) continue
       used.add(el)
@@ -151,17 +159,20 @@ export function measureOverlap(opts = {}) {
       const a = chrome[i]
       const b = chrome[j]
       if (a.name === b.name || related(a, b) || (a.phantom && b.phantom)) continue
+      if ((a.only && !a.only.includes(b.name)) || (b.only && !b.only.includes(a.name))) continue
       const pair = new Set([a.name, b.name].map((x) => x.replace('（做完才出來）', '')))
       // 下一步的手本來就在按鈕上；名牌本來就站在恐龍腳邊（T-137）
       if ((pair.has('下一步按鈕') && pair.has('下一步的手')) || (pair.has('主持恐龍') && pair.has('恐龍名牌'))) continue
       if (hit(a.r, b.r)) add(a, b, '框疊在一起')
     }
   // 框 × 內容、字
+  // 假的大箭頭不跟「做完以前就會收起來」的東西比（opts.phantomIgnore：數學的「好了」勾勾、飛走的小動物原本站的地方）
+  const gone = (c, x) => c.phantom && opts.phantomIgnore && x.el.closest?.(opts.phantomIgnore)
   for (const c of chrome)
-    for (const x of [...content, ...textBoxes]) if (!related(c, x) && hit(c.r, x.r)) add(c, x, x.kind === 'text' ? '框壓到字' : '框壓到內容')
+    if (!c.only) for (const x of [...content, ...textBoxes]) if (!related(c, x) && !gone(c, x) && hit(c.r, x.r)) add(c, x, x.kind === 'text' ? '框壓到字' : '框壓到內容')
   // 記號 × 框、內容、字
   for (const m of marks) {
-    for (const c of chrome) if (hit(m.r, c.r)) add(m, c, '記號壓到框')
+    for (const c of chrome) if (!c.only && hit(m.r, c.r)) add(m, c, '記號壓到框')
     for (const x of content) if (!x.el.contains(m.el) && !m.el.contains(x.el) && hit(m.r, x.r)) add(m, x, '記號壓到別的內容')
     for (const t of textBoxes) if (!m.el.contains(t.el) && hit(m.r, t.r)) add(m, t, '記號壓到字')
   }
@@ -170,6 +181,10 @@ export function measureOverlap(opts = {}) {
     for (let j = i + 1; j < content.length; j++) {
       const a = content[i]
       const b = content[j]
+      // 畫布疊畫布是同一張畫的幾層（墨水、筆跡）
+      if (a.el.tagName === 'CANVAS' && b.el.tagName === 'CANVAS') continue
+      // 本來就疊著放的（opts.together 的一對對選擇器：盤子裡擠在一起的東西、疊高的積木、坐在車廂裡的乘客）
+      if ((opts.together ?? []).some(([x, y]) => (a.el.matches(x) && b.el.matches(y)) || (a.el.matches(y) && b.el.matches(x)))) continue
       if (!related(a, b) && hit(a.r, b.r)) add(a, b, '內容疊在一起')
     }
   // 字 × 不是自己祖先的內容

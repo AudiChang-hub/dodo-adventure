@@ -38,7 +38,23 @@ const EN = {
   ],
 }
 
+/** 字卡已經會了（不再示範）、第 3 級：找一樣的字才會換成翻翻牌、迷宮（4×4），還有星星挑戰題（steps.ts 的 withPlay、withStar） */
+const ZH_PLAY_KV = { 'zhLesson:introSeen': true, 'zhLesson:glyph': { level: 3, recent: [], demos: 3, learned: true } }
 const ZH = { phantomNext: true, phantomSkip: '.zh-read, .zh-intro' }
+/** 數學課：盤子裡的東西擠在一起放、積木一層疊一層、坐上車廂的乘客、站在格子上的小恐龍本來就疊在一起，不算遮擋 */
+const MA = {
+  phantomNext: true,
+  // 做完的時候「好了」勾勾已經收起來（math.css 的 .is-gone）、小動物已經放到位置上，大箭頭才出來
+  phantomIgnore: '.ma-give-done, .tp-animal-hit',
+  together: [
+    ['.ma-thing', '.ma-thing'],
+    ['.ma-thing.is-on', '.ma-slot'],
+    ['.mk-block', '.mk-block'],
+    // 跳格子：小恐龍本來就站在格子上
+    ['.mk-dino', '.mk-cell'],
+  ],
+}
+const MATH_PARTS = ['warm', 'count', 'game', 'make', 'star', 'write']
 const enKV = (stage, extra = {}) => ({ 'lesson.english': { idx: 0, date: '@today', done: false, good: false, stage, round: 0, pv: 2, ...extra } })
 /**
  * 每一個情境：local（localStorage，固定玩法）、kv（IndexedDB 的 kv，進度）、go（nav 的路由）、m（量的時候的設定）、ms（最多玩多久）。
@@ -55,34 +71,52 @@ const SCENES = [
   // ── 中文課：說明卡 → 念課文 → 聊一聊 → 選圖 → 找一樣的字（字卡、翻翻牌、小迷宮三種）
   // 念課文、聊一聊是大人按「下一行」「去選圖」往下（不出大箭頭），不量假的箭頭
   { name: '中文-整堂-字卡', local: { 'dodo:variety:zh.glyph': 'card' }, go: { name: 'lesson', subject: 'chinese' }, m: ZH, ms: 300_000 },
-  { name: '中文-找一樣的字-翻翻牌', local: { 'dodo:variety:zh.glyph': 'flip' }, kv: { 'zhLesson:introSeen': true }, go: { name: 'lesson', subject: 'chinese' }, m: ZH, ms: 300_000 },
-  { name: '中文-找一樣的字-小迷宮', local: { 'dodo:variety:zh.glyph': 'maze' }, kv: { 'zhLesson:introSeen': true }, go: { name: 'lesson', subject: 'chinese' }, m: ZH, ms: 300_000 },
-  // ── 數學課：開場三種、拿給波波五種、小遊戲三組、小主題四種（各兩種玩法）輪著排進幾堂
+  { name: '中文-找一樣的字-翻翻牌', local: { 'dodo:variety:zh.glyph': 'flip' }, kv: ZH_PLAY_KV, go: { name: 'lesson', subject: 'chinese' }, m: ZH, ms: 300_000 },
+  { name: '中文-找一樣的字-小迷宮', local: { 'dodo:variety:zh.glyph': 'maze' }, kv: ZH_PLAY_KV, go: { name: 'lesson', subject: 'chinese' }, m: ZH, ms: 300_000 },
+  // ── 數學課：每一段從進度直接接上（kv lesson:math 的 part），一段一個情境，玩法用 localStorage 固定；
+  // 開場三種、數一數、小遊戲三組 × 小主題四種（各兩種玩法）、做出來（拿給波波五種）、挑戰題、寫數字
   ...[
-    ['hop', 'give', 'boat+balloon', 'compare', 'choose'],
-    ['fingers', 'train', 'boat+count', 'pos', 'make'],
-    ['find', 'plant', 'count+balloon', 'size', 'choose'],
-    ['hop', 'stack', 'boat+balloon', 'shape', 'make'],
-    ['fingers', 'hop', 'boat+count', 'compare', 'make'],
-    ['find', 'give', 'count+balloon', 'pos', 'choose'],
-    ['hop', 'train', 'boat+balloon', 'size', 'make'],
-    ['fingers', 'plant', 'boat+count', 'shape', 'choose'],
-  ].map(([warm, give, game3, topic, kind]) => ({
-    name: `數學-${warm}-${give}-${game3}-${topic}-${kind}`,
-    local: { 'dodo:variety:math.warm': warm, 'dodo:variety:math.give': give, 'dodo:variety:math.game3': game3, 'dodo:variety:math.topic': topic, [`dodo:variety:math.topic.${topic}`]: kind },
-    kv: { 'stage4.paused.math': true },
+    ...['hop', 'fingers', 'find'].map((warm) => ({ part: 'warm', tag: warm, local: { 'dodo:variety:math.warm': warm } })),
+    { part: 'count', tag: '數一數', local: {} },
+    ...[
+      ['boat+balloon', 'compare', 'choose'],
+      ['boat+count', 'pos', 'make'],
+      ['count+balloon', 'size', 'choose'],
+      ['boat+balloon', 'shape', 'make'],
+      ['boat+count', 'compare', 'make'],
+      ['count+balloon', 'pos', 'choose'],
+      ['boat+balloon', 'size', 'make'],
+      ['boat+count', 'shape', 'choose'],
+    ].map(([game3, topic, kind]) => ({
+      part: 'game',
+      tag: `${game3}-${topic}-${kind}`,
+      local: { 'dodo:variety:math.game3': game3, 'dodo:variety:math.topic': topic, [`dodo:variety:math.topic.${topic}`]: kind },
+    })),
+    ...['give', 'train', 'plant', 'stack', 'hop'].map((give) => ({ part: 'make', tag: give, local: { 'dodo:variety:math.give': give } })),
+    { part: 'star', tag: '挑戰題', local: {} },
+    { part: 'write', tag: '寫數字', local: {} },
+  ].map(({ part, tag, local }) => ({
+    name: `數學-${part}-${tag}`,
+    local,
+    kv: {
+      'stage4.paused.math': true,
+      // 今天這一堂：數字 3、新課，接在這一段（plan.ts 的 openLesson、resumePart；PV 3）
+      'lesson:math': { next: 4, day: '@today', n: 3, mode: 'new', max: 3, part: MATH_PARTS.indexOf(part), pv: 3, partId: part, asked: 0, missed: 0 },
+    },
     go: { name: 'lesson', subject: 'math' },
-    m: { phantomNext: true },
-    ms: 360_000,
+    m: MA,
+    ms: 150_000,
   })),
   // ── 遊戲角
   { name: '遊戲-迷宮', go: { name: 'logic-play', game: 'maze' }, m: {}, ms: 150_000 },
   { name: '遊戲-翻翻牌', go: { name: 'logic-play', game: 'memory' }, m: {}, ms: 150_000 },
   { name: '遊戲-積木', go: { name: 'logic-play', game: 'blocks' }, m: {}, ms: 150_000 },
-  { name: '遊戲-賽跑棋', go: { name: 'logic-play', game: 'race' }, m: {}, ms: 150_000 },
+  // 賽跑棋：恐龍本來就站在格子上；格子的點擊範圍上下左右多一圈（畫出來的樹墩沒有疊到）、下一格亮起來會放大一點
+  { name: '遊戲-賽跑棋', go: { name: 'logic-play', game: 'race' }, m: { together: [['.rc-hit', '.rc-cell'], ['.rc-cell', '.rc-cell'], ['.rc-cell', '.rc-die']] }, ms: 150_000 },
   { name: '遊戲-選單', go: { name: 'logic' }, m: { root: '.screen' }, ms: 6_000, still: true },
   { name: '畫畫-選白紙或著色本', go: { name: 'draw' }, m: { root: '.screen' }, ms: 6_000, still: true },
-  { name: '畫畫-自由畫畫', go: { name: 'play', game: 'd-free', station: 'draw' }, m: {}, ms: 20_000, still: true },
+  // 自由畫畫：右上角的「白紙」鍵本來就放在畫紙上（T-127 的設計：像畫紙角落的一張小紙），不算
+  { name: '畫畫-自由畫畫', go: { name: 'play', game: 'd-free', station: 'draw' }, m: { together: [['.draw-paper-btn', 'canvas']] }, ms: 20_000, still: true },
   { name: '畫畫-著色本選圖', go: { name: 'coloring' }, m: { root: '.screen' }, ms: 6_000, still: true },
   { name: '畫畫-著色本', go: { name: 'coloring' }, pick: '.coloring-pick button, [data-coloring-pic]', m: {}, ms: 20_000, still: true },
 ].filter((s) => !only || only.some((o) => s.name.includes(o)))
@@ -218,9 +252,40 @@ function nextMove() {
     const o = first(`.en-opt[aria-label="${want}"]`, `選 ${want}`)
     if (o) return o
   }
+  // 英文字母牆：點還沒點過的字母（點 6 下就往下）
+  const wall = first('.en-wall .en-block:not(.is-seen)', '字母牆') ?? first('.en-wall .en-block', '字母牆')
+  if (wall) return wall
   // 有標答案的（中文選圖、找一樣的字、小迷宮、數學、英文配對、積木框…）
   const ans = first('[data-answer="1"]:not([aria-disabled="true"]):not(.is-done)', '答案')
   if (ans) return ans
+  // 數學課：開場（點發亮的那一個：青蛙、手指、要找的東西）
+  const warm = first('.ma-warm [data-spot][data-target="1"]', '開場') ?? first('.ma-warm:not([data-warm-done="1"]) [data-spot]', '開場') ?? first('.ma-warm:not([data-warm-done="1"]) .ma-frog, .ma-warm:not([data-warm-done="1"]) .ma-hands', '開場')
+  if (warm) return warm
+  // 數一數：點還沒數的
+  const cnt = first('.ma-count .ma-thing:not(.on)', '數一個')
+  if (cnt) return cnt
+  // 拿給波波（盤子、火車、種花、疊高、跳格子）、做出來：拿到要的數量就按「好了」
+  const need = Number(document.querySelector('.ma-give-num')?.textContent?.trim())
+  const mk = document.querySelector('.mk[data-make-count]')
+  if (need || mk) {
+    const placed = mk ? Number(mk.getAttribute('data-make-count')) : document.querySelectorAll('[aria-label^="拿回"]').length + document.querySelectorAll('.ma-load .ma-thing.is-on').length
+    if (!need || placed < need) {
+      const t = first('[aria-label^="拿第"]', '拿一個') ?? first('.ma-load .ma-thing:not(.is-on):not(.is-extra)', '拿一個') ?? first('[data-make-block="tray"]', '拿一塊') ?? first('[data-make-dino]', '跳一格')
+      if (t) return t
+    }
+    const ok = first('.ma-give-done.on', '好了')
+    if (ok) return ok
+  }
+  // 小主題 3 選 1：點跟題目一樣的
+  const tw = document.querySelector('.tp-choose[data-topic-word]')?.getAttribute('data-topic-word')
+  if (tw) {
+    const o = document.querySelector(`.tp-opt[data-option="${tw}"]`)
+    const p = shown(o?.closest('button, [role=button]') ?? o)
+    if (p) return { kind: 'tap', pts: [p], label: `選 ${tw}` }
+  }
+  // 遊戲角一局玩完：再一局（翻翻牌換牌組、迷宮換數字小路／字母迷宮、積木換一張圖）
+  const again = first('[data-next="again"]', '再一局')
+  if (again) return again
   return null
 }
 
@@ -317,6 +382,8 @@ async function run(browser, s) {
       stable = 0
       last = st.sig
     }
+    // 下課（晚安道別）、回到首頁：不量（課的畫面在遮罩後面），這一個情境做完了
+    if (stable >= 2 && st.end) break
     if (stable >= 2 && !seen.has(st.sig)) {
       seen.add(st.sig)
       await page.evaluate(() => document.fonts.ready)
@@ -333,7 +400,7 @@ async function run(browser, s) {
       await page.screenshot({ path: path.join(dir, shot) })
       for (const p of r.problems) found.push({ shot, ...p })
       log.push(`${shot}：${r.problems.length ? r.problems.map(problemLine).join('；') : '沒有遮擋'}`)
-      if (s.until?.(st) || st.end) break
+      if (s.until?.(st)) break
     }
     if (s.still && n >= 1) break
     if (stable >= 2) {

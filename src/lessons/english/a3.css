@@ -84,12 +84,13 @@
   pointer-events: none;
   z-index: 2;
 }
-/* 右上角：要撿的字母，撿到一個亮一個 */
+/* 右邊：要撿的字母，撿到一個亮一個。直的一排，放在右上角陪玩提示（最多約四行）的下面、右下角大箭頭的上面（T-177：原本橫在右上角，蓋住陪玩提示） */
 .en-maze-tray {
   position: absolute;
-  top: 4%;
+  top: 104px;
   right: 3%;
   display: flex;
+  flex-direction: column;
   gap: 10px;
   z-index: 3;
 }
@@ -177,6 +178,22 @@
   height: auto;
   z-index: 3;
 }
+/* 平板橫向（T-177）：
+   - 星星改放左上、豆豆頭上題目泡泡的右邊（原本在右上角，蓋到陪玩提示的字）
+   - 四選一的卡片小一點：四張排一排時，最左邊那張亮起來會壓到左下角的豆豆、最右邊那張碰到右下角的大箭頭 */
+@media (orientation: landscape) {
+  .en-star-mark {
+    left: min(14vw, 180px);
+    right: auto;
+    top: 2%;
+  }
+  .en-star[data-star='four'] .en-opt {
+    width: min(184px, 21vmin);
+  }
+  .en-star[data-star='four'] .en-opt-letter {
+    font-size: min(140px, 15vmin);
+  }
+}
 .en-ask-in.is-cue-little b.on {
   font-size: 1.2em;
 }
@@ -210,6 +227,7 @@
   .en-maze-tray {
     top: auto;
     bottom: 2%;
+    flex-direction: row;
   }
   .en-maze-mark {
     width: 40px;

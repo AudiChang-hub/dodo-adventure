@@ -185,12 +185,13 @@
 }
 
 /* ── 星星挑戰題（設計稿 2-5）：上面的字左上角一顆星（「這題比較難」，不是獎品） ── */
+/* 往外推、小一點：只搭在卡的左上角框上，不壓到字（T-177：原本 -16%／38% 會蓋到字的左上角） */
 .zh-star-mark {
   position: absolute;
-  top: -16%;
-  left: -16%;
+  top: -22%;
+  left: -22%;
   z-index: 3;
-  width: 38%;
+  width: 34%;
   filter: drop-shadow(0 3px 0 rgba(46, 42, 37, 0.15));
   pointer-events: none;
 }
@@ -211,8 +212,21 @@
   .zh-maze-wrap {
     --target: min(14cqh, 24vw);
   }
-  /* 打勾一樣在大箭頭正上方（--next-* 在直式換成手機的大小） */
+  /* 打勾：直式的格子、牌排到右下角，大箭頭上面沒有空位。
+     迷宮放在上面大字卡的右邊；翻翻牌放在下面那一條、波波和大箭頭中間 */
   .zh-play-yes {
     width: min(14cqh, 22vw);
+  }
+  .zh-maze-wrap ~ .zh-play-yes {
+    top: 3cqh;
+    right: 4vw;
+    bottom: auto;
+    translate: none;
+  }
+  .zh-flip-board ~ .zh-play-yes {
+    left: calc(50% + 8px);
+    right: auto;
+    bottom: var(--next-edge);
+    translate: -50% 0;
   }
 }
