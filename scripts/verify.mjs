@@ -79,6 +79,15 @@ const CHECKS = [
     },
   },
   {
+    id: 'blocks-touch',
+    name: '積木對位（T-178：平板 1200×786，遊戲角積木用觸控拖、點、示範：抓的地方跟著手指、照積木對好放手就放進那一格、點那一格靠邊也算、示範的手一路帶著積木）',
+    cmd: ['node', 'scripts/check-blocks-touch.mjs'],
+    check: (s) => {
+      const m = /共 (\d+) 項，不準 (\d+) 項/.exec(s)
+      return { ok: !!m && m[2] === '0', key: m ? `${m[1]} 項、不準 ${m[2]} 項` : '沒有結果' }
+    },
+  },
+  {
     id: 'check-zh',
     name: '單字三明治的中文（check-zh：每個教學卡的字都有中文台詞和音檔）',
     cmd: ['npx', 'tsx', 'scripts/check-zh.ts'],

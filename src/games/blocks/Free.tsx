@@ -121,7 +121,8 @@ function FreeView({ resting, onDone, onAgain, onCounting }: { resting: boolean; 
       topRef.current = t
     })
   }, [])
-  const dragRef = useRef<{ pid: number; b: Brick; from: number | null; sx: number; sy: number; moved: boolean } | null>(null)
+  /** off：抓的地方離積木正面中心多遠（底板的大小）；拖的時候這一點一直在手指下面（T-178，跟照圖蓋一樣） */
+  const dragRef = useRef<{ pid: number; b: Brick; from: number | null; sx: number; sy: number; moved: boolean; off: { x: number; y: number } } | null>(null)
 
   const put = (list: Brick[]) => {
     bricksRef.current = list
@@ -188,7 +189,13 @@ function FreeView({ resting, onDone, onAgain, onCounting }: { resting: boolean; 
     if (!firstFinger(e.nativeEvent) || ended.current) return
     idle.poke()
     setHand(null)
-    dragRef.current = { pid: e.pointerId, b: pieceOf(k), from: null, sx: e.clientX, sy: e.clientY, moved: false }
+    // 抓的地方：工具欄這一格裡的積木畫在 (格子中心, 往下 0.11 格)、縮成 ut/u，換成底板的大小
+    const g = geoRef.current
+    const c = g?.shapes[k]
+    const p = at(e)
+    const ut = g && c ? Math.min(g.u * 0.8, (c.w - 24) / 4) : 1
+    const off = g && c ? { x: ((p.x - c.x) * g.u) / ut, y: ((p.y - (c.y + 0.11 * ut)) * g.u) / ut } : { x: 0, y: 0 }
+    dragRef.current = { pid: e.pointerId, b: pieceOf(k), from: null, sx: e.clientX, sy: e.clientY, moved: false, off }
     ;(dragRef.current as { k?: number }).k = k
     try {
       e.currentTarget.setPointerCapture(e.pointerId)
@@ -203,7 +210,7 @@ function FreeView({ resting, onDone, onAgain, onCounting }: { resting: boolean; 
     d.moved = true
     idle.poke()
     const p = at(e)
-    setDrag({ b: d.b, x: p.x, y: p.y })
+    setDrag({ b: d.b, x: p.x - d.off.x, y: p.y - d.off.y })
   }
   const up = (e: ReactPointerEvent<HTMLDivElement>) => {
     const d = dragRef.current
@@ -221,8 +228,10 @@ function FreeView({ resting, onDone, onAgain, onCounting }: { resting: boolean; 
       setLifted((l) => (l === k ? null : k))
       return
     }
-    const ok = drop(d.b, at(e))
-    if (!ok && d.from != null && !onBoard(at(e))) sfx.whoosh()
+    const p = at(e)
+    const q = { x: p.x - d.off.x, y: p.y - d.off.y }
+    const ok = drop(d.b, q)
+    if (!ok && d.from != null && !onBoard(q)) sfx.whoosh()
   }
   const cancel = (e: ReactPointerEvent<HTMLDivElement>) => {
     const d = dragRef.current
@@ -330,8 +339,9 @@ function FreeView({ resting, onDone, onAgain, onCounting }: { resting: boolean; 
       if (covered(list, hit.b)) return notYet.ping(p.x, p.y)
       // 拿起來：先從底板拿掉（拖的時候畫在手指下面）
       put(list.filter((_, i) => i !== hit.i))
-      dragRef.current = { pid: e.pointerId, b: hit.b, from: hit.i, sx: e.clientX, sy: e.clientY, moved: false }
-      setDrag({ b: hit.b, ...(() => toPx(g, false, hit.b.x + hit.b.w / 2, hit.b.z + 0.5, 0))() })
+      const c = toPx(g, false, hit.b.x + hit.b.w / 2, hit.b.z + 0.5, 0)
+      dragRef.current = { pid: e.pointerId, b: hit.b, from: hit.i, sx: e.clientX, sy: e.clientY, moved: false, off: { x: p.x - c.x, y: p.y - c.y } }
+      setDrag({ b: hit.b, ...c })
       try {
         e.currentTarget.setPointerCapture(e.pointerId)
       } catch {

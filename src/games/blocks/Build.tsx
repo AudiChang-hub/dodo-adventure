@@ -32,6 +32,13 @@ const ARM_MS = 300
 const DRAG_PX = 14
 /** 放在對的位置附近多近就吸過去（格；三歲手指放不準） */
 const SNAP = 0.75
+/** 點底板放（拿起來再點）：點在那一塊正面的範圍裡、外面多這麼多也算點到它（格） */
+const TAP_PAD = 0.25
+/**
+ * 手帶著積木走（示範、第 3 次錯手帶著放）：積木跟手用同一個彈簧（games/Demo 的 Hand），兩個一起到，
+ * 指尖一路都在積木上（T-178：原本積木的彈簧比較快，先飛到底板上，手在後面追，最遠差 80～110px）
+ */
+const CARRY_SPRING = { type: 'spring', stiffness: 190, damping: 24 } as const
 /** 模型左右至少各留 1 格空的底板；底板至少 5 格寬（只有 1、2 格寬的模型，位置才有得選） */
 export const marginOf = (w: number) => Math.max(1, Math.ceil((5 - w) / 2))
 
@@ -173,7 +180,8 @@ function BuildView({ round, prog, onDone, onAgain, resting }: { round: BlocksRou
     taps: [] as { pick: string; ms: number }[],
     t0: 0,
   })
-  const dragRef = useRef<{ pid: number; id: number; sx: number; sy: number; moved: boolean } | null>(null)
+  /** 拖的那一根手指；off：抓的地方（積木上的哪一點，底板的大小）離積木正面中心多遠，拖的時候這一點一直在手指下面 */
+  const dragRef = useRef<{ pid: number; id: number; sx: number; sy: number; moved: boolean; off: { x: number; y: number } } | null>(null)
 
   const [firstTime] = useState(() => !(prog.current?.taught.includes(level) ?? true))
 
@@ -394,6 +402,26 @@ function BuildView({ round, prog, onDone, onAgain, resting }: { round: BlocksRou
     startIdle()
   }
 
+  /**
+   * 點底板放：點在哪一塊（同一種、還沒放）正面的範圍裡（外面多 TAP_PAD 格），就當作放在那一塊的正中間。
+   * 長積木點在靠邊的地方也算點到它（T-178：原本只看離正中間多遠，4 格長的點在一頭差 1.5 格，彈回去說放錯）。
+   */
+  const tapSpot = (kind: string, p: { x: number; y: number }, g: BoardGeo) => {
+    let best: { x: number; y: number } | null = null
+    let bestD = Infinity
+    for (const i of spotsFor(target, st.current.placed, kind, allowed())) {
+      const t = target[i]
+      const q = slotPoint(i, g)
+      const half = (t.w / 2 + TAP_PAD) * g.u
+      const d = Math.hypot(q.x - p.x, q.y - p.y)
+      if (Math.abs(p.x - q.x) <= half && Math.abs(p.y - q.y) <= (0.5 + TAP_PAD) * g.u && d < bestD) {
+        bestD = d
+        best = q
+      }
+    }
+    return best ?? p
+  }
+
   /** 放手（拖過去、點一塊再點底板）：p 是積木正面的中心 */
   const dropAt = (id: number, p: { x: number; y: number }) => {
     const s = st.current
@@ -501,7 +529,13 @@ function BuildView({ round, prog, onDone, onAgain, resting }: { round: BlocksRou
     if (!firstFinger(e.nativeEvent)) return
     if (s.demo || !s.armed || (s.busy && !s.ended)) return ping(e)
     if (s.ended || s.used.includes(id)) return
-    dragRef.current = { pid: e.pointerId, id, sx: e.clientX, sy: e.clientY, moved: false }
+    // 抓的地方：手指離托盤上這一塊正面中心多遠，換成底板的大小（托盤上畫小一點、拿起來的再放大一點）
+    const L = layRef.current
+    const g = geoRef.current
+    const p = at(e)
+    const c = trayPt(id)
+    const k = L && g ? (L.ut / g.u) * (s.lifted === id ? 1.12 : 1) : 1
+    dragRef.current = { pid: e.pointerId, id, sx: e.clientX, sy: e.clientY, moved: false, off: { x: (p.x - c.x) / k, y: (p.y - c.y) / k } }
     try {
       e.currentTarget.setPointerCapture(e.pointerId)
     } catch {
@@ -519,8 +553,10 @@ function BuildView({ round, prog, onDone, onAgain, resting }: { round: BlocksRou
     }
     d.moved = true
     idle.poke()
+    // 積木跟著手指走，抓的地方一直在手指下面（T-178：原本積木的正中間跳到手指下面，抓在長積木一頭的話整塊跳開，
+    // 照抓的地方對好放手會差一格以上，彈回去或吸到別格）
     const p = at(e)
-    setDrag({ id: d.id, x: p.x, y: p.y })
+    setDrag({ id: d.id, x: p.x - d.off.x, y: p.y - d.off.y })
   }
   const upPiece = (e: ReactPointerEvent<HTMLDivElement>) => {
     const d = dragRef.current
@@ -533,7 +569,8 @@ function BuildView({ round, prog, onDone, onAgain, resting }: { round: BlocksRou
       setLift(st.current.lifted === d.id ? null : d.id)
       return
     }
-    dropAt(d.id, at(e))
+    const p = at(e)
+    dropAt(d.id, { x: p.x - d.off.x, y: p.y - d.off.y })
   }
   const cancelPiece = (e: ReactPointerEvent<HTMLDivElement>) => {
     if (dragRef.current?.pid !== e.pointerId) return
@@ -565,7 +602,7 @@ function BuildView({ round, prog, onDone, onAgain, resting }: { round: BlocksRou
     if (!g || p.x < g.board.x || p.x > g.board.x + g.board.w || p.y < g.board.y || p.y > g.board.y + g.board.h) return
     // 手上沒有積木：「看這裡」的圈圈（不算錯）
     if (s.lifted == null) return ping(e)
-    dropAt(s.lifted, p)
+    dropAt(s.lifted, tapSpot(itemOf(s.lifted).kind, p, g))
   }
 
   const g = geo
@@ -658,7 +695,7 @@ function BuildView({ round, prog, onDone, onAgain, resting }: { round: BlocksRou
                     className={`bk-piece${isDrag ? ' is-drag' : ''}${lifted === t.id ? ' is-lifted' : ''}`}
                     initial={false}
                     animate={{ x: c.x, y: c.y, scale }}
-                    transition={isDrag && !drag.carry ? { duration: 0 } : { type: 'spring', stiffness: 320, damping: 30 }}
+                    transition={isDrag && !drag.carry ? { duration: 0 } : isDrag ? CARRY_SPRING : { type: 'spring', stiffness: 320, damping: 30 }}
                   >
                     <BrickPiece b={t.b} v={v} unit={g.u} />
                   </motion.div>
