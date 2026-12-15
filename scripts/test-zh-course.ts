@@ -14,6 +14,7 @@ import { ZH_TEXTS, hanCount, linePics, longOf, plain, questionsOf, readPics, tal
 import { FAR, GLYPH_START, NEAR_MAX, afterGlyph, charOf, glyphPool, glyphQuestion, glyphSim, needsDemo, type GlyphQuestion, type GlyphState } from '../src/lessons/chinese/match'
 /** 孩子的名字和私人字詞（.env.local；沒有這個檔就是空的） */
 const PRIVATE = privateWordsFromEnv()
+if (!PRIVATE.length) console.log('沒有私人字詞，略過（.env.local 沒有孩子的名字：加長版課文不出現名字的檢查不比對）')
 
 /** 固定的亂數（同一個 seed 每次一樣） */
 const rng = (seed: number) => {

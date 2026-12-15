@@ -75,6 +75,8 @@ const CHECKS = [
     cmd: ['npx', 'tsx', 'scripts/check-zh.ts'],
     check: (s) => ({ ok: /缺漏 0/.test(s), key: (/(教學卡上的字 \d+ 個.*缺漏 \d+)/.exec(s)?.[1] ?? '沒有結果').replace(/（[^）]*）/, '') }),
   },
+  { id: 'test-child-name', name: '單元：孩子的稱呼只存本機（讀取、整理空白、預設值、localStorage 不能用、JSON 壞掉、英文課照本機的英文名字排字母）', cmd: ['npx', 'tsx', 'scripts/test-child-name.ts'], check: unit },
+  { id: 'check-private', name: '名字不進公開網站（帶假的 VITE_CHILD_NAME_* 打包，dist 找不到；全部台詞不含名字，有 .env.local 才比對真名字）', cmd: ['npx', 'tsx', 'scripts/check-private.ts'], check: unit },
   { id: 'test-english', name: '單元：英文課（開頭音不算重上、名字的字母先、答錯的說明）', cmd: ['npx', 'tsx', 'scripts/test-english.ts'], check: unit },
   { id: 'test-stroke-order', name: '單元：字母數字筆順（大小寫 52 個、數字 0～9 的筆數、起點、方向照台灣課本，T-153）', cmd: ['npx', 'tsx', 'scripts/test-stroke-order.ts'], check: unit },
   { id: 'test-abc', name: '單元：字母遊戲時間（只用學過的字母和教過的字、選項 2～3 個、接著玩、換遊戲）', cmd: ['npx', 'tsx', 'scripts/test-abc.ts'], check: unit },

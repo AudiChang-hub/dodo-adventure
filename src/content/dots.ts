@@ -54,7 +54,7 @@ export const DOTS_PICS: DotsPic[] = [
       { d: circ(530, 466, 6), fill: INK },
     ],
   },
-  // ── 3 級：數到 5（孩子 會數到 5；這一級以上的圖都在 5 以內，等數字解鎖到 10 才出 4 級） ──
+  // ── 3 級：數到 5（孩子會數到 5；這一級以上的圖都在 5 以內，等數字解鎖到 10 才出 4 級） ──
   {
     id: 'boat',
     level: 3,
@@ -102,7 +102,7 @@ export const DOTS_PICS: DotsPic[] = [
 export const dotsNumbers = (p: DotsPic) => p.pts.length - 1
 
 /**
- * 這一級能出的圖：級數以內、而且最大的數字不超過已經解鎖的數字（不教不考：孩子 會數到 5，就不會出現 6）。
+ * 這一級能出的圖：級數以內、而且最大的數字不超過已經解鎖的數字（不教不考：孩子會數到 5，就不會出現 6）。
  * 一張都不符合（不會發生，保險）就退回 1 級。
  */
 export function dotsPool(lv: number, unlocked: number): DotsPic[] {

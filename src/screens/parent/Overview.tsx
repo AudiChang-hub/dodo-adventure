@@ -56,7 +56,7 @@ export function Overview({ d }: { d: ParentData }) {
   // 答題數、答對率只算「自己答」；教學卡與一起練不計分
   const quizzes = d.attempts.filter(isQuiz)
   const todayA = todayAll.filter(isQuiz)
-  // 第一次答對率排除程度校準的探測題（故意出難的）與 孩子 教豆豆，和負擔控制同一套算法
+  // 第一次答對率排除程度校準的探測題（故意出難的）與孩子教豆豆，和負擔控制同一套算法
   const todayScored = todayAll.filter(isScored)
   const mins = minutesByDay(d.sessions)
   const days = lastDays(7)

@@ -31,6 +31,7 @@
   - 台詞和語音一律叫孩子 buddy，不念名字（語音是預先產生的，念不出本機輸入的名字）。不要再把名字放回 `lines*.ts` 或 `VITE_*` 變數。
   - `vite.config.ts` 的 `envPrefix` 只讓 `VITE_FIREBASE_*` 進打包；要加新的公開設定，前綴也要跟著改，而且不能放個資。
   - `.env.local` 可以留著舊的 `VITE_CHILD_NAME_*` 和 `STORY_PRIVATE_WORDS`，只給故事檢查（`scripts/story/rules.ts`）擋私人字詞用。
+  - `npm run verify` 的「名字不進公開網站」（`scripts/check-private.ts`）會帶假名字打包、比對全部台詞，擋住名字再跑進打包或語音。
 - Firebase 設定放在 `.env.local`，不進 git。範本是 `.env.example`。
 - `docs/`、`public/audio/`、`dist/`、`test-results/` 都在 `.gitignore` 裡。
   - 報告和截圖寫到主 repo 的 `docs/`。

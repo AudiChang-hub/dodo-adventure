@@ -23,9 +23,10 @@ const EMPTY: ChildName = { zh: '', en: '', asked: false }
 export const cleanZh = (s: string) => s.replace(/\s+/g, ' ').trim().slice(0, ZH_MAX)
 export const cleanEn = (s: string) => s.replace(/\s+/g, ' ').trim().slice(0, EN_MAX)
 
-function storage(): Storage | null {
+/** 讀存著的字串：沒有 localStorage（Node、舊瀏覽器）或讀的時候丟錯（私密瀏覽、被封鎖）都當沒填 */
+function readRaw(): string | null {
   try {
-    return typeof localStorage === 'undefined' ? null : localStorage
+    return typeof localStorage === 'undefined' ? null : localStorage.getItem(CHILD_NAME_KEY)
   } catch {
     return null
   }
@@ -50,7 +51,12 @@ let cache: ChildName | null = null
 const subs = new Set<() => void>()
 
 export function getChildName(): ChildName {
-  return (cache ??= parseChildName(storage()?.getItem(CHILD_NAME_KEY) ?? null))
+  return (cache ??= parseChildName(readRaw()))
+}
+
+/** 下次讀的時候重新從 localStorage 讀（另一個分頁改了；單元測試換假的 localStorage） */
+export function reloadChildName() {
+  cache = null
 }
 
 /** 存稱呼（空字串＝沒填，用預設的稱呼）；存了就算問過了 */
@@ -58,7 +64,7 @@ export function saveChildName(p: { zh: string; en: string }) {
   const next: ChildName = { zh: cleanZh(p.zh), en: cleanEn(p.en), asked: true }
   cache = next
   try {
-    storage()?.setItem(CHILD_NAME_KEY, JSON.stringify(next))
+    if (typeof localStorage !== 'undefined') localStorage.setItem(CHILD_NAME_KEY, JSON.stringify(next))
   } catch {
     // 私密瀏覽或空間滿了：這次開著的時候照樣用，下次打開再問
   }
@@ -73,7 +79,7 @@ function subscribe(f: () => void) {
   // 另一個分頁改了（家長區開在另一個分頁）
   const onStorage = (e: StorageEvent) => {
     if (e.key !== CHILD_NAME_KEY) return
-    cache = null
+    reloadChildName()
     f()
   }
   if (typeof window !== 'undefined') window.addEventListener('storage', onStorage)

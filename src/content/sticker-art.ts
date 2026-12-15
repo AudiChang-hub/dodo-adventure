@@ -3,7 +3,7 @@
 // 外框、背景色、花紋、亮面等外觀由 sticker-look.ts 依種子隨機畫，同一個主角換了外觀就是新的一張。
 //
 // cat 只用來留一點點偏好權重（sticker-pick.ts），孩子端看不到任何分類或系列，也不分頁放。
-// 同一個主角可以一再選（家長：孩子 喜歡恐龍，就可以一直選恐龍）。
+// 同一個主角可以一再選（家長：孩子喜歡恐龍，就可以一直選恐龍）。
 // 新增主角：加一行就好（en 是點貼紙時念的英文名字，lines-stickers.ts 會自動產生台詞；記得 npm run emoji、npm run audio）。
 // 只能往後加，不要刪除或改 id：孩子貼過的貼紙是用 id 存的。
 
@@ -119,7 +119,7 @@ const BY_ID = new Map(STICKER_ART.map((a) => [a.id, a]))
 export const artOf = (id: string): ArtDef | undefined => BY_ID.get(id)
 
 /**
- * 各類型的起始偏好（孩子 喜歡恐龍、交通工具、動物）。sticker-pick.ts 只取它的一小部分當權重（約 1.2 倍），
+ * 各類型的起始偏好（孩子喜歡恐龍、交通工具、動物）。sticker-pick.ts 只取它的一小部分當權重（約 1.2 倍），
  * 挑選的 6 張還是以隨機為主。
  */
 export const CAT_SEED: Record<ArtCat, number> = { dino: 1.6, car: 1.6, animal: 1, sea: 0.4, sky: 0.4, bug: 0.3, fruit: 0.3, treat: 0.3, toy: 0.3 }

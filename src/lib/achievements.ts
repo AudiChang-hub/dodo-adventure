@@ -138,7 +138,7 @@ type Judge = Pick<Attempt, 'phase' | 'firstTryCorrect' | 'attempts' | 'hintUsed'
 
 /**
  * 自己改正：自己答時錯了（第一次沒對），沒有看提示、沒有重教，自己再試就對了。
- * 探測題、孩子 教豆豆、靠延遲提示的光才答對的，都不算。家長區也用這個規則數次數。
+ * 探測題、孩子教豆豆、靠延遲提示的光才答對的，都不算。家長區也用這個規則數次數。
  */
 export function isSelfFix(a: Judge): boolean {
   const m = a.metrics

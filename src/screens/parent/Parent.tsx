@@ -98,8 +98,8 @@ export function Parent() {
             </button>
           </div>
         )}
-        {/* 第一次進家長區：先問孩子的稱呼（T-176，只存在這台裝置；可以先跳過） */}
-        {!name.asked && <ChildNameCard first />}
+        {/* 第一次進家長區：先問孩子的稱呼（T-176，只存在這台裝置；可以先跳過）。設定與同步本來就有一張，那一頁不重複擺 */}
+        {!name.asked && tab !== 'settings' && <ChildNameCard first />}
         {body}
       </main>
     </div>
