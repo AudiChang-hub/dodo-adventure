@@ -4,8 +4,9 @@ import { Toddler, hashSeed, type Pt } from './lib/toddler'
 import { Checker, centerOf, pressBack, waitLive } from './lib/flows'
 
 /**
- * 遊戲角的積木（T-162；T-172 自由蓋放第一個、蓋好一起數有幾塊，src/games/blocks）：從邏輯遊戲的「選玩法」進去。
- * 三歲孩子會做的事：連點、兩根手指、拖到一半放手、數的時候連點同一塊、發呆、隨時返回（1 步回上一層）。
+ * 遊戲角的積木（T-162；T-172 自由蓋放第一個；T-185 蓋好拍照、恐龍推倒塔，src/games/blocks）：從邏輯遊戲的「選玩法」進去。
+ * 三歲孩子會做的事：連點、兩根手指、拖到一半放手、連點恐龍、點塔不點恐龍、發呆、隨時返回（1 步回上一層）。
+ * T-185：遊戲角回到純玩，自由蓋蓋完不再一起數（T-172 的兩條「一起數」改成推倒塔）。
  * 名稱（TODDLER_GAMES）：blocks。
  */
 const BASE_SEED = Number(process.env.TODDLER_SEED || 20261214)
@@ -59,16 +60,8 @@ function finish(k: Toddler, c: Checker, name: string) {
 const free = (page: Page) =>
   page.evaluate(() => {
     const e = document.querySelector('[data-logic-game="blocks-free"]')
-    return e ? { bricks: Number(e.getAttribute('data-bricks')), counting: e.getAttribute('data-counting') === '1', counted: Number(e.getAttribute('data-counted') ?? 0), done: e.getAttribute('data-done') === '1' } : null
+    return e ? { bricks: Number(e.getAttribute('data-bricks')), done: e.getAttribute('data-done') === '1', topple: document.querySelector('[data-topple]')?.getAttribute('data-topple') ?? null } : null
   })
-const nums = (page: Page) => page.evaluate(() => [...document.querySelectorAll('.bk-count')].map((e) => Number(e.getAttribute('data-count'))).sort((a, b) => a - b))
-const spots = (page: Page) =>
-  page.evaluate(() =>
-    [...document.querySelectorAll('.bk-count-spot')].map((e) => {
-      const r = e.getBoundingClientRect()
-      return { x: r.left, y: r.top }
-    }),
-  )
 const boardDrop = (page: Page) =>
   page.evaluate(() => {
     const r = document.querySelector('.bk-board')?.getBoundingClientRect()
@@ -76,12 +69,25 @@ const boardDrop = (page: Page) =>
   })
 const said = (page: Page, t0: number) => page.evaluate((t) => window.__toddler.voices.filter((v) => v.t >= t && v.text).map((v) => v.text as string), t0)
 const now = (page: Page) => page.evaluate(() => performance.now())
+/** 推倒塔的紀錄（一輪一筆 logic-topple、phase explore） */
+const toppleRows = (page: Page) =>
+  page.evaluate(
+    () =>
+      new Promise<{ phase: string; station: string; skill: string }[]>((res) => {
+        const rq = indexedDB.open('dodo-adventure')
+        rq.onsuccess = () => {
+          const g = rq.result.transaction('attempts').objectStore('attempts').getAll()
+          g.onsuccess = () => res(g.result.filter((a: { game: string }) => a.game === 'logic-topple'))
+        }
+      }),
+  )
+const toppleAt = (page: Page, phase: string, timeout: number) => page.waitForSelector(`[data-topple="${phase}"]`, { timeout }).then(() => true).catch(() => false)
 
-test.describe('積木（T-172）', () => {
-  test('自由蓋在左邊；拖到一半放手、多指；蓋好一起數：連點同一塊只數一次、多指只算一根、發呆手幫忙；數到數學課的範圍；1 步返回', async ({ page }, info) => {
+test.describe('積木（T-172、T-185）', () => {
+  test('自由蓋在左邊；拖到一半放手、多指；蓋好拍照、恐龍來了：點塔有反應、連點恐龍只推一次、倒完停在再蓋一個；不數數；1 步返回', async ({ page }, info) => {
     test.skip(!want())
     test.setTimeout(5 * 60_000)
-    const { k, c } = await setup(page, info, '自由蓋一起數', { next: 6, firm: false })
+    const { k, c } = await setup(page, info, '自由蓋推倒塔', { next: 6, firm: false })
     try {
       await k.tap((await centerOf(page, '[data-pick="blocks"]'))!, '積木')
       await page.waitForSelector('[data-blocks-pick]', { timeout: 8000 })
@@ -96,7 +102,7 @@ test.describe('積木（T-172）', () => {
       if (!inFree) return void (await c.once('free-open', '卡死', '點自由蓋沒有進去', ''))
       await k.wait(1500)
 
-      // 蓋 7 塊（比數學課的 5 多）：拖到底板放手；拖到一半在底板外放手不算
+      // 蓋 7 塊：拖到底板放手；拖到一半在底板外放手不算
       const shape = (await centerOf(page, '[data-shape="brick-2"]'))!
       const mid = (a: Pt, b: Pt, f: number): Pt => ({ x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f })
       const to = (await boardDrop(page))!
@@ -114,59 +120,45 @@ test.describe('積木（T-172）', () => {
       c.outcome('蓋了 7 塊', built === 7, `${built} 塊`)
       if (built < 6) return void (await c.once('free-build', '卡死', '自由蓋拖積木到底板放不上去', `${built} 塊`))
 
-      // 按完成（連點）
+      // 按完成（連點）：拍照、恐龍走進來等他點
       const t0 = await now(page)
       await k.spam((await centerOf(page, '.bk-free [aria-label="完成"]'))!, 3, '連點完成')
-      const on = await page.waitForFunction(() => document.querySelector('[data-logic-game="blocks-free"]')?.getAttribute('data-counting') === '1', null, { timeout: 10_000 }).then(() => true).catch(() => false)
-      c.outcome('按完成以後一起數', on, '')
-      if (!on) return void (await c.once('count-on', '卡死', '自由蓋按完成沒有一起數', ''))
-      await page.waitForFunction((t) => window.__toddler.voices.some((v) => v.t >= t && /count your blocks/i.test(v.text ?? '')), t0, { timeout: 8000 }).catch(() => {})
-
-      // 連點同一塊：只數一次
-      k.behavior = '連點同一塊'
-      const s0 = await spots(page)
-      await k.spam(s0[0], 4, '連點同一塊')
+      const ready = await toppleAt(page, 'ready', 20_000)
+      c.outcome('按完成以後恐龍走進來等他點', ready, (await free(page))?.topple ?? '')
+      if (!ready) return void (await c.once('topple-ready', '卡死', '自由蓋按完成，恐龍沒有來', ''))
+      // 點塔（不是恐龍）：塔晃一下、手指恐龍，不會推倒
+      k.behavior = '點塔不點恐龍'
+      const towerHit = await centerOf(page, '[data-topple-tower]')
+      if (towerHit) await k.tap(towerHit, '點塔')
       await k.wait(500)
-      const a1 = await nums(page)
-      c.outcome('連點同一塊只數一次', a1.length === 1 && a1[0] === 1, a1.join(','))
-      if (a1.length !== 1) await c.once('count-spam', '誤記作答', '一起數的時候連點同一塊，數了不只一次', a1.join(','))
-      // 兩指一起壓兩塊：只算第一根
-      k.behavior = '兩指一起壓'
-      await k.wait(500)
-      const s1 = await spots(page)
-      if (s1.length >= 2) await k.twoFinger([s1[0]], s1[1], 150)
-      await k.wait(600)
-      const a2 = await nums(page)
-      c.outcome('兩指一起壓只數一塊', a2.length === 2, a2.join(','))
-      // 發呆：手點下一塊、自己數下去
-      k.behavior = '發呆'
-      const before = (await nums(page)).length
-      await k.wait(3500)
-      const a3 = await nums(page)
-      const hand = await page.evaluate(() => !!document.querySelector('[data-logic-game="blocks-free"] .demo-hand'))
-      c.outcome('發呆：手幫忙點下一塊', a3.length > before, `${before} → ${a3.length}${hand ? '，有手' : ''}`)
-      if (a3.length <= before) await c.once('count-idle', '卡死', '一起數的時候發呆，沒有往下數', '')
-      // 點完剩下的
-      k.behavior = '一塊一塊點'
-      for (let i = 0; i < 10; i++) {
-        const st = await free(page)
-        if (!st?.counting) break
-        const sp = await spots(page)
-        if (sp[0]) await k.tap(sp[0], '點一塊')
-        await k.wait(650)
+      const handOnDino = await page.evaluate(() => !!document.querySelector('.tp .demo-hand'))
+      c.outcome('點塔：手指恐龍、還在等', handOnDino && (await free(page))?.topple === 'ready', '')
+      if (!handOnDino) await c.once('topple-tower', '困惑', '恐龍來了以後點塔沒有反應', '')
+      // 連點恐龍、兩指一起壓：只推一次
+      k.behavior = '連點恐龍'
+      const dino = (await centerOf(page, '[data-topple-dino="mom"]')) ?? (await centerOf(page, '[data-topple-dino="baby"]'))
+      if (!dino) return void (await c.once('topple-dino', '卡死', '找不到恐龍', ''))
+      await k.spam(dino, 4, '連點恐龍')
+      await k.twoFinger([dino], { x: dino.x - 120, y: dino.y }, 120)
+      // 寶寶的驚喜：媽媽來了再點一次
+      if (await page.evaluate(() => document.querySelector('[data-topple-surprise]')?.getAttribute('data-topple-surprise') === 'baby')) {
+        await page.waitForFunction(() => document.querySelector('[data-topple="ready"]') && document.querySelector('[data-topple-dino="mom"]'), null, { timeout: 25_000 }).catch(() => {})
+        const mom = await centerOf(page, '[data-topple-dino="mom"]')
+        if (mom) await k.tap(mom, '點媽媽')
       }
-      await page.waitForFunction(() => document.querySelector('[data-logic-game="blocks-free"]')?.getAttribute('data-counting') !== '1', null, { timeout: 15_000 }).catch(() => {})
-      const end = await nums(page)
-      c.outcome('數到數學課的範圍（5），不超過', end.length === 5 && end[end.length - 1] === 5, end.join(','))
-      if (end.length !== 5) await c.once('count-top', '誤記作答', '自由蓋一起數沒有停在數學課教過的 5', end.join(','))
-      await page.waitForFunction((t) => window.__toddler.voices.some((v) => v.t >= t && /so many blocks/i.test(v.text ?? '')), t0, { timeout: 8000 }).catch(() => {})
+      const rest = await page.waitForSelector('[data-logic-game="blocks-free"].is-resting', { timeout: 25_000 }).then(() => true).catch(() => false)
+      c.outcome('推倒、說完，停在再蓋一個／回首頁', rest, (await free(page))?.topple ?? '')
+      if (!rest) return void (await c.once('topple-rest', '卡死', '點恐龍以後沒有倒、沒有停在再蓋一個', ''))
+      const rows = await toppleRows(page)
+      c.outcome('一輪記一筆 explore（沒有對錯）', rows.length === 1 && rows[0].phase === 'explore' && rows[0].station === 'logic', JSON.stringify(rows.map((r) => r.phase)))
+      if (rows.length !== 1) await c.once('topple-rows', '誤記作答', `推倒塔一輪記了 ${rows.length} 筆`, '')
+      // 純玩：不數數
       const voices = await said(page, t0)
-      const ok = voices.some((v) => /so many blocks/i.test(v)) && !voices.some((v) => /^six!/i.test(v.trim()))
-      c.outcome('積木比 5 多：說 So many blocks!、不念 Six', ok, voices.join(' / '))
-      if (!ok) await c.once('count-many', '困惑', '積木比數學課的範圍多，結尾說的不對', voices.join(' / '))
+      const counted = voices.filter((v) => /count|^(one|two|three|four|five|six|seven)!|blocks!/i.test(v.trim()))
+      c.outcome('不數數', counted.length === 0, voices.join(' / '))
+      if (counted.length) await c.once('topple-count', '困惑', '推倒塔還在數積木', counted.join(' / '))
 
       // 停在再蓋一個／回首頁；按返回 1 步回選照圖蓋還是自由蓋
-      await page.waitForSelector('[data-logic-game="blocks-free"].is-resting', { timeout: 15_000 }).catch(() => {})
       const h = await homeButton(page)
       if (h) await pressBack(k, h)
       const back = await page.waitForSelector('[data-blocks-pick]', { timeout: 5000 }).then(() => true).catch(() => false)
@@ -174,14 +166,14 @@ test.describe('積木（T-172）', () => {
       if (!back) await c.once('free-back', '無法返回', '自由蓋按返回沒有回到積木選單', '')
       await c.flush()
     } finally {
-      finish(k, c, '自由蓋一起數')
+      finish(k, c, '自由蓋推倒塔')
     }
   })
 
-  test('自由蓋只蓋 3 塊：數完說 Three blocks!；一起數的時候按返回不會繼續念', async ({ page }, info) => {
+  test('推倒塔：恐龍來了發呆，手指恐龍；倒到一半按返回 1 步回選單、不再說話', async ({ page }, info) => {
     test.skip(!want())
     test.setTimeout(4 * 60_000)
-    const { k, c } = await setup(page, info, '自由蓋數完', { next: 6, firm: false })
+    const { k, c } = await setup(page, info, '推倒塔返回', { next: 6, firm: false })
     try {
       await k.tap((await centerOf(page, '[data-pick="blocks"]'))!, '積木')
       await page.waitForSelector('[data-blocks-pick]', { timeout: 8000 })
@@ -194,45 +186,32 @@ test.describe('積木（T-172）', () => {
         await k.drag([shape, { x: (shape.x + t.x) / 2, y: (shape.y + t.y) / 2 }, { x: t.x + i * 50, y: t.y }], { label: '拖一塊到底板' })
         await k.wait(350)
       }
-      const t0 = await now(page)
       await k.tap((await centerOf(page, '.bk-free [aria-label="完成"]'))!, '完成')
-      await page.waitForFunction(() => document.querySelector('[data-logic-game="blocks-free"]')?.getAttribute('data-counting') === '1', null, { timeout: 10_000 }).catch(() => {})
-      // 都不點：手一塊一塊數完
-      k.behavior = '發呆看手數'
-      await page.waitForFunction((t) => window.__toddler.voices.some((v) => v.t >= t && /three blocks/i.test(v.text ?? '')), t0, { timeout: 30_000 }).catch(() => {})
-      const voices = await said(page, t0)
-      const ok = voices.some((v) => /three blocks/i.test(v)) && (await nums(page)).length === 3
-      c.outcome('3 塊數完說 Three blocks!（最後數到的就是有幾個）', ok, voices.join(' / '))
-      if (!ok) await c.once('count-all', '困惑', '自由蓋數得完，結尾沒有說有幾塊', voices.join(' / '))
-      // 再蓋一個，數到一半按返回：1 步回選單，不再念數字
-      await page.waitForSelector('[data-logic-game="blocks-free"].is-resting', { timeout: 15_000 }).catch(() => {})
-      const again = await centerOf(page, '[data-next="again"]')
-      if (again) {
-        await k.tap(again, '再蓋一個')
-        await page.waitForFunction(() => document.querySelector('[data-logic-game="blocks-free"]')?.getAttribute('data-bricks') === '0', null, { timeout: 6000 }).catch(() => {})
-        await k.wait(1200)
-        for (let i = 0; i < 6 && ((await free(page))?.bricks ?? 0) < 3; i++) {
-          const t = (await boardDrop(page))!
-          await k.drag([shape, { x: (shape.x + t.x) / 2, y: (shape.y + t.y) / 2 }, { x: t.x + i * 50, y: t.y }], { label: '拖一塊到底板' })
-          await k.wait(350)
-        }
-        await k.tap((await centerOf(page, '.bk-free [aria-label="完成"]'))!, '完成')
-        await page.waitForFunction(() => Number(document.querySelector('[data-logic-game="blocks-free"]')?.getAttribute('data-counted') ?? 0) >= 1, null, { timeout: 15_000 }).catch(() => {})
-        k.behavior = '數到一半按返回'
-        const h = await homeButton(page)
-        if (h) await pressBack(k, h)
-        const t1 = await now(page)
-        const back = await page.waitForSelector('[data-blocks-pick]', { timeout: 5000 }).then(() => true).catch(() => false)
-        c.outcome('數到一半按返回：1 步回選單', back, '')
-        if (!back) await c.once('count-back', '無法返回', '自由蓋數到一半按返回沒有回選單', '')
-        await k.wait(4000)
-        const later = (await said(page, t1 + 300)).filter((v) => /^(two|three)!|blocks!/i.test(v.trim()))
-        c.outcome('返回以後不再數', later.length === 0, later.join(' / '))
-        if (later.length) await c.once('count-ghost', '困惑', '自由蓋數到一半按返回，回到選單還在數', later.join(' / '))
-      }
+      const ready = await toppleAt(page, 'ready', 20_000)
+      if (!ready) return void (await c.once('topple-ready', '卡死', '自由蓋按完成，恐龍沒有來', ''))
+      // 發呆：30 秒內手會指著恐龍
+      k.behavior = '發呆'
+      const hand = await page.waitForSelector('.tp .demo-hand', { timeout: 35_000 }).then(() => true).catch(() => false)
+      c.outcome('發呆：手指恐龍', hand, '')
+      if (!hand) await c.once('topple-idle', '卡死', '恐龍來了發呆，沒有提示要點恐龍', '')
+      // 點恐龍，倒到一半按返回
+      const dino = (await centerOf(page, '[data-topple-dino="mom"]')) ?? (await centerOf(page, '[data-topple-dino="baby"]'))
+      if (dino) await k.tap(dino, '點恐龍')
+      await toppleAt(page, 'push', 6000)
+      k.behavior = '推到一半按返回'
+      const h = await homeButton(page)
+      if (h) await pressBack(k, h)
+      const t1 = await now(page)
+      const back = await page.waitForSelector('[data-blocks-pick]', { timeout: 5000 }).then(() => true).catch(() => false)
+      c.outcome('推到一半按返回：1 步回選單', back, '')
+      if (!back) await c.once('topple-back', '無法返回', '推倒塔推到一半按返回沒有回選單', '')
+      await k.wait(4000)
+      const later = (await said(page, t1 + 300)).filter((v) => /crash|fell down|fun|tap me/i.test(v))
+      c.outcome('返回以後不再說推倒塔的話', later.length === 0, later.join(' / '))
+      if (later.length) await c.once('topple-ghost', '困惑', '推倒塔按返回，回到選單還在說話', later.join(' / '))
       await c.flush()
     } finally {
-      finish(k, c, '自由蓋數完')
+      finish(k, c, '推倒塔返回')
     }
   })
 })

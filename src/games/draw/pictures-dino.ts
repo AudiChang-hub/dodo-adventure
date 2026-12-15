@@ -19,7 +19,7 @@ interface Dino {
 
 const leg = (id: string, x: number, y: number, w = 30, h = 52) => ({ id, d: rect(x, y, w, h, 12) })
 
-const SPECIES: Dino[] = [
+export const SPECIES: Dino[] = [
   {
     id: 'trex',
     title: '暴龍',
