@@ -665,11 +665,16 @@ function main() {
       square[lv] = stat()
       for (let k = 0; k < N; k++) add(square[lv], makeMaze(lv as MazeLevel, {}, rnd, { shape: 'square' }))
     }
+    // 第 10～12 級（孩子常玩最高級）每一級至少 6 種外形（方形也算）：方形、魚、房子、恐龍、車子、雲
+    for (const lv of [10, 11, 12] as MazeLevel[]) {
+      const n = SHAPE_ORDER.filter((s) => SHAPE_LEVELS[s].includes(lv)).length
+      assert.ok(n >= 6, `第 ${lv} 級只有 ${n} 種外形`)
+    }
     const lines: string[] = []
     let total = 0
     for (const shape of SHAPE_ORDER.filter((s) => s !== 'square')) {
-      assert.ok(SHAPE_LEVELS[shape].length >= 5, `${shape} 至少在 5 級出現`)
-      assert.ok(SHAPE_LEVELS[shape].includes(MAZE_MAX), `${shape} 在最高級也會出（孩子常玩最高級）`)
+      // 每種外形至少出現在 2 級（PM 2026-12-15 同意：圓、愛心在第 10～12 級格子不夠，排不到方形的難度，只在低等級出；原本是至少 5 級、最高級也會出）
+      assert.ok(SHAPE_LEVELS[shape].length >= 2, `${shape} 至少在 2 級出現`)
       for (const lv of SHAPE_LEVELS[shape]) {
         const L = MAZE_LEVELS[lv]
         const g = shapeGrid(lv, shape)
@@ -772,12 +777,15 @@ function main() {
     const d = '2026-12-15'
     let s = normalizeMaze({ level: 12, mode: 'plain' })
     const seen: string[] = []
-    for (let i = 0; i < SHAPE_ORDER.length; i++) {
+    // 第 12 級有出的外形（PM 2026-12-15 同意：原本是 8 種全部，圓、愛心在第 12 級不出）
+    const top = SHAPE_ORDER.filter((sh) => shapeFits(MAZE_MAX, sh))
+    assert.ok(top.length >= 6, `第 12 級只有 ${top.length} 種外形`)
+    for (let i = 0; i <= top.length; i++) {
       const m = makeMaze(s.level as MazeLevel, { sigs: s.sigs }, seeded(300 + i), { mode: 'plain', shape: s.shape })
       seen.push(m.shape)
       s = afterMaze({ ...s, mode: 'plain' }, m, { date: d, ok: true, counted: false })
     }
-    assert.deepEqual(seen, [...SHAPE_ORDER], '最高級：方形和 7 種外形照順序輪一圈')
+    assert.deepEqual(seen, [...top, top[0]], '最高級：有出的外形照順序輪一圈，再回到方形')
     // 數字小路、字母迷宮：不套外形、走完不換外形
     const num = makeMaze(12, {}, seeded(1), { mode: 'numbers', shape: 'heart' })
     assert.equal(num.shape, 'square')
@@ -792,7 +800,7 @@ function main() {
     assert.equal(nextShape(SHAPE_ORDER[SHAPE_ORDER.length - 1]), 'square')
     // 版面：boardLayout 跟以前 Maze.tsx 的算法一樣（平板 1200×558 的作答區：10×7 一格約 74px）
     assert.ok(Math.abs(boardLayout(TABLET_PLAY.w, TABLET_PLAY.h, 10, 7).cs - 538 / 7.24) < 1e-6)
-    console.log('ok 18 外形輪流（方形也在裡面、最高級 8 種輪一圈）、數字小路和字母迷宮不套外形、放不下的換下一個、舊進度從方形開始')
+    console.log('ok 18 外形輪流（方形也在裡面、最高級有出的 6 種照順序輪一圈）、數字小路和字母迷宮不套外形、放不下的換下一個、舊進度從方形開始')
   }
 
   console.log('ALL PASS')
