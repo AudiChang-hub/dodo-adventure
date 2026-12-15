@@ -6,9 +6,8 @@ export type StationId = 'english' | 'math' | 'mandarin' | 'draw' | 'park' | 'cod
 
 /**
  * 教學階段（PRD §5.8）：teach 教學卡／示範、guided 一起練、quiz 自己答。
- * explore：沒有對錯的純玩（T-185 恐龍推倒塔起，遊戲角的新遊戲用），只記「玩了什麼、玩多久」。
+ * explore：沒有對錯的純玩（遊戲角的新遊戲：T-185 推倒塔、T-186 挖化石），只記「玩了什麼、玩多久」；不更新熟練度、不算進 lib/concept.ts，家長區顯示「自己玩」。
  * 只有 quiz 會計入熟練度與難度。
- * explore：沒有對錯的玩法（遊戲角的挖化石，T-186）：不更新熟練度、不算進 lib/concept.ts，家長區顯示「自己玩」。
  */
 export type Phase = 'teach' | 'guided' | 'quiz' | 'explore'
 

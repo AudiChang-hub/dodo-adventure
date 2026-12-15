@@ -39,3 +39,25 @@ for (let n = 1; n <= 10; n++) {
 /** 蓋好念的那一句（每個模型一句） */
 export const modelLineKey = (id: string) => `bk.m.${id}`
 for (const m of MODELS) def(modelLineKey(m.id), 'dodo', m.en)
+
+// ── 恐龍推倒塔（T-185）：自由蓋拍好照，恐龍走進來，他點恐龍，恐龍把塔推倒。叫孩子 buddy，不念名字、不數數、不念中文、不唱歌 ──
+/** 恐龍走到塔旁邊（發呆時再說一次；他點了塔、不是點恐龍時也說） */
+def('bk.tp.hi', 'dodo', 'Hi, buddy! Tap me!')
+// 每隻恐龍一種推法（./topple-plan.ts 的 STYLE_LINE）
+def('bk.tp.roar', 'dodo', 'Roar!')
+def('bk.tp.charge', 'dodo', 'Ready... here I come!')
+def('bk.tp.sneeze', 'dodo', 'Ah... ah... ah-choo!')
+def('bk.tp.sit', 'dodo', 'Time to sit down!')
+def('bk.tp.tail', 'dodo', 'Swish goes my tail!')
+def('bk.tp.honk', 'dodo', 'Toot toot!')
+// 倒完：高的塔（≥ 5 層）說 big，其他兩句輪流
+def('bk.tp.big', 'dodo', 'Wow! What a big crash!')
+def('bk.tp.oops', 'dodo', 'Oops! It all fell down!')
+def('bk.tp.fun', 'dodo', 'Ha ha! That was fun!')
+// 驚喜：恐龍寶寶推不倒，叫媽媽來；打嗝
+def('bk.tp.baby.push', 'dodo', 'Push... push... too heavy!')
+def('bk.tp.baby.mom', 'dodo', 'Mommy! Help me!')
+def('bk.tp.mom', 'dodo', "I'm here! Tap me!")
+def('bk.tp.hic', 'dodo', 'Hic!')
+/** 倒完以後再點恐龍 */
+def('bk.tp.giggle', 'dodo', 'Hee hee!')
