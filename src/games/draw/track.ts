@@ -45,12 +45,149 @@ export const HELP_MS = 45_000
 export const LIFT_FINISH = 0.6
 
 /**
+ * 一筆裡面的轉折（T-183，字母改成一筆畫：B 直線寫到底、沿原路回到左上角再寫右邊）：
+ * - corner：轉角（V 的尖、L 的直角），at 是轉角那一點；
+ * - back：沿著原路折回（B 的直線往下再往上、d 的圓接著往上再往下），at 是折回的那一點，
+ *   from～to 是前後重疊的範圍（from 是重疊開始的地方，to 是重疊結束、開始往新的地方寫的地方）。
+ * 以前這些地方是兩筆的接縫：孩子在這裡放手、或從以前第二筆的起點下筆，都要接得上（寬容度不比以前嚴）。
+ */
+export interface Joint {
+  kind: 'corner' | 'back'
+  at: number
+  from?: number
+  to?: number
+  /**
+   * 折回的那一段可以跳過（以前分兩筆，孩子習慣提筆換到第二筆的起點）：
+   * 'to'：描到折回的點以後，從 to 下筆（B、D、P、R、M、N 回到左上角；p 回到中線）；
+   * 'at'：描到 from 以後，從折回的點下筆（a、d、g、q 圓描完，從直線的頂端往下寫）。
+   * 只有折回前後換方向的才可以跳：q 的直線往下沒有轉彎，跳到 to 等於少描一段，不行。
+   */
+  skip?: ('to' | 'at')[]
+}
+/** 轉多少度算轉角（前後各 2 個取樣點量方向）：彎的地方（半徑 10 以上）每 4 單位只轉十幾度 */
+const CORNER_DEG = 60
+/** 折回：前後對稱的點距離在這以內算重疊；重疊 10 單位以上才算折回（V、W 的尖角很窄，但不是沿原路回去） */
+const BACK_TOL = 3
+const BACK_MIN = 10
+/** 折回的線跟前後接著的路差這麼多度，才算換方向（可以跳過折回的那一段） */
+const SKIP_DEG = 20
+/** a→b、c→d 兩個方向差幾度 */
+function bend(a: P2, b: P2, c: P2, d: P2) {
+  const ux = b.x - a.x
+  const uy = b.y - a.y
+  const vx = d.x - c.x
+  const vy = d.y - c.y
+  const l = Math.hypot(ux, uy) * Math.hypot(vx, vy)
+  return l < 1e-9 ? 0 : (Math.acos(Math.max(-1, Math.min(1, (ux * vx + uy * vy) / l))) * 180) / Math.PI
+}
+
+/** 第 i 個取樣點轉了幾度（前後各 2 個取樣點量方向） */
+function turnAt(s: P2[], i: number) {
+  const n = s.length - 1
+  if (i < 2 || i > n - 2) return 0
+  const ax = s[i].x - s[i - 2].x
+  const ay = s[i].y - s[i - 2].y
+  const bx = s[i + 2].x - s[i].x
+  const by = s[i + 2].y - s[i].y
+  const la = Math.hypot(ax, ay)
+  const lb = Math.hypot(bx, by)
+  if (la < 1e-6 || lb < 1e-6) return 180
+  return (Math.acos(Math.max(-1, Math.min(1, (ax * bx + ay * by) / (la * lb)))) * 180) / Math.PI
+}
+
+/** 從取樣點找出一筆裡面的轉角、折回（取樣點要等距，samplePath） */
+export function findJoints(s: P2[]): Joint[] {
+  const n = s.length - 1
+  if (n < 6) return []
+  const step = Math.hypot(s[1].x - s[0].x, s[1].y - s[0].y) || 1
+  const turn = (i: number) => turnAt(s, i)
+  /** 以 c 為中心前後對稱重疊幾個點 */
+  const mirror = (c: number) => {
+    let k = 0
+    while (c - k - 1 >= 0 && c + k + 1 <= n && dist(s[c - k - 1], s[c + k + 1]) <= BACK_TOL) k++
+    return k
+  }
+  const out: Joint[] = []
+  let i = 2
+  while (i <= n - 2) {
+    if (turn(i) <= CORNER_DEG) {
+      i++
+      continue
+    }
+    // 連在一起的那幾個點是同一個轉折：折回取前後重疊最多的那一點，轉角取轉最多的那一點
+    let j = i
+    let best = i
+    let bestK = -1
+    while (j <= n - 2 && turn(j) > CORNER_DEG) {
+      const k = mirror(j)
+      if (k > bestK || (k === bestK && turn(j) > turn(best))) {
+        best = j
+        bestK = k
+      }
+      j++
+    }
+    if (bestK * step >= BACK_MIN) {
+      const from = best - bestK
+      const to = best + bestK
+      const skip: ('to' | 'at')[] = []
+      // to 之後往新的方向寫（跟折回的線不一樣）、而且不是最後一段：可以從 to 接著描
+      if (to < n - 2 && bend(s[to], s[to + 2], s[best], s[best + 2]) > SKIP_DEG) skip.push('to')
+      // from 之前是從別的方向過來的（d 的圓接上直線）、而且不是這一筆的開頭：可以從折回的點接著描
+      if (from > 2 && bend(s[from - 2], s[from], s[best - 2], s[best]) > SKIP_DEG) skip.push('at')
+      out.push({ kind: 'back', at: best, from, to, skip })
+    }
+    else if (!out.some((o) => Math.abs(o.at - best) <= 3 || (o.to !== undefined && Math.abs(o.to - best) <= 3))) out.push({ kind: 'corner', at: best })
+    i = j
+  }
+  return out
+}
+
+/**
+ * 描到三分之一放手補到哪裡（T-183 驗收修正）：以前分筆的地方。一筆畫的字照這些地方切段，每一段跟以前的一筆一樣，
+ * 描到這一段的三分之一放手才補到這一段的結尾；整個字描三分之一放手不能補完（以前 M 四筆，每一筆都要描到三分之一）。
+ * - 轉角（M、V、W、Z、L、K、k、G）：以前在這裡提筆另起一筆。轉角後面接的是彎（e 的橫接著繞圈）不算：e 以前就是一筆；
+ * - 折回的點（B 直線寫到底、u 推回中線）：以前第一筆在這裡結束；
+ * - to（可以從 to 接著描的，B、M、b、h…回到左上角或中線）：以前第二筆從這裡開始，沿原路往回的那一段自己一段；
+ * - from（圓接上直線有一個折角的，a、d、g、q）：以前第一筆（圓）在這裡結束，往上推的那一段自己一段；
+ *   u 繞過來順順地往上推，沒有折角：往上推回中線也是以前的第一筆，不切；
+ * - 折回到前面寫過的線上（B 的中間回到直線）：以前就在同一筆裡面，不切。
+ */
+function fillStops(s: P2[], joints: Joint[]): number[] {
+  const n = s.length - 1
+  const out: number[] = []
+  for (const j of joints) {
+    if (j.kind === 'corner') {
+      // 轉角後面是直的（線）才算以前的接縫；前後 2 個取樣點還在轉角裡，從第 4 個開始量
+      const after = Array.from({ length: 4 }, (_, k) => turnAt(s, Math.min(n, j.at + 4 + k)))
+      if (Math.max(...after) < 5) out.push(j.at)
+      continue
+    }
+    if (s.slice(0, Math.max(0, j.from! - 3)).some((p) => dist(p, s[j.at]) <= BACK_TOL)) continue
+    out.push(j.at)
+    if (j.skip?.includes('to')) out.push(j.to!)
+    let kink = 0
+    // 量到折回的點前 2 個取樣點為止（再過去就量到折回本身）
+    for (let i = j.from!; i < j.at - 2; i++) kink = Math.max(kink, turnAt(s, i))
+    if (kink > SKIP_DEG) out.push(j.from!)
+  }
+  return out
+}
+
+/**
  * 描線進度：筆只能「往前推」進度，而且要在路徑附近才算。
  * 同時記錄每個筆點離路徑多遠，作為運筆穩定度的指標。
+ * joints（英文課描字母，T-183）：認得一筆裡面的轉角、折回（findJoints），在那裡放手、從以前第二筆的起點下筆都接得上；
+ * 沒開（數學課寫數字、其他描字）跟以前完全一樣。
  */
 export class PathTracker {
   samples: P2[]
   progress = 0
+  /** 這一筆裡面的轉角、折回（joints 沒開就是空的） */
+  joints: Joint[] = []
+  /** 分段的地方（轉角、折回的頭尾，不含頭尾兩端），由小到大 */
+  private cuts: number[] = []
+  /** 描到三分之一放手補到的地方（以前分筆的地方，fillStops），由小到大 */
+  private stops: number[] = []
   private devSum = 0
   private devN = 0
   private off = 0
@@ -60,8 +197,16 @@ export class PathTracker {
   lastDev = 0
   /** 這一筆上一個筆點（平移後）：手指移得快、兩個點跳很遠時，中間補點再比對（T-95：快速一劃推不動進度） */
   private last: P2 | null = null
-  constructor(d: string, private step: number, private tol: number) {
+  constructor(d: string, private step: number, private tol: number, opts: { joints?: boolean } = {}) {
     this.samples = samplePath(d, step)
+    if (opts.joints) {
+      this.joints = findJoints(this.samples)
+      const n = this.samples.length - 1
+      const cuts = this.joints.flatMap((j) => (j.kind === 'back' ? [j.from!, j.at, j.to!] : [j.at])).filter((c) => c > 2 && c < n - 2)
+      this.cuts = [...new Set(cuts)].sort((a, b) => a - b)
+      const stops = fillStops(this.samples, this.joints).filter((c) => c > 2 && c < n - 2)
+      this.stops = [...new Set(stops)].sort((a, b) => a - b)
+    }
   }
 
   get done() {
@@ -70,6 +215,45 @@ export class PathTracker {
 
   get ratio() {
     return this.progress / (this.samples.length - 1)
+  }
+
+  /**
+   * 停在轉折的地方（T-183）：以前這裡是一筆的結尾，在這裡放手不算「沒描好」，綠點留在這裡等他接著描。
+   * 範圍往後多留幾個點：折回、尖角附近兩邊的路很近，進度可能先跳過轉折一點點
+   */
+  get atJoint(): boolean {
+    return this.cuts.some((c) => this.progress >= c - 3 && this.progress <= c + 8)
+  }
+
+  /** 現在描的這一段（以前分筆的地方之間，fillStops；沒有就是整筆） */
+  get part(): { from: number; to: number } {
+    const n = this.samples.length - 1
+    let from = 0
+    for (const c of this.stops) {
+      if (c > this.progress) return { from, to: c }
+      from = c
+    }
+    return { from, to: n }
+  }
+
+  /** 這一段描了多少（以前每一筆描到三分之一放手就補滿，T-139；一筆畫的字照每一段算，跟以前一樣） */
+  get partRatio(): number {
+    const { from, to } = this.part
+    return to > from ? (this.progress - from) / (to - from) : 1
+  }
+
+  /**
+   * 從以前第二筆的起點下筆（T-183）：B 直線描到底、放手，從左上角下筆 → 跳過沿原路往上的那一段；
+   * d 圓描完放手，從頂線下筆 → 跳過往上的那一段。要先描到折回的地方才可以跳（半路按別的地方不會亂跳）。
+   */
+  private skipTo(p: P2): number | null {
+    for (const j of this.joints) {
+      if (j.kind !== 'back') continue
+      const near = (i: number) => i > this.progress && dist(p, this.samples[i]) < this.tol * 1.2
+      if (j.skip?.includes('to') && this.progress >= j.at - 3 && this.progress < j.to! && near(j.to!)) return j.to!
+      if (j.skip?.includes('at') && this.progress >= j.from! - 3 && this.progress < j.at && near(j.at)) return j.at
+    }
+    return null
   }
 
   /** 下筆時，必須落在目前進度附近才開始 */
@@ -112,6 +296,12 @@ export class PathTracker {
       return 'snap'
     }
     if (this.near(p)) return 'go'
+    const skip = this.skipTo(p)
+    if (skip !== null) {
+      this.progress = skip
+      this.last = this.samples[skip]
+      return 'go'
+    }
     if (this.progress > 0 && dist(p, this.samples[0]) < this.tol * 1.2) return 'again'
     // 描到一半：接續點附近按下去就吸到接續點（T-95，盲測：孩子不知道斷在哪裡，每次從頭畫）
     const tip = this.samples[this.progress]

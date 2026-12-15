@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import { Ink, type InkHandle } from '../../games/draw/Ink'
-import { HELP_MS, LIFT_FINISH, PathTracker, PX_PER_MM, SNAP_MM, samplePath, type P2 } from '../../games/draw/track'
+import { HELP_MS, PathTracker, PX_PER_MM, SNAP_MM, samplePath, type P2 } from '../../games/draw/track'
 import { GoalStar, RainbowDef, RestGuide, ResumeDot } from '../../games/draw/TraceFx'
+import { PASS, liftOf } from './trace-lift'
 import { HandArt, PenArt, easeInOut, tween } from '../../games/Demo'
 import { Sparkles } from '../../ui/Sparkles'
 import { useIdle } from '../../games/idle'
@@ -77,19 +78,18 @@ const NEAT_OFF = 0.75
 /** 作答紀錄（熟練）的門檻：不變，而且要自己描完、中間沒有「沒描上」那一次（回饋寬鬆、熟練照樣嚴格） */
 const GOOD_OFF = 0.4
 
-/**
- * 描到這一筆的三分之一就放手，算過關（T-139，盲測 61ee1cf：描大 S 描到四成左右就放手，以前走「沒描好」→ You drew it! →
- * 筆帶著描完，平平地帶過、沒有彩虹，接著又是小 s 的示範；他說「一直畫都不知道對不對，好久喔」「我畫了好多次，還是不知道對不對」離開）。
- * 英文描字比共用的 LIFT_FINISH（60%，數學寫數字也用）寬：從綠點沿著跑道描到第一顆小星星再放手，剩下的很快補滿（fillRest）、
- * 彩虹、Great writing!，跟自己描完一樣慶祝。作答紀錄照樣嚴格：沒描到 LIFT_FINISH 就放手的不算描好（short）。
- */
-const PASS = 1 / 3
 /** 跑道上的小星星（T-139）：描到就亮、叮一聲，一筆畫下去看得到自己描到哪裡；第一顆就是過關的地方（PASS） */
 const MILES = [PASS, 2 / 3]
 /** 這一筆夠長（取樣點數）才放小星星：短短的一橫放兩顆會擠在一起 */
 const MILE_MIN = 30
+/** 小星星在第幾個取樣點：落在沿原路折回的那一段（B 的直線往上）就挪到折回結束的地方（T-183） */
+const mileIndex = (t: PathTracker | null, m: number, total: number) => {
+  const i = Math.round(m * total)
+  const j = t?.joints.find((x) => x.kind === 'back' && i >= x.at && i < x.to!)
+  return j ? j.to! : i
+}
 /** 描到第幾顆小星星了（進度 p，這一筆共 total 段） */
-const litOf = (p: number, total: number) => (total >= MILE_MIN ? MILES.filter((m) => p >= Math.round(m * total)).length : 0)
+const litOf = (t: PathTracker | null, p: number, total: number) => (total >= MILE_MIN ? MILES.filter((m) => p >= mileIndex(t, m, total)).length : 0)
 /** 小星星的形狀（跟終點的星星一樣是五角，小一點） */
 const MILE_PTS = Array.from({ length: 10 }, (_, i) => {
   const r = i % 2 ? 1.9 : 4.4
@@ -269,7 +269,8 @@ export function Trace({
   const begin = (ss: string[], k: number) => {
     cur.current.stroke = k
     setStroke(k)
-    tracker.current = new PathTracker(ss[k], 2, LANE * 0.85)
+    // joints（T-183）：一筆畫的字母在轉角、折回的地方放手接得上（以前那裡是兩筆的接縫）
+    tracker.current = new PathTracker(ss[k], 2, LANE * 0.85, { joints: true })
     setProg(0)
   }
 
@@ -647,8 +648,8 @@ export function Trace({
       setProg(t.progress)
       // 描到跑道上的小星星：叮一聲（越後面越高，T-139）；星星本身在畫面上變金色、跳一下
       const total = t.samples.length - 1
-      const lit = litOf(t.progress, total)
-      if (lit > litOf(before, total)) sfx.chime(lit + 1)
+      const lit = litOf(t, t.progress, total)
+      if (lit > litOf(t, before, total)) sfx.chime(lit + 1)
       if (t.done) {
         drawing.current = false
         void strokeDone()
@@ -659,17 +660,22 @@ export function Trace({
       setGlow((g) => g + 1)
     }
   }
-  /** 描到三分之一以上就放手（PASS，T-139）：剩下的一段很快補滿，接著跟描到底一樣 */
-  const fillRest = async (t: PathTracker) => {
+  /**
+   * 描到三分之一以上就放手（PASS，T-139）：剩下的一段很快補滿，接著跟描到底一樣。
+   * to（T-183）：一筆畫的字母只補到這一段的結尾（下一個轉角、折回的地方），綠點停在那裡等他接著描，
+   * 跟以前分兩筆時「第一筆描到三分之一放手就補滿、接著描第二筆」一樣
+   */
+  const fillRest = async (t: PathTracker, to?: number) => {
     busy.current = true
     const at = t.progress
-    const end = t.samples.length - 1
+    const last = t.samples.length - 1
+    const end = to !== undefined && to < last - 1 ? to : last
     // 剩下的越長補得越慢一點（最多 0.6 秒）：看得到是「帶著描完」，不是突然跳到好了
     await tween(Math.min(600, 200 + (end - at) * 8), (f) => setProg(Math.round(at + (end - at) * f)), () => live.current && tracker.current === t)
     if (!live.current || tracker.current !== t) return
     t.progress = end
     busy.current = false
-    void strokeDone()
+    if (end === last) void strokeDone()
   }
 
   const onUp = () => {
@@ -679,10 +685,16 @@ export function Trace({
     inkLen.current = 0
     inkLast.current = null
     const open = !!t && !t.done && !busy.current && phase.current === 'turn'
-    if (open && drawing.current && t.progress > 0 && t.ratio >= PASS) {
-      // 描到第一顆小星星以後放手：算描完、照樣慶祝（T-139；T-101 起是描到大部分）。沒到 LIFT_FINISH 的作答紀錄不算描好
-      if (t.ratio < LIFT_FINISH) short.current = true
-      void fillRest(t)
+    // 放手的判定在 trace-lift.ts（liftOf，測試測的也是它）：這一段描到三分之一以上補到這一段的結尾；停在轉折的地方不算沒描好
+    const lift = open && drawing.current ? liftOf(t) : null
+    if (open && lift?.kind === 'fill') {
+      // 描到三分之一以後放手：補滿、算描完、照樣慶祝（T-139；T-101 起是描到大部分）。沒到 LIFT_FINISH 的作答紀錄不算描好
+      if (lift.short) short.current = true
+      void fillRest(t, lift.to)
+    } else if (open && lift?.kind === 'joint') {
+      // 停在轉角、折回的地方放手（T-183，一筆畫的字母）：以前這裡是一筆的結尾，不算沒描好；
+      // 綠點留在這裡（ResumeDot），從這裡接著描、或從以前第二筆的起點下筆都接得上（track.ts 的 skipTo）
+      bump()
     } else if (open && was && isAttempt(t, len) && !extra.current) {
       // 沒描好（沒描上、描到一半放手都算，T-112、T-113）：描到一半放手的，筆從斷掉的地方帶著描完往下走；
       // 完全沒描上的，整堂課第一次 Nice try! 再描一次，之後也是帶著描完（T-122，missed）。
@@ -709,6 +721,19 @@ export function Trace({
   const st = strokeStart(strokes[stroke])
   const samples = tracker.current?.samples ?? []
   const total = Math.max(1, samples.length - 1)
+  /** 小星星放在哪一個取樣點（T-183：不放在沿原路折回的那一段，往下描經過不會亮、往上才亮，看不懂） */
+  const mileAt = (m: number) => mileIndex(tracker.current, m, total)
+  /**
+   * 終點的星星什麼時候出來（T-183）：B、D、P、b、p 一筆寫完停在直線上，往下寫直線時就會經過終點，
+   * 星星一開始就在那裡，他會以為描到星星就好了。終點落在折回以前那一段上的，描完折回才出來
+   */
+  const goalAfter = (() => {
+    const t = tracker.current
+    const end = samples[samples.length - 1]
+    const back = t?.joints.filter((x) => x.kind === 'back').at(-1)
+    if (!back || !end) return 0
+    return samples.slice(0, back.to).some((p) => Math.hypot(p.x - end.x, p.y - end.y) < 12) ? back.to! : 0
+  })()
   const tip = samples[Math.min(prog, samples.length - 1)] ?? st
 
   /**
@@ -767,7 +792,7 @@ export function Trace({
               {!done && glowLane(LANE + 14, '#FFEDB0')}
               {/* 畫完（不是示範）：整個字變彩虹色、跳一下 */}
               <g key={cheerTap} className={rainbow ? 'trace-pop' : undefined} data-trace-finished={finished ? '' : undefined} data-trace-neat={finished ? (neat ? '1' : '0') : undefined}>
-                {/* 先畫全部的外框、再畫全部的跑道（T-153）：轉角分成兩筆的字（M、N、W…）接起來的地方不會有一條外框的弧線切過跑道 */}
+                {/* 先畫全部的外框、再畫全部的跑道（T-153）：分成幾筆的字（A、E、K…）接起來的地方不會有一條外框的弧線切過跑道 */}
                 {strokes.map((d, i) => (
                   <path key={`rim-${i}`} d={d} fill="none" stroke={look.rim} strokeWidth={LANE + 3} strokeLinecap="round" strokeLinejoin="round" />
                 ))}
@@ -792,8 +817,8 @@ export function Trace({
                   {/* 跑道上的小星星（T-139）：描到就變金色、跳一下；第一顆描到就算過關（PASS） */}
                   {total >= MILE_MIN &&
                     MILES.map((m, i) => {
-                      const at = samples[Math.round(m * total)]
-                      return at && <MileStar key={`${r}-${stroke}-${i}`} at={at} lit={prog >= Math.round(m * total)} color={look.dash} />
+                      const at = samples[mileAt(m)]
+                      return at && <MileStar key={`${r}-${stroke}-${i}`} at={at} lit={prog >= mileAt(m)} color={look.dash} />
                     })}
                   {/* 這一筆的起點：一圈光往外擴（每一筆開始時兩次），看得出要從哪裡開始 */}
                   {prog === 0 && !demo && !hold && (
@@ -814,7 +839,7 @@ export function Trace({
                   <motion.circle cx={st.x} cy={st.y} r={6} fill={look.dot} animate={{ r: prog > 0 ? 4 : [5.5, 8, 5.5], opacity: prog > 0 && !demo ? 0.35 : 1 }} transition={{ duration: 1.2, repeat: prog > 0 || hold ? 0 : Infinity }} />
                   {/* 還剩哪一段：還沒描的跑道輕輕亮、小點往終點流；終點的星星，描過一半輕輕晃（快好了） */}
                   {prog > 0 && !demo && !hold && <RestGuide d={strokes[stroke]} at={prog} total={total} color={look.dot} lane={LANE} />}
-                  {samples.length > 0 && <GoalStar at={samples[samples.length - 1]} from={samples[0]} near={prog / total >= 0.5 && !demo} />}
+                  {samples.length > 0 && prog >= goalAfter && <GoalStar at={samples[samples.length - 1]} from={samples[0]} near={prog / total >= 0.5 && !demo} />}
                   {prog > 0 && !demo && !hold && <ResumeDot at={tip} color={look.dot} />}
                   {prog === 0 && (
                     <g transform={`translate(${st.x} ${st.y}) rotate(${st.ang}) translate(13 0)`}>
