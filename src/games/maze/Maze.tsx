@@ -209,8 +209,8 @@ const Board = memo(function Board({ maze }: { maze: MazeData }) {
   // 魚、恐龍的眼睛、車子的輪子：離路夠遠才畫（不會被看成路上的東西）
   const marks = useMemo(() => {
     if (!sh?.marks || !inside) return []
-    // 輪子一定畫（輪子裡沒有路，路最多從上緣經過）；眼睛離路夠遠才畫
-    return sh.marks.filter((m) => m.kind === 'wheel' || inside.every((v, c) => !v || Math.hypot((c % cols) + 0.5 - m.x, Math.floor(c / cols) + 0.5 - m.y) >= m.r + 0.4))
+    // 輪子、恐龍抬起來的頭上的眼睛一定畫（裡面沒有路，路最多從邊上經過）；其他眼睛離路夠遠才畫
+    return sh.marks.filter((m) => m.kind === 'wheel' || m.always || inside.every((v, c) => !v || Math.hypot((c % cols) + 0.5 - m.x, Math.floor(c / cols) + 0.5 - m.y) >= m.r + 0.4))
   }, [sh, inside, cols])
   const sx = (start % cols) + 0.5
   const sy = Math.floor(start / cols) + 0.5
@@ -231,7 +231,15 @@ const Board = memo(function Board({ maze }: { maze: MazeData }) {
           </g>
           {marks.map((m, i) =>
             m.kind === 'eye' ? (
-              <circle key={i} cx={m.x} cy={m.y} r={Math.max(0.09, m.r)} fill="#2E2A25" />
+              m.always ? (
+                // 恐龍抬起來的頭：深色的底也看得到（白眼珠＋黑眼睛）
+                <g key={i}>
+                  <circle cx={m.x} cy={m.y} r={Math.max(0.09, m.r) * 1.8} fill="#FFFDF7" />
+                  <circle cx={m.x + Math.max(0.09, m.r) * 0.35} cy={m.y} r={Math.max(0.09, m.r)} fill="#2E2A25" />
+                </g>
+              ) : (
+                <circle key={i} cx={m.x} cy={m.y} r={Math.max(0.09, m.r)} fill="#2E2A25" />
+              )
             ) : (
               <g key={i}>
                 <circle cx={m.x} cy={m.y} r={m.r} fill="#3A3530" />

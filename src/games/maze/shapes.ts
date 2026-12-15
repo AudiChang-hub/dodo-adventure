@@ -34,6 +34,8 @@ export interface Mark {
   x: number
   y: number
   r: number
+  /** 一定畫（畫在沒有格子的地方，例如恐龍抬起來的頭；不管旁邊有沒有路） */
+  always?: boolean
 }
 
 function def(parts: ShapePart[], more: { marks?: Mark[]; stretch?: number } = {}): ShapeDef {
@@ -140,6 +142,19 @@ const SHAPES: Record<Exclude<ShapeId, 'square'>, ShapeDef> = {
         ],
       },
       { k: 'ellipse', cx: 1.63, cy: 0.52, rx: 0.13, ry: 0.16 },
+      // 抬起來的頭（只畫、不挖路：頭裡沒有格子，眼睛一定看得到）：從胸口往右上伸的脖子、橢圓的頭、往前凸的嘴
+      {
+        k: 'poly',
+        deco: true,
+        pts: [
+          [1.34, 0.18],
+          [1.5, 0.08],
+          [1.6, 0.2],
+          [1.5, 0.34],
+        ],
+      },
+      { k: 'ellipse', cx: 1.58, cy: 0.13, rx: 0.13, ry: 0.11, deco: true },
+      { k: 'ellipse', cx: 1.68, cy: 0.17, rx: 0.08, ry: 0.06, deco: true },
       // 尾巴（往左尖）
       {
         k: 'poly',
@@ -166,7 +181,7 @@ const SHAPES: Record<Exclude<ShapeId, 'square'>, ShapeDef> = {
         }),
       ),
     ],
-    { stretch: 1.25, marks: [{ kind: 'eye', x: 1.67, y: 0.49, r: 0.035 }] },
+    { stretch: 1.25, marks: [{ kind: 'eye', x: 1.61, y: 0.1, r: 0.035, always: true }] },
   ),
   // 房子：三角形屋頂、方方的牆、煙囪。牆做寬、可以拉到 1.4 倍，最高級（7 列）才有跟魚一樣多的格子（T-180 驗收修正）
   house: def([rect(0.07, 0.42, 1.06, 0.58), { k: 'poly', pts: [[0.0, 0.48], [0.6, 0.0], [1.2, 0.48]] }, rect(0.86, 0.04, 0.14, 0.3)], { stretch: 1.4 }),
