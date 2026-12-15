@@ -70,128 +70,12 @@
   box-shadow: inset 0 2px 2px rgba(46, 42, 37, 0.14);
 }
 
-/* 給大人看的小字：右上角，淡淡的 */
-.sb-count {
-  position: absolute;
-  right: 26px;
-  top: 16px;
-  margin: 0;
-  font-family: 'Huninn', sans-serif;
-  font-size: 15px;
-  letter-spacing: 0.06em;
-  color: var(--ink-faint);
-  z-index: 2;
-  pointer-events: none;
-}
-.sb-count b {
-  margin: 0 0.35em;
-  font-weight: 400;
-  color: var(--ink-soft);
-}
-
-/* 捲動的範圍：上下邊緣淡出，看得出還有下一排 */
-.sb-scroll {
-  position: absolute;
-  inset: 0;
-  overflow-x: hidden;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  touch-action: pan-y;
-  scrollbar-width: none;
-  border-radius: inherit;
-  -webkit-mask: linear-gradient(transparent 0, #000 34px, #000 calc(100% - 44px), transparent 100%);
-  mask: linear-gradient(transparent 0, #000 34px, #000 calc(100% - 44px), transparent 100%);
-}
-.sb-scroll::-webkit-scrollbar {
-  display: none;
-}
-.sb-grid {
-  list-style: none;
-  margin: 0;
-  padding: 44px clamp(28px, 3.4vw, 48px) 56px clamp(52px, 5vw, 68px);
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(clamp(132px, 15vw, 178px), 1fr));
-  gap: var(--sb-gap);
-}
-.sb-slot {
-  position: relative;
-  display: grid;
-  place-items: center;
-  aspect-ratio: 1;
-}
-/* 亮著的那一張（T-140；T-141 起是「下一張還沒點過的」，點了就換下一張亮）：後面一圈暖暖的光，
-   一進來呼吸幾下，之後慢慢地一直呼吸（低對比、不閃），讓他知道「點這個」 */
-.sb-new {
-  position: absolute;
-  inset: -8%;
-  border-radius: 50%;
-  background: radial-gradient(circle, rgba(246, 220, 143, 0.9) 38%, rgba(246, 220, 143, 0.45) 56%, rgba(246, 220, 143, 0) 70%);
-  pointer-events: none;
-  animation: sb-new-in 0.6s ease-out 0.4s both, sb-new-breathe 1.6s ease-in-out 1s 3, sb-new-breathe 2.6s ease-in-out 5.8s infinite;
-}
-@keyframes sb-new-in {
-  from {
-    opacity: 0;
-    scale: 0.7;
-  }
-}
-@keyframes sb-new-breathe {
-  50% {
-    scale: 1.1;
-    opacity: 0.7;
-  }
-}
-/* 這一趟點過了（T-141）：右上角一顆小星星，像蓋了章；只在畫面上，不寫資料 */
-.sb-seen {
-  position: absolute;
-  right: 2%;
-  top: 0;
-  width: 26%;
-  padding: 4.5%;
-  border-radius: 50%;
-  background: #fffaf0;
-  box-shadow:
-    0 0 0 3px rgba(240, 185, 65, 0.55),
-    0 3px 6px rgba(46, 42, 37, 0.14);
-  color: #f0b941;
-  pointer-events: none;
-  z-index: 2;
-}
-.sb-seen svg {
-  display: block;
-  overflow: visible;
-}
-.sb-seen path {
-  stroke: #fffaf0;
-  stroke-width: 2.6;
-  paint-order: stroke;
-}
-/* 開場示範的手指（games/Demo 的 Hand）：蓋在最新那張上面，不收點 */
+/* 空的貼紙本：門上示範的手指（games/Demo 的 Hand），不收點 */
 .sb-hand {
   position: absolute;
   inset: 0;
   pointer-events: none;
   z-index: 3;
-}
-@media (prefers-reduced-motion: reduce) {
-  .sb-new {
-    animation: none;
-  }
-}
-.sb-item {
-  position: relative;
-  display: block;
-  width: 100%;
-  padding: 0;
-  border: 0;
-  background: none;
-  rotate: var(--tilt, 0deg);
-  -webkit-tap-highlight-color: transparent;
-  transition: transform 0.16s var(--ease-out);
-}
-/* 按下去那一下就有反應（放開才念名字） */
-.sb-item:active {
-  transform: scale(0.94);
 }
 .sb-sticker {
   position: relative;
@@ -233,92 +117,6 @@
   width: 34px;
   height: 34px;
   background: #f6c84c;
-}
-
-/* 亮的那一張（T-143）：除了後面的光，自己隔幾秒輕輕彈一下（用 translate／scale，不動貼紙本來歪的角度） */
-.sb-slot.is-target > .sb-item {
-  animation: sb-call 2.6s ease-in-out 1.4s infinite;
-}
-@keyframes sb-call {
-  0%,
-  60%,
-  100% {
-    translate: 0 0;
-    scale: 1;
-  }
-  70% {
-    translate: 0 -14px;
-    scale: 1.07;
-  }
-  80% {
-    translate: 0 0;
-    scale: 0.97;
-  }
-  88% {
-    translate: 0 -5px;
-    scale: 1.02;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .sb-slot.is-target > .sb-item {
-    animation: none;
-  }
-}
-
-/* 星星盒（T-143）：豆豆頭上一排圓格子，從下往上亮；每點一張新的貼紙，一顆星星飛進去 */
-.sb-tray {
-  position: absolute;
-  left: 30px;
-  width: 92px;
-  top: 132px;
-  bottom: calc(22px + clamp(104px, 11vw, 150px) * 0.913 + 16px);
-  display: flex;
-  flex-direction: column-reverse;
-  align-items: center;
-  gap: 12px;
-  pointer-events: none;
-  z-index: 3;
-}
-.sb-tray-slot {
-  position: relative;
-  display: grid;
-  place-items: center;
-  flex: none;
-  width: 58px;
-  height: 58px;
-  border-radius: 50%;
-  border: 3px dashed rgba(217, 184, 90, 0.55);
-  background: rgba(255, 250, 240, 0.7);
-  transition: border-color 0.3s, background 0.3s;
-}
-.sb-tray-slot.is-on {
-  border-style: solid;
-  border-color: rgba(240, 185, 65, 0.75);
-  background: #fffaf0;
-}
-.sb-tray-star {
-  display: block;
-  width: 72%;
-  color: #f0b941;
-  filter: drop-shadow(0 2px 2px rgba(46, 42, 37, 0.16));
-}
-.sb-tray-star svg,
-.sb-fly svg {
-  display: block;
-}
-/* 滿了：每一格外面亮一圈 */
-.sb-tray.is-full .sb-tray-slot {
-  box-shadow: 0 0 0 5px rgba(246, 220, 143, 0.55);
-}
-.sb-fly {
-  position: absolute;
-  left: -24px;
-  top: -24px;
-  width: 48px;
-  color: #f0b941;
-  filter: drop-shadow(0 3px 4px rgba(46, 42, 37, 0.2));
-  pointer-events: none;
-  z-index: 20;
 }
 
 /* 還沒有貼紙：上面三張虛線的剪影（等著被貼上去），下面三堂課的門（T-141：一步就去玩） */
@@ -436,8 +234,7 @@
 /* 手機直式（家長遠端看）：本子在返回鍵下面占滿寬度，不跑版就好 */
 @media (orientation: portrait) {
   .sb-host,
-  .sb-trail,
-  .sb-tray {
+  .sb-trail {
     display: none;
   }
   .sb-album {
@@ -449,14 +246,6 @@
   }
   .sb-rings {
     display: none;
-  }
-  .sb-count {
-    top: -36px;
-    right: 6px;
-  }
-  .sb-grid {
-    padding: 28px 18px 44px;
-    grid-template-columns: repeat(auto-fill, minmax(100px, 1fr));
   }
   .sb-ghosts {
     top: 3%;
@@ -477,6 +266,320 @@
   }
   .sb-door {
     width: min(25vw, 112px);
+  }
+}
+
+/* ── 貼貼樂（T-187，screens/StickerBook.tsx 的 StickerPlay）──────────────────────
+   左上返回鍵、右邊一排場景小圖、中間一張 16:9 的場景大圖（在字幕那條路下面，字幕不會蓋住貼紙）、最下面是貼紙口袋。
+   平板橫向 1200×786：場景約 906×510，貼紙在場景上約 110 px，口袋裡 112 px、間距 28 px（準則 TOUCH-1）。
+   場景、口袋都是 touch-action: none：手指的拖、捲都由程式處理（口袋左右滑是自己捲的），瀏覽器不會中途把手指接走。 */
+.sticker-play {
+  --sp-left: clamp(132px, 12vw, 150px);
+  --sp-right: 140px;
+  --sp-top: 92px;
+  --sp-pocket: clamp(128px, 19vh, 150px);
+  --sp-thumb: 92px;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+/* 豆豆坐在口袋左邊陪他貼（只是陪著，不收點） */
+.sticker-play .sb-host {
+  left: 14px;
+  bottom: 24px;
+  width: clamp(92px, 9.5vw, 116px);
+  pointer-events: none;
+}
+
+/* 右上角 96×96 是家長角落（ui.css 的 .parent-corner）：小圖從它下面開始 */
+.sp-scenes {
+  position: absolute;
+  right: 24px;
+  top: 112px;
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+  z-index: 4;
+}
+.sp-thumb {
+  position: relative;
+  width: var(--sp-thumb);
+  height: var(--sp-thumb);
+  padding: 0;
+  border: 0;
+  border-radius: 22px;
+  overflow: hidden;
+  background: var(--card);
+  box-shadow:
+    0 5px 0 var(--paper-edge),
+    0 0 0 4px rgba(255, 255, 255, 0.85);
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 0.16s var(--ease-out), box-shadow 0.16s var(--ease-out);
+}
+.sp-thumb .sp-art {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.sp-thumb:active {
+  transform: translateY(3px) scale(0.96);
+}
+/* 現在這一張：粗粗的暖黃框（靜態，不閃） */
+.sp-thumb.is-on {
+  box-shadow:
+    0 5px 0 var(--paper-edge),
+    0 0 0 6px #f1d27c;
+}
+.sp-thumb:focus-visible {
+  outline: 4px solid var(--ink-soft);
+  outline-offset: 6px;
+}
+
+.sp-stage {
+  position: absolute;
+  left: var(--sp-left);
+  right: var(--sp-right);
+  top: var(--sp-top);
+  bottom: calc(var(--sp-pocket) + 34px);
+  display: grid;
+  place-items: center;
+  container-type: size;
+  z-index: 2;
+}
+.sp-scene {
+  position: relative;
+  width: min(100cqw, 100cqh * 16 / 9);
+  aspect-ratio: 16 / 9;
+  border-radius: 26px;
+  overflow: hidden;
+  background: var(--card);
+  box-shadow:
+    0 8px 0 var(--paper-edge),
+    0 24px 48px -20px rgba(46, 42, 37, 0.2);
+  touch-action: none;
+  transition: box-shadow 0.2s var(--ease-out);
+}
+/* 手上拿著一張（點了口袋裡的）：場景外面一圈暖黃，告訴他「點這裡」 */
+.sp-scene.is-waiting {
+  box-shadow:
+    0 8px 0 var(--paper-edge),
+    0 0 0 6px #f1d27c;
+}
+.sp-scene-art,
+.sp-scene-art .sp-art {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.sp-placed {
+  position: absolute;
+  display: block;
+  aspect-ratio: 1;
+  translate: -50% -50%;
+  touch-action: none;
+  cursor: grab;
+}
+.sp-placed-in {
+  display: block;
+  width: 100%;
+  rotate: var(--tilt, 0deg);
+}
+/* 正在拖的那一張：原本的位置先空著（拖著的在 body 上的 .sp-ghost） */
+.sp-placed.is-lifted {
+  visibility: hidden;
+}
+.sp-ripple {
+  position: absolute;
+  width: 96px;
+  height: 96px;
+  margin: -48px 0 0 -48px;
+  border-radius: 50%;
+  border: 5px solid rgba(241, 210, 124, 0.95);
+  pointer-events: none;
+  z-index: 1000;
+}
+
+/* 口袋：一個淺淺的布袋，上緣一條縫線；貼紙一張張排著，左右滑看更多 */
+.sp-pocket {
+  position: absolute;
+  left: var(--sp-left);
+  right: var(--sp-right);
+  bottom: 18px;
+  height: var(--sp-pocket);
+  border-radius: 30px;
+  background:
+    radial-gradient(circle at 1px 1px, rgba(46, 42, 37, 0.06) 1.2px, transparent 1.6px) 0 0 / 22px 22px,
+    #f3eadb;
+  box-shadow:
+    inset 0 0 0 2px rgba(255, 255, 255, 0.7),
+    0 6px 0 var(--paper-edge);
+  z-index: 3;
+}
+.sp-pocket::before {
+  content: '';
+  position: absolute;
+  left: 22px;
+  right: 22px;
+  top: 10px;
+  border-top: 3px dashed rgba(185, 155, 122, 0.45);
+  pointer-events: none;
+}
+.sp-pocket-row {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  gap: 28px;
+  padding: 8px 28px 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  touch-action: none;
+  scrollbar-width: none;
+  border-radius: inherit;
+  -webkit-mask: linear-gradient(90deg, transparent 0, #000 22px, #000 calc(100% - 30px), transparent 100%);
+  mask: linear-gradient(90deg, transparent 0, #000 22px, #000 calc(100% - 30px), transparent 100%);
+}
+.sp-pocket-row::-webkit-scrollbar {
+  display: none;
+}
+.sp-pocket-item {
+  position: relative;
+  flex: none;
+  width: 112px;
+  height: 112px;
+  padding: 0;
+  border: 0;
+  background: none;
+  touch-action: none;
+  cursor: grab;
+  -webkit-tap-highlight-color: transparent;
+  transition: translate 0.18s var(--ease-out), opacity 0.18s;
+}
+.sp-pocket-sticker {
+  display: block;
+  width: 100%;
+  rotate: var(--tilt, 0deg);
+  filter: drop-shadow(0 5px 5px rgba(46, 42, 37, 0.12));
+  transition: scale 0.16s var(--ease-out);
+}
+.sp-pocket-sticker > .sticker,
+.sp-ghost > .sticker,
+.sp-demo-sticker > .sticker,
+.sp-placed .sb-sticker > .sticker {
+  width: 78%;
+  margin: 11%;
+}
+.sp-pocket-item:active .sp-pocket-sticker {
+  scale: 0.94;
+}
+/* 新拿到的：後面一圈暖暖的光（靜態；一進來彈一下就停，不呼吸、不閃，準則 MOTION-3） */
+.sp-pocket-item.is-fresh::before {
+  content: '';
+  position: absolute;
+  inset: -12%;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(246, 220, 143, 0.85) 40%, rgba(246, 220, 143, 0.35) 58%, rgba(246, 220, 143, 0) 70%);
+  pointer-events: none;
+}
+/* 點了拿起來：浮起來、外面一圈暖黃框 */
+.sp-pocket-item.is-held {
+  translate: 0 -14px;
+}
+.sp-pocket-item.is-held .sp-pocket-sticker {
+  scale: 1.08;
+  filter: drop-shadow(0 0 0 #f1d27c) drop-shadow(0 12px 10px rgba(46, 42, 37, 0.2));
+}
+.sp-pocket-item.is-held::after {
+  content: '';
+  position: absolute;
+  inset: -8px;
+  border-radius: 50%;
+  border: 5px solid #f1d27c;
+  pointer-events: none;
+}
+/* 正在拖的那一張：口袋裡留一個淡淡的位置 */
+.sp-pocket-item.is-lifted .sp-pocket-sticker {
+  opacity: 0.22;
+}
+/* 口袋空了（全部貼上去了）：一個虛線的空位，拖回來就會放進來 */
+.sp-pocket-hole {
+  flex: none;
+  width: 104px;
+  height: 104px;
+  border-radius: 50%;
+  border: 4px dashed rgba(185, 155, 122, 0.5);
+}
+
+/* 拖著的那一張：畫在 body 上（position: fixed），中心就在手指下面 */
+.sp-ghost {
+  position: fixed;
+  z-index: 1000;
+  display: block;
+  aspect-ratio: 1;
+  translate: -50% -50%;
+  rotate: var(--tilt, 0deg);
+  scale: 1.08;
+  pointer-events: none;
+  filter: drop-shadow(0 14px 12px rgba(46, 42, 37, 0.22));
+}
+
+/* 示範：手指把口袋裡的第一張拖到場景上（淡淡的一張跟著手指） */
+.sp-demo {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 30;
+  pointer-events: none;
+}
+.sp-demo-sticker {
+  position: absolute;
+  display: block;
+  aspect-ratio: 1;
+  translate: -50% -50%;
+  opacity: 0.8;
+}
+/* 指尖（HandArt 的 (22, 6)）對在貼紙中間 */
+.sp-demo-hand {
+  position: absolute;
+  left: -25px;
+  top: -7px;
+  width: 72px;
+  height: auto;
+  overflow: visible;
+}
+
+/* 手機直式：只要求不跑版。場景在中間、小圖一排在口袋上面、口袋在最下面 */
+@media (orientation: portrait) {
+  .sticker-play {
+    --sp-left: 14px;
+    --sp-right: 14px;
+    --sp-top: 132px;
+    --sp-pocket: 136px;
+  }
+  /* 小圖排一排在口袋上面（上緣是返回鍵、字幕、家長角落） */
+  .sp-scenes {
+    left: 14px;
+    right: 14px;
+    top: auto;
+    bottom: calc(var(--sp-pocket) + 34px);
+    flex-direction: row;
+    gap: 10px;
+  }
+  .sp-stage {
+    bottom: calc(var(--sp-pocket) + 34px + (100vw - 68px) / 5 + 16px);
+  }
+  .sp-thumb {
+    flex: 1;
+    width: auto;
+    height: auto;
+    aspect-ratio: 1;
+    border-radius: 14px;
+  }
+  .sp-pocket-item {
+    width: 96px;
+    height: 96px;
   }
 }
 

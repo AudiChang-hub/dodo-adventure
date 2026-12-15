@@ -1,8 +1,9 @@
 import { fnv1a } from '../lib/hash'
 
 /**
- * 貼紙本（T-132）的排法：純函式，單元測試在 scripts/test-sticker-book.ts。
- * 只讀 lib/achievements 的 album()，不改資料。
+ * 貼紙本（T-132）的排法、點貼紙的反應：純函式，單元測試在 scripts/test-sticker-book.ts。
+ * 貼在場景上（T-187 貼貼樂）的部分在 screens/sticker-play.ts。
+ * T-141、T-143 的亮光、星星盒（nextToShow、trayOf）T-187 拿掉了：貼紙本裡再集一套點，是設計稿 T-181 第五節說的問題之一。
  */
 
 /** 最新的在最前面：照拿到的時間由新到舊；同一個時間的（舊資料補發的）照原本的先後倒過來 */
@@ -57,32 +58,4 @@ export function reactionOf(cat: Cat | undefined, n: number): Reaction {
   if (r === 0) return { move: cat ? CAT_MOVE[cat] : 'bounce', voice: 'name' }
   if (r === 1) return { move: 'twirl', voice: cat ? 'act' : 'none' }
   return { move: 'sparkle', voice: 'none' }
-}
-
-// ── 點下去有累積（T-141：AI 小男生盲測 c9bb003，第一張發光他點了別張；後來「點了好多次都一樣」就走了）──
-// 這一趟點過的貼紙記在畫面上（不寫資料）；亮光、示範的手指跟著「下一張還沒點過的」走。
-// T-143（盲測 9231aa6：點了 10 下說「一直點都不知道要幹嘛」）：每點一張新的，星星盒亮一格，滿了慶祝、清空再來一輪。
-
-/** 星星盒一輪幾格 */
-export const TRAY = 5
-
-/**
- * 星星盒現在的樣子：seen 是這一趟點過幾張、total 是貼紙本有幾張、cleared 是上一次清空時點過幾張（還沒清空過是 -1）。
- * 一輪 TRAY 格；最後一輪剩幾張就幾格（點完全部剛好滿）。滿了先留著慶祝，清空（cleared = seen）後換下一輪空的。
- */
-export function trayOf(seen: number, total: number, cleared = -1): { round: number; size: number; filled: number; full: boolean } {
-  if (total <= 0) return { round: 0, size: 0, filled: 0, full: false }
-  let round = seen > 0 ? Math.floor((seen - 1) / TRAY) : 0
-  let filled = seen - round * TRAY
-  if (filled === Math.min(TRAY, total - round * TRAY) && seen === cleared && seen < total) {
-    round++
-    filled = 0
-  }
-  const size = Math.min(TRAY, total - round * TRAY)
-  return { round, size, filled, full: seen > 0 && filled === size }
-}
-
-/** 下一張要亮的貼紙：照畫面上的順序（最新的在前），第一張還沒點過的；都點過了是 null */
-export function nextToShow<T extends { key: string }>(list: readonly T[], seen: ReadonlySet<string>): string | null {
-  return list.find((s) => !seen.has(s.key))?.key ?? null
 }

@@ -78,7 +78,7 @@ export function EnglishLesson({ onDone }: LessonProps) {
 
 ## 其他規矩
 
-- 舊的地圖、冒險、魔法屋、站點遊戲 T-75 已經從程式拿掉（要找回來從 git 歷史救）；貼紙本 2026-11-11 恢復成只看不改（`src/screens/StickerBook.tsx`）。`src/lib/features.ts` 只剩睡覺畫面一個開關。
+- 舊的地圖、冒險、魔法屋、站點遊戲 T-75 已經從程式拿掉（要找回來從 git 歷史救）；貼紙本 2026-11-11 恢復（`src/screens/StickerBook.tsx`），2026-12-15 起可以把貼紙貼在場景上（貼貼樂，T-187）。`src/lib/features.ts` 只剩睡覺畫面一個開關。
 - 孩子的名字、幼兒園、生日不能寫進 repo（台詞裡用 `lines.ts` 的 `N`）。
 - 三歲測試：`npm run test:toddler -- --changed`。只改自己的資料夾時，會跑 `home.spec.ts` 的「三大門」（進出每一課、連點、返回）；
   自己的課要加測試，寫一個新的 spec（例如 `tests/toddler/lesson-english.spec.ts`），加進 `playwright.config.ts` 的 `testMatch`。

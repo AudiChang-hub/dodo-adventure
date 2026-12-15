@@ -7,6 +7,7 @@ import { loadChecks, onChecks } from './lib/parent-check'
 import { loadWords, loadZhAudio } from './lib/words'
 import { loadReview } from './lib/review'
 import { loadAchievements } from './lib/achievements'
+import { loadStickerPlay } from './lib/sticker-play'
 import { startSession } from './lib/session'
 import { installGuards } from './lib/lock'
 import { installFirstGesture } from './lib/boot'
@@ -38,6 +39,8 @@ const checksReady = (async () => {
   applyChecks(await loadChecks())
   onChecks(applyChecks)
   await loadAchievements()
+  // 貼貼樂（T-187）：貼紙貼在哪裡，要對著貼紙本現在有的貼紙
+  await loadStickerPlay()
 })()
 Promise.all([loadSettings(), checksReady, loadWords(), loadZhAudio(), loadReview()])
   .then(async () => {

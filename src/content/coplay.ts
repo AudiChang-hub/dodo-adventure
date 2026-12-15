@@ -56,6 +56,7 @@ const STATION_HINTS: Record<StationId, string> = {
   park: '他選完，問他：你怎麼知道的？',
   code: '問他：你怎麼知道的？',
   logic: '請他說說看：為什麼放這裡？',
+  sticker: '請他說說看：恐龍要去哪裡？',
 }
 
 /** 這個遊戲有沒有自己的陪玩句子（自動檢查用） */
