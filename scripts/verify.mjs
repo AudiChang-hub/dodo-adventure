@@ -79,7 +79,7 @@ const CHECKS = [
   { id: 'check-private', name: '名字不進公開網站（帶假的 VITE_CHILD_NAME_* 打包，dist 找不到；全部台詞不含名字，有 .env.local 才比對真名字）', cmd: ['npx', 'tsx', 'scripts/check-private.ts'], check: unit },
   { id: 'test-english', name: '單元：英文課（開頭音不算重上、名字的字母先、答錯的說明）', cmd: ['npx', 'tsx', 'scripts/test-english.ts'], check: unit },
   { id: 'test-stroke-order', name: '單元：數字筆順（0～9 的筆數、起點、方向照台灣課本，T-153）、英文描字板的大小寫跟筆順表一致', cmd: ['npx', 'tsx', 'scripts/test-stroke-order.ts'], check: unit },
-  { id: 'test-letter-strokes', name: '單元：字母一筆畫（T-183：52 個字母的筆數、起點、方向照表；一筆畫的描一筆就完成、多筆照舊；轉角折回放手接得上）', cmd: ['npx', 'tsx', 'scripts/test-letter-strokes.ts'], check: unit },
+  { id: 'test-letter-strokes', name: '單元：字母一筆畫（T-183：52 個字母的筆數、起點、方向照表；一筆裡每一段照 T-153 每一筆的起點方向；一筆畫的描一筆就完成、多筆照舊；轉角折回放手接得上）', cmd: ['npx', 'tsx', 'scripts/test-letter-strokes.ts'], check: unit },
   { id: 'test-abc', name: '單元：字母遊戲時間（只用學過的字母和教過的字、選項 2～3 個、接著玩、換遊戲）', cmd: ['npx', 'tsx', 'scripts/test-abc.ts'], check: unit },
   { id: 'test-listen-gate', name: '單元：聽完才算（念完以前點的不算、一題最多提醒一次、換題重來、early 次數、三堂課都接上、台詞）', cmd: ['npx', 'tsx', 'scripts/test-listen-gate.ts'], check: unit },
   { id: 'test-concept', name: '單元：新的熟練（試算）（玩法表、能算的作答、兩種玩法、做出來、6 次 5 對、3 天、隔 2 天、舊的熟練當快會了、家裡的證據、孩子端不讀）', cmd: ['npx', 'tsx', 'scripts/test-concept.ts'], check: unit },

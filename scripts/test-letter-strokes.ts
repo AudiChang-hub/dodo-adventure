@@ -2,12 +2,12 @@
 // 規則：不用提筆就寫得完的（可以沿著原路折回再往下寫）都是一筆；非提筆不可的（i、j 的點，t、f 的橫，A、E、F、H、T、X…）才多筆。
 // 起筆在左上或上方。給家長對學校的表在主 repo docs/T-183-字母筆順.md，跟下面的 TABLE 一致。
 // 這份測試檢查：
-//   1. 52 個字母的筆數、每一筆的起點區域、方向、終點區域照 TABLE；
+//   1. 52 個字母的筆數、每一筆的起點區域、方向、終點區域照 TABLE；改成一筆的 27 個字母，一筆裡的每一段照 T-153 每一筆的起點、方向（PARTS）；
 //   2. 一筆畫的字母，描字（PathTracker）沿著筆畫一筆描下去就描完；多筆的字母每一筆各描一次才描完（照舊）；
 //   3. 寬容度不比以前嚴：習慣以前兩筆寫法的孩子，在轉角、折回的地方放手再接著描，或從以前第二筆的起點下筆，都接得上。
 // 執行：npx tsx scripts/test-letter-strokes.ts（失敗就 exit 1）
 import assert from 'node:assert/strict'
-import { check, endOf, installSvgShim, pts, startOf, type P, type S } from './stroke-geom'
+import { check, endOf, installSvgShim, pts, segs, startOf, zoneOf, type P, type S } from './stroke-geom'
 import { GLYPHS } from '../src/games/draw/glyphs'
 import { LESSON_LETTERS, LOWER } from '../src/lessons/english/data'
 import { PathTracker } from '../src/games/draw/track'
@@ -155,6 +155,115 @@ function drag(t: PathTracker, path: P[]) {
   }
 }
 ok(`一筆畫的 ${ONE.length} 個字母：一筆描下去就描完（手抖 5 單位也可以），只描一半不算`)
+
+// ── 一筆裡的每一段，照 T-153 時每一筆的起點、方向 ─────────────────────────
+// T-153 的舊測試檢查每一筆的起點和方向（M：左豎往下 → 斜下 → 斜上 → 右豎往下）。改成一筆以後，那幾筆變成一筆裡的「段」
+// （用 findJoints 找到的轉角、折回切開；沿原路折回的那一段不算，從以前那一筆的起點算起），每一段照樣檢查起點、方向，不放寬。
+// 下面是 T-153 的標準原封不動搬過來，只有這幾個是這次刻意改的：
+//   B：以前第二筆裡本來就有「回到直線中間再往右」，現在切成兩段，第二筆的終點 BL 檢查在最後一段；
+//   G：橫改成彎接著往左寫（以前提筆從中間往右），待家長對照學校；
+//   R：斜腳從直線（28, 72）接著寫，不提筆（以前從 50, 72 另起一筆），起點在 ML；
+//   k：斜線寫到直線旁邊再往右下（轉角在 36, 89，以前第三筆從斜線中間 44, 84 起筆），起點在 BL。
+const PARTS: Record<string, S[]> = {
+  B: [['TL', 'd'], ['TL', 'r'], ['ML', 'r', 'BL']],
+  D: [['TL', 'd'], ['TL', 'r', 'BL']],
+  G: [['TR', 'ul'], ['MR', 'l', 'MC']],
+  K: [['TL', 'd'], ['TR', 'dl'], ['ML', 'dr']],
+  L: [['TL', 'd'], ['BL', 'r']],
+  M: [['TL', 'd'], ['TL', 'dr'], ['MC', 'ur'], ['TR', 'd']],
+  N: [['TL', 'd'], ['TL', 'dr'], ['BR', 'u']],
+  P: [['TL', 'd'], ['TL', 'r']],
+  R: [['TL', 'd'], ['TL', 'r'], [['MC', 'ML'], 'dr']],
+  V: [['TL', 'dr'], ['BC', 'ur']],
+  W: [['TL', 'dr'], ['BL', 'ur'], [['TC', 'MC'], 'dr'], ['BR', 'ur']],
+  Z: [['TL', 'r'], ['TR', 'dl'], ['BL', 'r']],
+  a: [['TR', 'ul'], ['TR', 'd']],
+  b: [['TL', 'd'], [['ML', 'BL'], 'ur']],
+  d: [[['TR', 'MR'], 'ul'], ['TR', 'd']],
+  g: [['TR', 'ul'], ['TR', 'd']],
+  h: [['TL', 'd'], [['ML', 'BL'], 'ur']],
+  k: [['TL', 'd'], ['MR', 'dl'], [['MC', 'BC', 'BL'], 'dr']],
+  m: [['TL', 'd'], ['ML', 'ur'], ['MC', 'ur']],
+  n: [['TL', 'd'], ['ML', 'ur']],
+  p: [['TL', 'd'], [['TL', 'ML'], 'ur']],
+  q: [['TR', 'ul'], ['TR', 'd']],
+  r: [['TL', 'd'], ['ML', 'ur']],
+  u: [['TL', 'd', 'TR'], ['TR', 'd']],
+  v: [['TL', 'dr'], ['BC', 'ur']],
+  w: [['TL', 'dr'], ['BL', 'ur'], [['TC', 'MC'], 'dr'], ['BR', 'ur']],
+  z: [['TL', 'r'], ['TR', 'dl'], ['BL', 'r']],
+}
+/** 路徑上的頂點（不含曲線的控制點）：段的起點吸到最近的頂點（折回重疊的範圍會比頂點多一點點） */
+function vertices(d: string): P[] {
+  return segs(d).flatMap((s) => {
+    const k = s.cmd === 'C' ? 6 : 2
+    const out: P[] = s.cmd === 'M' ? [{ x: s.v[0], y: s.v[1] }] : []
+    for (let i = s.cmd === 'M' ? 2 : k - 2; i < s.v.length; i += k) out.push({ x: s.v[i], y: s.v[i + 1] })
+    return out
+  })
+}
+function dirAB(a: P, b: P) {
+  const dx = b.x - a.x
+  const dy = b.y - a.y
+  const len = Math.hypot(dx, dy)
+  const v = Math.abs(dy) > 0.15 * len ? (dy > 0 ? 'd' : 'u') : ''
+  const h = Math.abs(dx) > 0.15 * len ? (dx > 0 ? 'r' : 'l') : ''
+  return v + h
+}
+/** 一筆切成段：轉角切開；折回的話，能從 to 接著描的（B 回到左上角）從 to 算起，其他（a 往上推再往下）從折回的點算起 */
+function partsOf(d: string, strokes: string[]): { start: P; dir: string; zone: string; end: string }[] {
+  const t = track(d)
+  const s = t.samples
+  const vs = vertices(d)
+  const cuts: [number, number][] = []
+  let cur = 0
+  for (const j of t.joints) {
+    cuts.push([cur, j.at])
+    cur = j.kind === 'back' && j.skip?.includes('to') ? j.to! : j.at
+  }
+  cuts.push([cur, s.length - 1])
+  return cuts.map(([a, b]) => {
+    let start = s[a]
+    let best = 10
+    for (const v of vs) {
+      const dd = Math.hypot(v.x - s[a].x, v.y - s[a].y)
+      if (dd < best) [best, start] = [dd, v]
+    }
+    const head = s[Math.min(b, a + Math.max(2, Math.round((b - a) * 0.15)))]
+    return { start, dir: dirAB(start, head), zone: zoneOf(start, strokes), end: zoneOf(s[b], strokes) }
+  })
+}
+{
+  assert.equal(Object.keys(PARTS).length, 27, '改成一筆（或少筆）的 27 個字母都要有段的標準')
+  const bad: string[] = []
+  for (const [c, std] of Object.entries(PARTS)) {
+    const ss = strokesOf(c)
+    const parts = ss.flatMap((d) => partsOf(d, ss))
+    if (parts.length !== std.length) {
+      bad.push(`${c}：${parts.length} 段，標準 ${std.length} 段`)
+      continue
+    }
+    std.forEach(([z, dir, end], i) => {
+      const p = parts[i]
+      const zs = Array.isArray(z) ? z : [z]
+      if (!zs.includes(p.zone as never)) bad.push(`${c} 第 ${i + 1} 段起點在 ${p.zone}（${p.start.x}, ${p.start.y}），標準 ${zs.join('/')}`)
+      if (p.dir !== dir) bad.push(`${c} 第 ${i + 1} 段往 ${p.dir} 寫，標準 ${dir}`)
+      if (end) {
+        const es = Array.isArray(end) ? end : [end]
+        if (!es.includes(p.end as never)) bad.push(`${c} 第 ${i + 1} 段終點在 ${p.end}，標準 ${es.join('/')}`)
+      }
+    })
+  }
+  assert.deepEqual(bad, [], `一筆裡的段跟 T-153 每一筆的起點、方向不一樣：\n${bad.join('\n')}`)
+
+  // M 寫明白（T-153 家長回報的那個字）：左豎由上往下 → 沿原路回到左上角 → 斜下 → 斜上 → 右豎由上往下
+  const [a, b, c, d] = partsOf(GLYPHS.M[0], GLYPHS.M)
+  assert.ok(a.dir === 'd' && a.zone === 'TL', 'M 第 1 段：左豎由上往下')
+  assert.ok(b.start.x === a.start.x && b.start.y === a.start.y, 'M 第 2 段：從左上角開始（沿原路回到左上角）')
+  assert.ok(c.zone === 'MC' && c.dir === 'ur', 'M 第 3 段：從尖角往右上')
+  assert.ok(d.dir === 'd' && d.end === 'BR', 'M 第 4 段：右豎由上往下')
+}
+ok('改成一筆的 27 個字母：一筆裡每一段的起點、方向照 T-153 每一筆的標準（M 左豎 → 斜下 → 斜上 → 右豎），只有 B G R k 照表刻意改')
 
 {
   for (const c of Object.keys(TABLE).filter((x) => !ONE.includes(x))) {
