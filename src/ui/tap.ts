@@ -1,4 +1,5 @@
 import { useRef, type MouseEvent, type PointerEvent } from 'react'
+import { crowded, watchFingers, type FingerWatch } from '../lib/fingers'
 
 /** 同一下按壓，pointerup 和 click 都會來：這段時間裡第二個不算 */
 const SAME_PRESS_MS = 700
@@ -12,7 +13,15 @@ export interface TapOpts {
    * 0.6 秒後的第二下被當成同一下丟掉，孩子點了沒反應、第 3 次錯只算第 2 次，手沒有帶著放。
    */
   each?: boolean
+  /**
+   * 離開用的鍵（玩完的「回首頁」小房子）：好幾根手指同時碰螢幕時不算（T-192）。
+   * 整隻手壓下去、剛好一根落在小房子上，手放開就回首頁了；這一下按壓的時候畫面上有 3 根以上手指就不做（lib/fingers.ts）。
+   */
+  leave?: boolean
 }
+
+/** 離開用的鍵：多指同時碰螢幕不算 */
+export const LEAVE_TAP: TapOpts = { leave: true }
 
 /** 作答的選項（籃子、珠子）：每一下按壓都算 */
 export const ANSWER_TAP: TapOpts = { each: true }
@@ -29,14 +38,18 @@ export const ANSWER_TAP: TapOpts = { each: true }
  * 用法：const tap = useTaps(); <button {...tap('english', () => open(...))}>
  */
 export function useTaps() {
-  const down = useRef(new Map<string, { id: number; x: number; y: number }>())
+  const down = useRef(new Map<string, { id: number; x: number; y: number; w: FingerWatch | null }>())
   const fired = useRef(new Map<string, number>())
   /** each：pointerup 剛做過的時間（接著來的 click 是同一下，不再做） */
   const upAt = useRef(new Map<string, number>())
+  /** leave 的鍵：多指壓下去被擋掉的那一下（接著來的 click 也不做） */
+  const crowdAt = useRef(new Map<string, number>())
   return (key: string, fn: () => void, opts?: TapOpts) => {
     const each = !!opts?.each
+    const leave = !!opts?.leave
     const fire = (from: 'up' | 'click') => {
       const now = performance.now()
+      if (leave && from === 'click' && now - (crowdAt.current.get(key) ?? -Infinity) < SAME_PRESS_MS) return
       if (each) {
         if (from === 'up') upAt.current.set(key, now)
         else {
@@ -53,12 +66,16 @@ export function useTaps() {
     }
     return {
       onPointerDown: (e: PointerEvent) => {
-        down.current.set(key, { id: e.pointerId, x: e.clientX, y: e.clientY })
+        down.current.set(key, { id: e.pointerId, x: e.clientX, y: e.clientY, w: leave && e.pointerType === 'touch' ? watchFingers() : null })
       },
       onPointerUp: (e: PointerEvent) => {
         const d = down.current.get(key)
         down.current.delete(key)
         if (!d || d.id !== e.pointerId || Math.hypot(e.clientX - d.x, e.clientY - d.y) > SLOP_PX) return
+        if (crowded(d.w)) {
+          crowdAt.current.set(key, performance.now())
+          return
+        }
         fire('up')
       },
       onPointerCancel: () => {
