@@ -56,10 +56,13 @@ const FAR = {
 
 const EASE = [0.22, 1, 0.36, 1] as const
 
-/** 一隻手：shapes 只有一個就慢慢擺到那個姿勢；兩個以上就來回擺（loop 秒一輪） */
-function Arm({ shapes, fill, loop }: { shapes: ArmShape[]; fill: string; loop?: number }) {
-  const many = shapes.length > 1 && loop
-  const t: Transition = many ? { duration: loop, repeat: Infinity, ease: 'easeInOut' } : { duration: 0.8, ease: EASE }
+/**
+ * 一隻手：shapes 只有一個就慢慢擺到那個姿勢；兩個以上就來回擺（loop 秒一輪）。
+ * still（減少動態）：直接擺到那個姿勢，沒有過渡（T-198）。手是路徑變形（d、cx、cy），MotionConfig 的 reducedMotion 只停 transform，管不到這裡。
+ */
+function Arm({ shapes, fill, loop, still }: { shapes: ArmShape[]; fill: string; loop?: number; still: boolean }) {
+  const many = shapes.length > 1 && loop && !still
+  const t: Transition = still ? { duration: 0 } : many ? { duration: loop, repeat: Infinity, ease: 'easeInOut' } : { duration: 0.8, ease: EASE }
   const pick = <T,>(f: (s: ArmShape) => T) => (many ? [...shapes, shapes[0]].map(f) : f(shapes[0]))
   return (
     <g>
@@ -194,7 +197,7 @@ function MoverDodo({ move, phase, still }: { move: MoveId; phase: Phase; still: 
   })
   return (
     <motion.g className={`mv-dodo${done ? ' is-done' : ''}`} data-pose={pose} {...g(p.body, [0.5, 1])}>
-      <Arm shapes={far} fill={BODY_FAR} loop={LOOP_S[move]} />
+      <Arm shapes={far} fill={BODY_FAR} loop={LOOP_S[move]} still={still} />
       {[[58, 120], [76, 106], [96, 98]].map(([x, y], i) => (
         <path key={i} d={`M${x} ${y + 6} l9 -17 l11 15 Z`} fill={ACCENT} {...stroke} />
       ))}
@@ -236,7 +239,7 @@ function MoverDodo({ move, phase, still }: { move: MoveId; phase: Phase; still: 
           </motion.g>
         )}
       </motion.g>
-      <Arm shapes={near} fill={BODY} loop={LOOP_S[move]} />
+      <Arm shapes={near} fill={BODY} loop={LOOP_S[move]} still={still} />
     </motion.g>
   )
 }
