@@ -1,6 +1,7 @@
 // 護眼休息「恐龍動一動」（T-195，src/ui/eyebreak-plan.ts、src/content/lines-eyebreak.ts）的單元測試。
 // 執行：npx tsx scripts/test-eyebreak-move.ts（npm run verify 的「單元：恐龍動一動」）
-// 驗收（T-193 設計稿第四節 T-193B）：至少 4 種動作（跺腳、伸懶腰、小聲吼、慢慢走）輪流、連續兩次不一樣；
+// 驗收（T-193 設計稿第四節 T-193B）：至少 4 種動作輪流、連續兩次不一樣；全部是安靜的動作，不跺腳、不跳
+// （家長 2026-12-16：住高樓層，跺腳、跳、蹦會吵到樓下；設計稿的跺腳換掉）；
 // 先給 ≥ 2 秒看動作的大圖再變暗；休息長度照舊 20 秒、間隔照家長區的設定（0 是關閉）；陪玩小字有「跟他一起做 3 次」；
 // 每次休息記一筆 explore（哪個動作、多久），不進熟練判斷；台詞全部英文、≤ 6 個字、叫 buddy、不念中文。
 // 畫面上的部分（真的出現、變暗、減少動態不動、記到資料庫、平板不遮擋）在 scripts/check-together.mjs。
@@ -21,9 +22,28 @@ const ok = (msg: string) => console.log(`ok ${++n} ${msg}`)
 {
   const ids = DINO_MOVES.map((m) => m.id)
   assert.ok(ids.length >= 4, '至少 4 種動作')
-  for (const id of ['stomp', 'stretch', 'roar', 'walk'] as const) assert.ok(ids.includes(id), `有 ${id}`)
+  for (const id of ['stretch', 'roar', 'walk'] as const) assert.ok(ids.includes(id), `有 ${id}`)
   assert.equal(new Set(ids).size, ids.length, '不重複')
-  ok(`${ids.length} 種動作：${ids.join('、')}（設計稿的跺腳、伸懶腰、小聲吼、慢慢走都在）`)
+  ok(`${ids.length} 種動作：${ids.join('、')}`)
+}
+
+// ── 安靜的動作：不跺腳、不跳、不蹦（住高樓層，會吵到樓下） ──
+{
+  const NOISY_EN = /\b(stomps?|stomping|jumps?|jumping|hops?|hopping|bounces?|bouncing|leaps?|leaping|skips?|skipping|stamps?|stamping)\b/i
+  const NOISY_ZH = /跺|跳|蹦|踩|踏/
+  for (const m of DINO_MOVES) {
+    assert.ok(!NOISY_EN.test(m.id), `動作清單有吵的動作：${m.id}`)
+    assert.ok(!NOISY_EN.test(m.en), `台詞叫他做吵的動作：${m.id}「${m.en}」`)
+    assert.ok(!NOISY_ZH.test(m.zh), `陪玩小字寫了吵的動作：${m.id}「${m.zh}」`)
+    assert.ok(!NOISY_ZH.test(moveHint(m.id)), `陪玩小字寫了吵的動作：${m.id}`)
+  }
+  for (const k of MOVE_LINE_KEYS) assert.ok(!NOISY_EN.test(plainText(line(k))), `台詞有吵的動作：${k}`)
+  // 豆豆自己也不示範跳（時間到是左右搖，不是跳一下）
+  const css = readFileSync('src/ui/eyebreak.css', 'utf8')
+  assert.ok(!/@keyframes eb-hop/.test(css), '豆豆時間到不跳')
+  const tsx = readFileSync('src/ui/EyeBreak.tsx', 'utf8')
+  assert.ok(!/case 'stomp'|NEAR\.stomp/.test(tsx), '畫面上沒有跺腳的動作')
+  ok('動作清單不含跺腳、跳、蹦（id、英文台詞、陪玩小字都查），豆豆時間到也不跳')
 }
 
 // ── 輪流、連續兩次不一樣 ──

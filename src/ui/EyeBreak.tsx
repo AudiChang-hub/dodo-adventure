@@ -11,7 +11,8 @@ import './eyebreak.css'
 
 /**
  * 護眼休息：恐龍動一動（T-195，T-193 設計稿方向二 B）。每 10 分鐘（家長區可改）在首頁出現一次，20 秒：
- * - 豆豆說 Stand up, buddy!，接著用大圖做一次今天的動作（跺腳、伸懶腰、小聲吼、慢慢走、甩尾巴輪流），先教。
+ * - 豆豆說 Stand up, buddy!，接著用大圖做一次今天的動作（伸懶腰、小聲吼、拍翅膀、慢慢走轉一圈、慢慢蹲下、搖尾巴輪流），先教。
+ *   全部是安靜的動作：家裡住高樓層，跺腳、跳、蹦會吵到樓下（家長 2026-12-16），豆豆自己也不跳。
  * - 約 2～3 秒後畫面變暗：不用看螢幕，眼睛一樣休息；豆豆說 Again!、One more time!，他跟大人一起再做兩次。
  * - 時間到畫面亮回來，豆豆歡呼、說他做了什麼，回到首頁。記一筆 explore 的學習紀錄（哪個動作、多久）。
  * 中文只給大人看（左下角的陪玩小字），倒數是小字下面的一排小點。
@@ -39,8 +40,9 @@ const NEAR = {
   cheer: { d: 'M158 132 Q232 102 230 32', paw: [230, 28, 10, 9] },
   // 小聲吼：手舉到胸前、像爪子
   claw: { d: 'M158 132 Q208 122 224 98', paw: [226, 94, 11, 9] },
-  // 跺腳：手握拳、手肘彎起來
-  stomp: { d: 'M158 136 Q184 152 198 146', paw: [200, 145, 10, 8] },
+  // 拍翅膀：手臂往上、往下慢慢拍
+  wingUp: { d: 'M158 132 Q206 104 236 76', paw: [238, 74, 10, 8] },
+  wingDown: { d: 'M158 136 Q200 150 232 160', paw: [234, 161, 10, 8] },
   // 慢慢走：手前後擺
   swingA: { d: 'M158 136 Q186 146 204 136', paw: [206, 135, 9, 7] },
   swingB: { d: 'M158 136 Q162 158 150 168', paw: [148, 170, 9, 7] },
@@ -48,6 +50,8 @@ const NEAR = {
 const FAR = {
   tucked: { d: 'M128 134 Q122 140 118 142', paw: [118, 142, 8, 6] },
   up: { d: 'M128 122 Q104 84 80 34', paw: [78, 30, 10, 9] },
+  wingUp: { d: 'M128 126 Q98 102 72 82', paw: [70, 80, 10, 8] },
+  wingDown: { d: 'M128 132 Q100 146 74 156', paw: [72, 157, 10, 8] },
 } satisfies Record<string, ArmShape>
 
 const EASE = [0.22, 1, 0.36, 1] as const
@@ -107,7 +111,7 @@ function Mouth({ roar }: { roar: boolean }) {
 /** 每個動作：身體、頭、兩隻腳、尾巴怎麼動（一輪的關鍵影格）；still 是減少動態時擺好的樣子 */
 type Part = { body: TargetAndTransition; head: TargetAndTransition; near: TargetAndTransition; far: TargetAndTransition; tail: TargetAndTransition }
 const ZERO: TargetAndTransition = { x: 0, y: 0, rotate: 0, scaleX: 1, scaleY: 1 }
-const LOOP_S: Record<MoveId, number> = { stomp: 1.1, stretch: 2.2, roar: 1.8, walk: 1.8, tail: 1 }
+const LOOP_S: Record<MoveId, number> = { stretch: 2.2, roar: 1.8, wings: 1.6, walk: 3.6, squat: 3, tail: 1.2 }
 
 function partsOf(move: MoveId, moving: boolean, still: boolean): Part {
   const rest: Part = { body: ZERO, head: ZERO, near: ZERO, far: ZERO, tail: ZERO }
@@ -115,28 +119,21 @@ function partsOf(move: MoveId, moving: boolean, still: boolean): Part {
   if (still) {
     // 減少動態：不動，只擺出那個動作的樣子
     switch (move) {
-      case 'stomp':
-        return { ...rest, near: { ...ZERO, y: -26 } }
       case 'stretch':
         return { ...rest, head: { ...ZERO, y: -8 } }
       case 'roar':
         return { ...rest, head: { ...ZERO, rotate: -6 } }
       case 'walk':
-        return { ...rest, far: { ...ZERO, y: -16 } }
+        return { ...rest, far: { ...ZERO, y: -12 } }
+      case 'wings':
+        return rest
+      case 'squat':
+        return { ...rest, body: { ...ZERO, scaleY: 0.86, scaleX: 1.05 } }
       case 'tail':
         return { ...rest, tail: { ...ZERO, rotate: 14 } }
     }
   }
   switch (move) {
-    case 'stomp':
-      // 抬起前腳 → 用力踩下去（身體跟著頓一下）→ 換後腳
-      return {
-        body: { y: [0, -6, 4, 0, -4, 3, 0] },
-        head: ZERO,
-        near: { y: [0, -30, 0, 0, 0, 0, 0] },
-        far: { y: [0, 0, 0, 0, -24, 0, 0] },
-        tail: { rotate: [0, -4, 4, 0, -4, 4, 0] },
-      }
     case 'stretch':
       // 長脖子恐龍伸懶腰：整個拉高、頭往上
       return { body: { scaleY: [1, 1.07, 1.07, 1], y: [0, -4, -4, 0] }, head: { y: [0, -12, -12, 0] }, near: ZERO, far: ZERO, tail: { rotate: [0, 6, 6, 0] } }
@@ -144,14 +141,20 @@ function partsOf(move: MoveId, moving: boolean, still: boolean): Part {
       // 頭往上抬一下、小小聲地吼
       return { body: { y: [0, -3, 0] }, head: { rotate: [0, -8, -8, 0] }, near: ZERO, far: ZERO, tail: { rotate: [0, 8, 8, 0] } }
     case 'walk':
-      // 大步、慢慢走：兩隻腳輪流抬，身體左右晃
+      // 輕輕地、慢慢走，轉一圈：腳輪流抬一點點（不踩），中間轉過去再轉回來
       return {
-        body: { y: [0, -5, 0, -5, 0], rotate: [0, -2.5, 0, 2.5, 0] },
+        body: { scaleX: [1, 1, -1, -1, 1], rotate: [0, -1.5, 0, 1.5, 0] },
         head: { rotate: [0, 2, 0, -2, 0] },
-        near: { y: [0, -20, 0, 0, 0] },
-        far: { y: [0, 0, 0, -18, 0] },
+        near: { y: [0, -12, 0, -12, 0] },
+        far: { y: [0, 0, -12, 0, 0] },
         tail: { rotate: [0, -6, 0, 6, 0] },
       }
+    case 'wings':
+      // 手臂當翅膀慢慢拍（腳不離地）
+      return { body: { rotate: [0, -1, 0] }, head: { rotate: [0, -3, 0] }, near: ZERO, far: ZERO, tail: { rotate: [0, 5, 0] } }
+    case 'squat':
+      // 慢慢蹲下（整隻壓低）、停一下、再慢慢站起來
+      return { body: { scaleY: [1, 0.84, 0.84, 1], scaleX: [1, 1.05, 1.05, 1] }, head: ZERO, near: ZERO, far: ZERO, tail: { rotate: [0, 6, 6, 0] } }
     case 'tail':
       // 扭屁股、甩尾巴
       return { body: { rotate: [0, -3, 0, 3, 0] }, head: { rotate: [0, 2, 0, -2, 0] }, near: ZERO, far: ZERO, tail: { rotate: [0, -16, 0, 16, 0] } }
@@ -165,8 +168,22 @@ function MoverDodo({ move, phase, still }: { move: MoveId; phase: Phase; still: 
   const done = phase === 'done'
   const pose = done ? 'cheer' : !moving ? 'rest' : move
   const near: ArmShape[] =
-    pose === 'cheer' ? [NEAR.cheer] : pose === 'stretch' ? [NEAR.stretch] : pose === 'roar' ? [NEAR.claw] : pose === 'stomp' ? [NEAR.stomp] : pose === 'walk' ? (still ? [NEAR.swingA] : [NEAR.swingA, NEAR.swingB]) : [NEAR.rest]
-  const far = pose === 'cheer' || pose === 'stretch' ? FAR.up : FAR.tucked
+    pose === 'cheer'
+      ? [NEAR.cheer]
+      : pose === 'stretch'
+        ? [NEAR.stretch]
+        : pose === 'roar'
+          ? [NEAR.claw]
+          : pose === 'wings'
+            ? still
+              ? [NEAR.wingUp]
+              : [NEAR.wingUp, NEAR.wingDown]
+            : pose === 'walk'
+              ? still
+                ? [NEAR.swingA]
+                : [NEAR.swingA, NEAR.swingB]
+              : [NEAR.rest]
+  const far: ArmShape[] = pose === 'cheer' || pose === 'stretch' ? [FAR.up] : pose === 'wings' ? (still ? [FAR.wingUp] : [FAR.wingUp, FAR.wingDown]) : [FAR.tucked]
   const roar = moving && move === 'roar'
   const g = (anim: TargetAndTransition, origin: [number, number], extra?: Record<string, unknown>) => ({
     initial: false as const,
@@ -177,7 +194,7 @@ function MoverDodo({ move, phase, still }: { move: MoveId; phase: Phase; still: 
   })
   return (
     <motion.g className={`mv-dodo${done ? ' is-done' : ''}`} data-pose={pose} {...g(p.body, [0.5, 1])}>
-      <Arm shapes={[far]} fill={BODY_FAR} />
+      <Arm shapes={far} fill={BODY_FAR} loop={LOOP_S[move]} />
       {[[58, 120], [76, 106], [96, 98]].map(([x, y], i) => (
         <path key={i} d={`M${x} ${y + 6} l9 -17 l11 15 Z`} fill={ACCENT} {...stroke} />
       ))}
@@ -220,16 +237,6 @@ function MoverDodo({ move, phase, still }: { move: MoveId; phase: Phase; still: 
         )}
       </motion.g>
       <Arm shapes={near} fill={BODY} loop={LOOP_S[move]} />
-      {/* 跺腳：腳邊三條短短的線（踩得很用力） */}
-      {moving && move === 'stomp' && (
-        <motion.g
-          initial={{ opacity: 0 }}
-          animate={{ opacity: still ? 0.7 : [0, 0, 0.8, 0, 0, 0.8, 0] }}
-          transition={still ? { duration: 0.4 } : { duration: LOOP_S.stomp, repeat: Infinity, ease: 'linear' }}
-        >
-          <path d="M112 212 l-10 6 M138 216 l0 9 M164 212 l10 6" stroke={INK} strokeOpacity={0.5} strokeWidth={4} strokeLinecap="round" />
-        </motion.g>
-      )}
     </motion.g>
   )
 }

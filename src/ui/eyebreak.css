@@ -42,20 +42,20 @@ body:has(.eyebreak) .subtitle {
     transform: scaleY(0.08);
   }
 }
-/* 時間到：跳一下 */
+/* 時間到：左右搖一下（不跳：家裡住高樓層，豆豆也不示範跳） */
 .mv-dodo.is-done {
-  animation: eb-hop 1s var(--ease-out);
+  animation: eb-sway 1s var(--ease-out);
 }
-@keyframes eb-hop {
+@keyframes eb-sway {
   0%,
   100% {
-    translate: 0 0;
+    rotate: 0deg;
   }
-  35% {
-    translate: 0 -14px;
+  30% {
+    rotate: -4deg;
   }
   65% {
-    translate: 0 -4px;
+    rotate: 3deg;
   }
 }
 @media (prefers-reduced-motion: reduce) {

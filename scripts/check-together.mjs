@@ -168,17 +168,20 @@ async function eyebreakChecks(browser) {
     return bad
   })
 
-  // 2. 減少動態：五個動作都不動（localStorage 的輪流計數指定第幾個）；一般設定下每個動作都在動
+  // 2. 減少動態：六個動作都不動（localStorage 的輪流計數指定第幾個；src/content/lines-eyebreak.ts 的 DINO_MOVES 有 6 個）；一般設定下每個動作都在動
   for (const reduce of [true, false]) {
-    await check(reduce ? '恐龍動一動：減少動態時豆豆不跳、不走、不晃（五個動作，每一部分的位置都不變）' : '恐龍動一動：一般設定下五個動作都真的在動', async () => {
+    await check(reduce ? '恐龍動一動：減少動態時豆豆不跳、不走、不晃（六個動作，每一部分的位置都不變）' : '恐龍動一動：一般設定下六個動作都真的在動', async () => {
       const bad = []
-      for (let i = 0; i < 5; i++) {
+      const seen = new Set()
+      for (let i = 0; i < 6; i++) {
         const { ctx, page } = await openApp(browser, { base: appUrl, viewport: TABLET, kv: settings(0.05), local: { 'dodo.eyebreak.turn': String(i), 'dodo.eyebreak.last': '' } })
         try {
           if (reduce) await page.emulateMedia({ reducedMotion: 'reduce' })
           await page.reload()
           await page.waitForSelector('.screen.eyebreak[data-phase="show"]', { timeout: 25_000 })
           const move = await page.getAttribute('.screen.eyebreak', 'data-move')
+          seen.add(move)
+          if (/stomp|jump|hop/.test(move)) bad.push(`出現吵的動作：${move}`)
           await sleep(900)
           const a = await dodoShape(page)
           let same = true
@@ -196,6 +199,7 @@ async function eyebreakChecks(browser) {
           await ctx.close()
         }
       }
+      if (seen.size !== 6) bad.push(`六次應該是六個不同的動作，只看到 ${[...seen].join('、')}`)
       return bad
     })
   }
