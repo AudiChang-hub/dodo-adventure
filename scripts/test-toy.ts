@@ -12,7 +12,8 @@ import { REASK_MS, TOY_ICON, TOY_KINDS, cleanToy, kindOf, litOf, planToy, playCo
 import { LINE_MAX, TOY_LINE_KEYS, lineCount, manyKey } from '../src/lessons/toy/lines'
 import { TOY_GAME, toyRecord } from '../src/lessons/toy/record'
 import { askTip, drawTip, lineTip, ZH_TOY_TIP } from '../src/lessons/toy/coplay'
-import { PLAY_N } from '../src/lessons/english/today-plan'
+import { PLAY_N, playQs, taughtPool } from '../src/lessons/english/today-plan'
+import { lessonGood, type QuizResult } from '../src/lessons/english/plan'
 import { fewer } from '../src/lessons/math/topic-plan'
 import { EMOJI } from '../src/art/emoji.generated'
 
@@ -111,7 +112,9 @@ const days = (d: string, k: number) => {
 
 // ── 5. 玩一玩少一題，考的題目一定還在 ────────────────────────
 {
-  assert.equal(playCount(PLAY_N, true), PLAY_N - 1)
+  // T-198：T-197 已經把英文玩一玩縮成 2 題，用真玩具那一堂不再疊加少一題（以前只剩 1 題，答錯一題隔天就重上同一個字母）
+  assert.equal(playCount(PLAY_N, true), 2, '英文用真玩具那一堂：玩一玩仍然 2 題')
+  assert.equal(playCount(3, true), 2, 'T-197 以前的 3 題：用真玩具那一堂照 T-194 少一題成 2 題')
   assert.equal(playCount(PLAY_N, false), PLAY_N)
   assert.equal(playCount(1, true), 1, '至少留一題')
   // 數學：留今天的小主題那一題；沒有小主題留第一題；沒有用玩具照舊
@@ -119,7 +122,27 @@ const days = (d: string, k: number) => {
   assert.deepEqual(fewer(['compare', 'find'], true), ['compare'])
   assert.deepEqual(fewer(['compare', 'find'], false), ['compare', 'find'])
   assert.deepEqual(fewer(['topic'], true), ['topic'])
-  ok(`玩一玩少一題：英文 ${PLAY_N} → ${playCount(PLAY_N, true)}、數學 2 → 1（留小主題那一題），至少留一題（不取代考）`)
+  ok(`玩一玩：英文 ${PLAY_N} → ${playCount(PLAY_N, true)}（T-197 已經縮過，不疊加）、數學 2 → 1（留小主題那一題），至少留一題（不取代考）`)
+}
+
+// ── 5b. 英文用真玩具那一堂：玩一玩 2 題，答錯一題隔天不會重上（T-198） ─────
+{
+  const pool = taughtPool('C', [...'ABCDEFGH'], [])
+  for (const look of ['bubbles', 'flip'] as const) {
+    const { qs } = playQs('C', ['A', 'H'], pool, [], look, () => 0.3, playCount(PLAY_N, true))
+    assert.deepEqual(
+      qs.map((q) => q.L),
+      ['C', 'A'],
+      `${look}：今天的字母＋最優先的複習字母，跟沒有玩具的那一堂一樣`,
+    )
+  }
+  // 隔天重不重上看玩一玩第一次就答對的比例（english/plan.ts 的 lessonGood，不到一半就重上）
+  const r = (first: boolean): QuizResult => ({ kind: 'big', first, heard: true }) as QuizResult
+  const rs = (n: number, wrong: number) => Array.from({ length: n }, (_, i) => r(i >= wrong))
+  assert.equal(lessonGood(rs(playCount(PLAY_N, true), 1)), true, '用真玩具那一堂答錯一題：隔天不重上')
+  assert.equal(lessonGood(rs(playCount(PLAY_N, false), 1)), true, '沒有玩具的那一堂答錯一題：隔天也不重上（兩堂一樣）')
+  assert.equal(lessonGood(rs(playCount(PLAY_N, true), 2)), false, '兩題都錯：照舊重上')
+  ok('英文用真玩具那一堂：玩一玩仍然 2 題（今天的字母＋複習字母），答錯一題隔天不會重上同一個字母，跟沒有玩具的那一堂一樣')
 }
 
 // ── 6. 數學：數的數量、點太多不算錯 ──────────────────────────

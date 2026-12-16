@@ -7,7 +7,8 @@
 // 規則：
 //   - 一天只請一次：第一堂從頭開始上的英文或數學課請；同一天再進來（不管哪一科）不再請。
 //     請過的那一堂中途離開、同一天回來接著上：不再請，但還沒做的那一段用玩具的照樣做（照他當時選的；沒選就用畫面上的恐龍）。
-//   - 這一段算「練」，不取代「考」；有這一段的那一堂「玩一玩」少一題（英文 2 → 1、數學 2 → 1），一堂不變長。
+//   - 這一段算「練」，不取代「考」；有這一段的那一堂「玩一玩」少一題（數學 2 → 1），一堂不變長。
+//     英文照舊 2 題（T-198）：T-197 已經從 3 題縮成 2 題，兩次縮短不疊加（只剩 1 題時答錯一題，隔天就重上同一個字母）。
 //   - 作答紀錄 phase 記 explore（./record.ts），不算熟練、不影響明天上什麼。
 // 純函式在上面（scripts/test-toy.ts 直接測），讀寫 kv 的在最下面。存在 kv `lesson.toy`（只存在平板本機，跟其他進度一樣會備份）。
 import { getKV, setKV, today } from '../../lib/db'
@@ -108,8 +109,13 @@ export const withChoice = (saved: ToyDay | null, d: string, subject: ToySubject,
 export const withDone = (saved: ToyDay | null, d: string, subject: ToySubject): ToyDay | null =>
   saved && saved.date === d && saved.subject === subject ? { ...saved, done: true, ...(subject === 'math' ? { lined: true } : {}) } : null
 
-/** 純函式：有用玩具那一段的那一堂，玩一玩少一題（至少留 1 題：考的題目一定有） */
-export const playCount = (n: number, active: boolean) => Math.max(1, active ? n - 1 : n)
+/** 用玩具那一堂的玩一玩至少留幾題（T-198）：英文隔天重不重上看玩一玩答對的比例（english/plan.ts 的 lessonGood），只有 1 題就是錯一題重上 */
+export const TOY_PLAY_MIN = 2
+/**
+ * 純函式：有用玩具那一段的那一堂，玩一玩少一題，但不少於 TOY_PLAY_MIN 題（T-198：T-197 已經縮成 2 題，不再疊加少一題）；
+ * 本來就不到 TOY_PLAY_MIN 題的照原本的題數（至少留 1 題：考的題目一定有）
+ */
+export const playCount = (n: number, active: boolean) => Math.max(1, active ? Math.max(Math.min(n, TOY_PLAY_MIN), n - 1) : n)
 
 /** 純函式：數學排玩具，點了第 taps 下以後亮了幾格（點太多不算錯，停在 n） */
 export const litOf = (taps: number, n: number) => Math.max(0, Math.min(n, taps))
