@@ -33,6 +33,7 @@ import {
   MAKE_KINDS,
   MAKE_VARIETY,
   PLAY_LOOKS,
+  PLAY_N,
   PLAY_VARIETY,
   chooseToday,
   frameLetters,
@@ -58,6 +59,11 @@ import { FlipMatch } from './FlipMatch'
 import { KnowNow } from './KnowNow'
 import { StarMark, StoneIcon, type StoneKind } from './a3-art'
 import { today } from '../../lib/db'
+import { pickStarDay } from '../star-day'
+import { openToy, playCount, type ToyChoice, type ToyPlan } from '../toy/plan'
+import { ToyAsk } from '../toy/ToyAsk'
+import { ToyDraw } from '../toy/ToyDraw'
+import { askTip, drawTip } from '../toy/coplay'
 import '../../games/coplay.css'
 import './english.css'
 import './abc.css'
@@ -162,6 +168,7 @@ function hintOf(stage: Stage | 'quiz', x: LessonLetter, q?: Question, look: Quiz
 /**
  * T-174 A3：上面那一段是 T-147 的流程說明；骨架換成 STEPS（認字母 → 描字 → 單字 → 玩一玩 → 做出來 → 星星挑戰題 → 寫寫看），
  * 今天的字母先輪流上學校的字母（./today-plan.ts），進度格式 PV 2（./plan.ts，舊的進度換算 resumeStage）。
+ * T-197（T-193D）：玩一玩改 2 題（PLAY_N）、星星挑戰題隔天一次（../star-day.ts；沒出的那天做出來直接接寫寫看），描字不縮。
  */
 /** 這一題算不算「聽完才答、一次就對」（舊的進度沒有 heard，當作聽完了） */
 const earnedBy = (r: QuizResult | undefined) => !!r && r.first && r.heard !== false
@@ -246,6 +253,13 @@ export function EnglishLesson({ onDone }: LessonProps) {
   const [pv, setPv] = useState<PlayView | null>(null)
   /** 單字那一段正在念第幾個字（陪玩小字跟著換，T-149 E3） */
   const [wordAt, setWordAt] = useState(0)
+  /**
+   * 去拿你的恐龍來（T-194，../toy/plan.ts）：今天第一堂從頭上的課，認字母前先請他拿玩具（asking）；
+   * 玩一玩前面多一段拿著玩具在空中畫今天的字母（toyDone 以前），玩一玩少一題
+   */
+  const [toy, setToy] = useState<ToyPlan | null>(null)
+  const [asking, setAsking] = useState(false)
+  const [toyDone, setToyDone] = useState(false)
 
   useEffect(() => {
     live.current = true
@@ -269,7 +283,11 @@ export function EnglishLesson({ onDone }: LessonProps) {
       const frame = frameLetters(L, pool)
       const make = makeKind(frame, frame ? await pickVariety<MakeKind>(MAKE_VARIETY, MAKE_KINDS).catch(() => 'maze' as const) : 'maze')
       const style: PlayLook = look === 'flip' ? 'flip' : 'bubbles'
-      const { qs, cards } = playQs(L, reviews, pool, learned, style)
+      // T-194：今天第一堂從頭上的英文、數學課，開場請他去拿玩具；有用玩具那一段的這一堂玩一玩少一題
+      const tp = await openToy('english', !pl.resume && !pl.review)
+      // T-197：玩一玩 2 題、星星挑戰題隔天一次（../star-day.ts），描字不縮
+      const { qs, cards } = playQs(L, reviews, pool, learned, style, undefined, playCount(PLAY_N, tp.active))
+      const starOn = await pickStarDay('english', d)
       day.current = {
         letter: letterOf(L),
         look,
@@ -277,7 +295,7 @@ export function EnglishLesson({ onDone }: LessonProps) {
         frame,
         qs,
         cards,
-        star: starQ(L, pool, learned),
+        star: starOn ? starQ(L, pool, learned) : null,
         mazeOthers: others(L, pool, learned, 3),
         preview: previewLines(style, make),
         before: ctx.states,
@@ -286,6 +304,8 @@ export function EnglishLesson({ onDone }: LessonProps) {
       playRs.current = pl.rs ?? []
       await markStarted(pl)
       if (!live.current) return
+      setToy(tp)
+      setAsking(tp.ask)
       if (pl.resume?.stage === 'end') {
         // 上完了、還沒說完晚安就離開（T-122）：停在今天的字母上一下，直接回到晚安道別（不重說 You did it!、不重上）
         setStage('end')
@@ -410,6 +430,15 @@ export function EnglishLesson({ onDone }: LessonProps) {
   const stoneOf = (s: Step): StoneKind | null =>
     s === 'play' ? (look === 'flip' ? 'flip' : look === 'feed' ? 'feed' : look === 'cards' ? 'cards' : 'bubbles') : s === 'make' ? (t?.make === 'frame' ? 'frame' : 'maze') : s === 'star' ? 'star' : null
   const hintQ = stage === 'star' ? (t?.star ?? undefined) : qs[Math.min(quizDone, qs.length - 1)]
+  /** 玩一玩前面用玩具在空中畫的那一段（T-194） */
+  const toyNow = stage === 'play' && !!toy?.active && !toy.done && !toyDone
+  const toyChoice: ToyChoice = toy?.choice ?? 'dino'
+  const asked = stage === 'meet' && asking && !!toy
+  /** 用玩具畫完：照舊停住等「下一步」，點了才開始玩一玩 */
+  const toyDrawn = () =>
+    void nextStep().then((ok) => {
+      if (ok && live.current) setToyDone(true)
+    })
 
   return (
     <div
@@ -420,6 +449,7 @@ export function EnglishLesson({ onDone }: LessonProps) {
       data-letter={letter?.L}
       data-world={world?.id}
       data-abc={stage === 'abc' ? (pv?.part ?? 'trace') : undefined}
+      data-toy={asked ? 'ask' : toyNow ? 'draw' : undefined}
     >
       {world && (
         // 今天的世界（T-127）：故事插畫的場景，淡淡的鋪在後面（紙感螢幕，不搶字母）
@@ -477,7 +507,15 @@ export function EnglishLesson({ onDone }: LessonProps) {
       {letter && (
         <p className="coplay-hint en-coplay" aria-hidden="true">
           <span className="coplay-tag">陪玩</span>
-          {pending ? NEXT_HINT : stage === 'words' ? wordTip(letter, wordAt) : hintOf(stage, letter, hintQ, look, pv, { flipped, make: t?.make })}
+          {pending
+            ? NEXT_HINT
+            : asked
+              ? askTip(toy!.kind)
+              : toyNow
+                ? drawTip(letter.L, toyChoice)
+                : stage === 'words'
+                  ? wordTip(letter, wordAt)
+                  : hintOf(stage, letter, hintQ, look, pv, { flipped, make: t?.make })}
         </p>
       )}
       {/* 下課時給大人一句「今天在家可以做的事」（T-149 C1）：下課畫面蓋在課上面，所以放到 body 最上層。中文小字、不念、不收點擊 */}
@@ -499,17 +537,31 @@ export function EnglishLesson({ onDone }: LessonProps) {
         <AnimatePresence initial={false} mode="wait">
           {letter && (
             <motion.div
-              key={stage === 'play' && look === 'flip' && flipped ? 'play-ask' : stage}
+              key={asked ? 'toy-ask' : toyNow ? 'play-toy' : stage === 'play' && look === 'flip' && flipped ? 'play-ask' : stage}
               className="en-pane"
               initial={{ opacity: 0 }}
               animate={{ opacity: 1, transition: { duration: 0.45, ease: [0.22, 1, 0.36, 1] } }}
               exit={{ opacity: 0, transition: { duration: 0.3 } }}
             >
-              {stage === 'meet' && <Meet letter={letter} review={plan!.review} repeat={plan!.repeat} preview={t?.preview} onDone={() => void next('trace')} />}
+              {asked && (
+                <ToyAsk
+                  subject="english"
+                  host="dodo"
+                  kind={toy!.kind}
+                  demo={toy!.demo}
+                  onDone={(c) => {
+                    if (!live.current) return
+                    setToy((x) => (x ? { ...x, choice: c } : x))
+                    setAsking(false)
+                  }}
+                />
+              )}
+              {stage === 'meet' && !asked && <Meet letter={letter} review={plan!.review} repeat={plan!.repeat} preview={t?.preview} onDone={() => void next('trace')} />}
               {stage === 'trace' && <Trace letter={letter} from={traceFrom} retry={retry.current} onRound={(i) => i > 0 && void markStage(plan!, 'trace', i)} onDone={() => void next('words')} />}
               {stage === 'words' && <Words letter={letter} onLit={setWordAt} onDone={() => void next('play')} />}
-              {stage === 'play' && t && look === 'flip' && !flipped && <FlipMatch letters={t.cards} onDone={() => live.current && setFlipped(true)} />}
-              {stage === 'play' && t && (look !== 'flip' || flipped) && (
+              {toyNow && toy && <ToyDraw kind={toy.kind} letter={letter.L} choice={toyChoice} onDone={toyDrawn} />}
+              {stage === 'play' && t && !toyNow && look === 'flip' && !flipped && <FlipMatch letters={t.cards} onDone={() => live.current && setFlipped(true)} />}
+              {stage === 'play' && t && !toyNow && (look !== 'flip' || flipped) && (
                 <Quiz qs={qs} look={look} from={quizAt.from} answers={quizAt.answers} replay={quizAt.replay} lastStop={false} onProgress={progress} onDone={playDone} />
               )}
               {stage === 'make' && t && plan && (t.make === 'frame' && t.frame ? <Frame target={letter.L} letters={t.frame} onDone={makeDone} /> : <LetterMaze target={letter.L} others={t.mazeOthers} level={plan.mz ?? 0} onDone={makeDone} />)}

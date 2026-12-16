@@ -495,5 +495,14 @@ export function starQ(l: Lesson, rnd: () => number = Math.random): StarQ | null 
   return { kind: 'find4', n, options: shuffle([n, ...distractors(n, 3, top)]), icon }
 }
 
+/** 這一堂有沒有星星挑戰題（T-197）：今天是出挑戰題的日子（../star-day.ts，隔天一次），而且教過的數字湊得出 4 選 1 */
+export const hasStar = (l: Pick<Lesson, 'max'>, starOn: boolean) => starOn && Math.min(FIRM, l.max) >= 4
+
+/**
+ * 下一段要上第幾段（T-197）：沒有挑戰題的那一堂跳過 star（不停在空白的畫面等大箭頭）。
+ * from 是本來要上的那一段（PARTS 的位置，PARTS.length 是上完了）
+ */
+export const skipStar = (from: number, star: boolean) => (!star && PARTS[from] === 'star' ? from + 1 : from)
+
 /** 挑戰題的 skill：stretch: 開頭，只用來決定什麼時候加深（不算新熟練、不算 countReady） */
 export const starSkill = (q: StarQ) => (q.kind === 'find4' ? `stretch:num:${q.n}` : `stretch:count:${q.n}`)

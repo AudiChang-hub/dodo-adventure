@@ -3,6 +3,7 @@
 //   都熟練了才照原本的順序（plan.ts 的 idx、seq）。昨天錯很多、沒上完：重上同一個字母（照舊）。
 // - 每堂帶 2 個複習字母：學校的字母裡「快會了」「練習中」的先。
 // - 玩一玩 3 題（今天的字母 1 題＋複習字母各 1 題），一律 3 選 1；泡泡、餵豆豆、翻翻牌每天輪流（lib/variety.ts）。
+//   T-197（T-193D）起一堂只出 PLAY_N＝2 題（今天的字母＋最優先的複習字母），讓一堂縮短；翻翻牌照舊翻 3 對。
 // - 做出來 1 回合：字母迷宮（./letter-maze.ts）或積木框（只有直線的字母 E、F、H、I、L、T），輪流。
 // - 星星挑戰題：小寫找大寫（Find big C!）或 4 選 1，skill 是 stretch: 開頭，答錯不算熟練。
 // - 小驚喜（設計稿 2-6）：這一堂練到的字母剛變成新熟練，下課前字母牆那一格亮起來（You know C now!）。
@@ -141,13 +142,16 @@ export function flipLetters(L: string, reviews: readonly string[], pool: readonl
   return [...base, ...shuf(fill, rnd)].slice(0, 3)
 }
 
+/** 一堂的玩一玩出幾題（T-197，T-193D：從 3 題改 2 題，太長先縮玩一玩、不縮描字）；用真玩具那一堂再少一題（T-194） */
+export const PLAY_N = 2
+
 /**
- * 玩一玩的 3 題（純函式）：今天的字母 1 題＋複習字母各 1 題，都是 3 選 1（教過的字母不夠才會少）。
+ * 玩一玩的 3 題（純函式；n 是出幾題，課裡用 PLAY_N）：今天的字母 1 題＋複習字母各 1 題，都是 3 選 1（教過的字母不夠才會少）。
  * 泡泡、餵豆豆：每一題的干擾選項另外挑；翻翻牌：3 題都用翻開的那 3 個字母（cards 是牌面，給 FlipMatch）。
  * 3 題的順序：今天的字母先（剛教完，先成功一次），複習的接著。
  */
-export function playQs(L: string, reviews: readonly string[], pool: readonly string[], learned: readonly string[], look: PlayLook, rnd: Rnd = Math.random): { qs: Question[]; cards: string[] } {
-  const targets = uniq([L, ...reviews]).slice(0, 3)
+export function playQs(L: string, reviews: readonly string[], pool: readonly string[], learned: readonly string[], look: PlayLook, rnd: Rnd = Math.random, n = 3): { qs: Question[]; cards: string[] } {
+  const targets = uniq([L, ...reviews]).slice(0, Math.max(1, Math.min(3, n)))
   if (look === 'flip') {
     const cards = flipLetters(L, reviews, pool, learned, rnd)
     return { qs: targets.map((X) => letterQ(X, shuf(cards, rnd), look)), cards }

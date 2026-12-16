@@ -7,8 +7,8 @@ import { ReviewPart } from './Review'
 import { SubitizePart } from './Subitize'
 import { gameKinds, type BaseSet, type GameKind, type GameSet, type MathToday } from './stage4'
 import { TopicPart } from './Topic'
-export { playKinds }
-import { playKinds, type TopicQ } from './topic-plan'
+export { fewer, playKinds }
+import { fewer, playKinds, type TopicQ } from './topic-plan'
 
 /** 小遊戲每一題的外觀（data-game-stage、math.css 的 ma-skin-*） */
 const SKIN: Record<GameKind | 'topic', string> = { compare: 'boat', find: 'balloon', sub: 'dots', howmany: 'count', topic: 'topic' }
@@ -25,9 +25,9 @@ const SKIN: Record<GameKind | 'topic', string> = { compare: 'boat', find: 'ballo
  * T-172：門沒開的日子也三種輪兩種（船、氣球、數一數 How many?，base，stage4.ts 的 BASE_SETS），數一數記成 count:N、3 選 1。
  * 題目中間停住等「下一步」（T-118）；「聽完才答」、「不是一次就對」加起來算這一段的成績。
  */
-export function GamePart({ ctx, today4, set, base, ask, topic }: { ctx: PartCtx; today4?: MathToday; set?: GameSet | null; base?: BaseSet; ask?: CompareAsk; topic?: TopicQ | null }) {
+export function GamePart({ ctx, today4, set, base, ask, topic, few }: { ctx: PartCtx; today4?: MathToday; set?: GameSet | null; base?: BaseSet; ask?: CompareAsk; topic?: TopicQ | null; few?: boolean }) {
   const [qs] = useState(() => gameQs(ctx.lesson, ask))
-  const [kinds] = useState(() => playKinds(gameKinds(!!qs.find && !!qs.howmany, today4?.sub ? (set ?? null) : null, base), topic))
+  const [kinds] = useState(() => fewer(playKinds(gameKinds(!!qs.find && !!qs.howmany, today4?.sub ? (set ?? null) : null, base), topic), !!few))
   const [i, setI] = useState(0)
   const tally = useRef({ asked: 0, missed: 0 })
   const live = useLive()
