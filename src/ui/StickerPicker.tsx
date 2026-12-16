@@ -326,6 +326,7 @@ export function StickerPicker({ did, onDone }: { did?: string; onDone: () => voi
           <AnimatePresence mode="popLayout">
             {batch.map((s, i) => (
               <motion.button
+                data-fx={s.fx === 1 ? '' : undefined}
                 key={`${deal}:${keyOf(s)}`}
                 className={`pk-opt${sel === i ? ' is-sel' : ''}`}
                 aria-label={`貼紙 ${i + 1}`}
@@ -343,7 +344,7 @@ export function StickerPicker({ did, onDone }: { did?: string; onDone: () => voi
                 {...tap(`opt:${deal}:${i}`, () => tapOption(i))}
               >
                 {sel === i && <span className="pk-halo" aria-hidden="true" />}
-                <ArtSticker art={s.art} seed={s.seed} />
+                <ArtSticker art={s.art} seed={s.seed} fx={s.fx === 1} />
                 <AnimatePresence>
                   {hand?.i === i && phase === 'choose' && (
                     <span className="pk-hand" aria-hidden="true">
@@ -362,7 +363,7 @@ export function StickerPicker({ did, onDone }: { did?: string; onDone: () => voi
         {placed && (
           <motion.div key="place" className="pk-place" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
             <motion.div className="pk-hero" initial={{ scale: 1.2, y: 0, opacity: 1 }} animate={{ scale: [1.2, 1.35, 0.5], y: ['0vh', '-4vh', '18vh'], opacity: [1, 1, 0] }} transition={{ duration: 0.9, times: [0, 0.45, 1], ease: 'easeInOut' }}>
-              <ArtSticker art={placed.stk.art} seed={placed.stk.seed} />
+              <ArtSticker art={placed.stk.art} seed={placed.stk.seed} fx={placed.stk.fx === 1} />
             </motion.div>
             <motion.div className="pk-book" initial={{ y: '70vh', rotate: 3 }} animate={{ y: 0, rotate: -1 }} transition={{ type: 'spring', stiffness: 120, damping: 18, delay: 0.35 }}>
               <AlbumPage items={placed.page} landing={placed.key} />

@@ -1,0 +1,145 @@
+/*
+ * 會動的特別貼紙（T-191，T-181 設計稿 5-3 S2）。哪一種動法、畫在哪裡見 content/sticker-fx.ts。
+ * - 每 3.6 秒動一下、其他時間停著（不一直晃、不閃爍）；每一張從不同的地方開始（--fx-delay）。
+ * - 只動 transform、opacity；以自己的外框為準（transform-box: fill-box），不改貼紙的大小和位置。
+ * - 減少動態：全部不動，煙不出現（最下面）。
+ */
+.fx {
+  --fx-dur: 3.6s;
+}
+.fx .fx-body,
+.fx .fx-eye,
+.fx .fx-puff {
+  transform-box: fill-box;
+  animation-duration: var(--fx-dur);
+  animation-delay: var(--fx-delay, 0s);
+  animation-iteration-count: infinite;
+  animation-timing-function: ease-in-out;
+}
+.fx .fx-body {
+  transform-origin: 50% 100%;
+}
+
+/* 恐龍：眨兩下眼睛，頭輕輕歪一下 */
+.fx-blink .fx-eye {
+  transform-origin: 50% 50%;
+  animation-name: fx-blink;
+}
+.fx-blink .fx-body {
+  transform-origin: 50% 60%;
+  animation-name: fx-lean;
+}
+@keyframes fx-blink {
+  0%, 40%, 46%, 52%, 58%, 100% { transform: scaleY(1); }
+  43%, 55% { transform: scaleY(0.12); }
+}
+@keyframes fx-lean {
+  0%, 34%, 66%, 100% { transform: rotate(0deg); }
+  42%, 58% { transform: rotate(-4deg); }
+}
+
+/* 恐龍（找不到眼睛的）：上下踩兩下 */
+.fx-stomp .fx-body { animation-name: fx-stomp; }
+@keyframes fx-stomp {
+  0%, 34%, 100% { transform: translateY(0) scaleY(1); }
+  6%, 20% { transform: translateY(-7%) scaleY(1); }
+  12%, 26% { transform: translateY(0) scaleY(0.95); }
+}
+
+/* 車子：車身抖一抖，車尾（煙囪、火箭尾巴）一朵接一朵冒煙 */
+.fx-smoke .fx-body { animation-name: fx-rumble; }
+@keyframes fx-rumble {
+  0%, 36%, 100% { transform: translateY(0); }
+  4%, 12%, 20%, 28% { transform: translateY(-2.5%); }
+  8%, 16%, 24%, 32% { transform: translateY(0); }
+}
+.fx .fx-puff {
+  opacity: 0;
+  transform-origin: 50% 50%;
+  animation-delay: calc(var(--fx-delay, 0s) + var(--i, 0) * 0.22s);
+}
+.fx .fx-puff-back { animation-name: fx-puff-back; }
+.fx .fx-puff-up { animation-name: fx-puff-up; }
+.fx .fx-puff-down { animation-name: fx-puff-down; }
+@keyframes fx-puff-back {
+  0% { opacity: 0; transform: translate(0, 0) scale(0.4); }
+  6% { opacity: 0.95; }
+  30% { opacity: 0; transform: translate(85%, -110%) scale(1.25); }
+  100% { opacity: 0; transform: translate(85%, -110%) scale(1.25); }
+}
+@keyframes fx-puff-up {
+  0% { opacity: 0; transform: translate(0, 0) scale(0.4); }
+  6% { opacity: 0.95; }
+  30% { opacity: 0; transform: translate(25%, -150%) scale(1.25); }
+  100% { opacity: 0; transform: translate(25%, -150%) scale(1.25); }
+}
+@keyframes fx-puff-down {
+  0% { opacity: 0; transform: translate(0, 0) scale(0.4); }
+  6% { opacity: 0.95; }
+  30% { opacity: 0; transform: translate(-85%, 90%) scale(1.25); }
+  100% { opacity: 0; transform: translate(-85%, 90%) scale(1.25); }
+}
+
+/* 飛機、直升機、船、腳踏車：輕輕飄起來 */
+.fx-float .fx-body { animation-name: fx-float; transform-origin: 50% 50%; }
+@keyframes fx-float {
+  0%, 100% { transform: translateY(0) rotate(0deg); }
+  25% { transform: translateY(-6%) rotate(-3deg); }
+  50% { transform: translateY(0) rotate(0deg); }
+}
+
+/* 動物：跳一下 */
+.fx-hop .fx-body { animation-name: fx-hop; }
+@keyframes fx-hop {
+  0%, 30%, 100% { transform: translateY(0) scaleY(1); }
+  4% { transform: translateY(0) scaleY(0.92); }
+  12% { transform: translateY(-14%) scaleY(1.03); }
+  20% { transform: translateY(0) scaleY(0.94); }
+  25% { transform: translateY(0) scaleY(1); }
+}
+
+/* 海裡：左右游 */
+.fx-swim .fx-body { animation-name: fx-swim; transform-origin: 50% 50%; }
+@keyframes fx-swim {
+  0%, 50%, 100% { transform: translateX(0) rotate(0deg); }
+  12% { transform: translateX(-6%) rotate(-6deg); }
+  37% { transform: translateX(6%) rotate(6deg); }
+}
+
+/* 天空：一閃一閃（變大一點、轉一點點） */
+.fx-twinkle .fx-body { animation-name: fx-twinkle; transform-origin: 50% 50%; }
+@keyframes fx-twinkle {
+  0%, 36%, 100% { transform: scale(1) rotate(0deg); }
+  10%, 26% { transform: scale(1.12) rotate(8deg); }
+  18% { transform: scale(1) rotate(0deg); }
+}
+
+/* 蟲：翅膀拍一拍 */
+.fx-flutter .fx-body { animation-name: fx-flutter; transform-origin: 50% 50%; }
+@keyframes fx-flutter {
+  0%, 32%, 100% { transform: scaleX(1) translateY(0); }
+  4%, 12%, 20%, 28% { transform: scaleX(0.78) translateY(-4%); }
+  8%, 16%, 24% { transform: scaleX(1) translateY(-4%); }
+}
+
+/* 水果、點心、玩具：搖一搖 */
+.fx-wiggle .fx-body { animation-name: fx-wiggle; }
+@keyframes fx-wiggle {
+  0%, 30%, 100% { transform: rotate(0deg); }
+  6% { transform: rotate(-9deg); }
+  13% { transform: rotate(8deg); }
+  20% { transform: rotate(-4deg); }
+  26% { transform: rotate(2deg); }
+}
+
+/* 減少動態：不動、不冒煙（貼紙停在原本的樣子） */
+@media (prefers-reduced-motion: reduce) {
+  .fx .fx-body,
+  .fx .fx-eye,
+  .fx .fx-puff {
+    animation: none;
+  }
+  .fx .fx-puff {
+    display: none;
+  }
+}

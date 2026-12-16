@@ -1,0 +1,35 @@
+{
+  "achieve": {
+    "v": 2,
+    "since": 1761600000000,
+    "best": { "maze": 6, "memory": 3 },
+    "fixes": 3,
+    "seen": ["phonics:s", "m-st-1", "m-st-2", "m-st-3"],
+    "card": { "stars": 2, "why": { "round": 2, "learn": 0, "fix": 0, "level": 0 }, "feature": { "art": "bus", "seed": 99 } },
+    "picks": [{ "ts": 1765800000000, "why": { "round": 1, "learn": 0, "fix": 0, "level": 0 }, "feature": { "art": "lion", "seed": 7 } }],
+    "gap": { "since": 1, "at": 3 },
+    "log": [
+      { "id": "m-ms-1", "ts": 1761000000000, "date": "2026-10-21", "kind": "master", "skill": "phonics:s", "sticker": "phonics:s", "game": "en-sound", "backfill": 1 },
+      { "id": "m-ms-2", "ts": 1761100000000, "date": "2026-10-22", "kind": "master", "skill": "num:3", "sticker": "num:3", "game": "math-num" },
+      { "id": "m-ms-3", "ts": 1761200000000, "date": "2026-10-23", "kind": "master", "skill": "count:3", "sticker": "count:3", "game": "math-count" },
+      { "id": "m-fx-1", "ts": 1761300000000, "date": "2026-10-24", "kind": "fixes", "n": 3 },
+      { "id": "m-lv-1", "ts": 1761400000000, "date": "2026-10-25", "kind": "level", "game": "maze", "from": 5, "to": 6 },
+      { "id": "m-ms-4", "ts": 1762000000000, "date": "2026-11-01", "kind": "master", "skill": "num:4", "sticker": "num:4", "game": "math-num" },
+      { "id": "m-st-1", "ts": 1762100000000, "date": "2026-11-02", "kind": "sticker", "art": "t-rex", "seed": 12345, "why": { "round": 5, "learn": 0, "fix": 0, "level": 0 } },
+      { "id": "m-st-2", "ts": 1763100000000, "date": "2026-11-14", "kind": "sticker", "art": "fire-engine", "seed": 4294967295, "why": { "round": 3, "learn": 1, "fix": 1, "level": 0 } },
+      { "id": "m-st-3", "ts": 1764100000000, "date": "2026-11-26", "kind": "sticker", "art": "panda", "seed": 1, "why": { "round": 1, "learn": 0, "fix": 0, "level": 0 } },
+      { "id": "m-st-4", "ts": 1765100000000, "date": "2026-12-07", "kind": "sticker", "art": "t-rex", "seed": 777, "why": { "round": 1, "learn": 0, "fix": 0, "level": 0 } },
+      { "id": "m-st-5", "ts": 1765700000000, "date": "2026-12-14", "kind": "sticker", "art": "rainbow", "seed": 31, "why": { "round": 1, "learn": 0, "fix": 0, "level": 0 } }
+    ]
+  },
+  "stickerPlay": {
+    "v": 1,
+    "placed": [
+      { "key": "m-st-1", "scene": "dino", "x": 0.3, "y": 0.6, "z": 1, "at": 1765710000000 },
+      { "key": "m-st-2", "scene": "road", "x": 0.7, "y": 0.75, "z": 2, "at": 1765720000000 },
+      { "key": "phonics:s", "scene": "dino", "x": 0.5, "y": 0.4, "z": 3, "at": 1765730000000 }
+    ],
+    "known": ["phonics:s", "num:3", "count:3", "fixes:3", "m-st-1", "m-st-2", "m-st-3", "m-st-4"],
+    "scene": "road"
+  }
+}

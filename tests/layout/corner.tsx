@@ -5,6 +5,7 @@
 //   英文課（沒有 Shell，沒有 .stage-top）：play、egg
 //   數學課、中文課（games/Shell 包著，下課時課還在幕後面，有 .stage-top）：play-math、play-zh、egg-math、egg-zh
 //   遊戲一局結束、貼紙卡集滿（ui/Celebrate.tsx 的 pick：PlayGame 的 Shell 在慶祝中，上方只剩返回鍵）：egg-cheer
+//   egg-fx（T-191）：跟 egg 一樣，check-overlap-corner 敲第三下時讓蛋裡一定有一張會動的特別貼紙
 // 幕後面的課只放 Shell 本身（返回鍵、進度、陪玩小字），不放主持恐龍和題目：它們被 0.9 不透明的幕蓋著，不算畫面上的東西。
 //   maze-size：迷宮先選大小（遊戲角迷宮，等級 10 才會問）
 //   pick：遊戲角選單（今天的樣子）；pick-hand：選單上有一張新的，手指著它（kv corner.seen 少了挖化石）
@@ -99,7 +100,7 @@ async function main() {
         <LessonBye host={s === 'play-math' ? 'bobo' : s === 'play-zh' ? 'momo' : 'dodo'} play onDone={() => {}} onPlay={() => {}} />
       </End>
     )
-  } else if (s === 'egg' || s === 'egg-math' || s === 'egg-zh') {
+  } else if (s === 'egg' || s === 'egg-math' || s === 'egg-zh' || s === 'egg-fx') {
     await pending()
     el = (
       // 挑貼紙時下面還有給大人的「現在去做」（LessonScreen 的 next；英文課的那一句最長）

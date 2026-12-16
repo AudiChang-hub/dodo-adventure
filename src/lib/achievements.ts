@@ -43,8 +43,9 @@ export type Milestone =
   /**
    * 集滿星星後挑的貼紙：art 是圖庫的主角、seed 決定隨機的外觀（sticker-look.ts，同一個 seed 重畫一模一樣），
    * why 是這張卡的 5 顆星怎麼來的（家長區說明「為什麼拿到」）。只存這幾個數字，不存圖。
+   * fx：會動的特別貼紙（T-191，敲蛋時偶爾有一張）。可選欄位、不升版：舊資料沒有它，照一般貼紙畫；只認 1，其他值當成沒有。
    */
-  | { id: string; ts: number; date: string; kind: 'sticker'; art: string; seed: number; why: Why; backfill?: 1 }
+  | { id: string; ts: number; date: string; kind: 'sticker'; art: string; seed: number; why: Why; fx?: 1; backfill?: 1 }
 
 /** 現在這張貼紙卡：已經幾顆星、星星的來源、卡片上蓋著的那一款（集滿時翻開，一定在挑選的 6 款裡） */
 interface Card {
@@ -60,7 +61,7 @@ export interface PendingPick {
   feature: Stk
 }
 
-interface Store {
+export interface Store {
   v: 2
   log: Milestone[]
   /** 每個遊戲到過的最高級：超過它才算「升級」，降級後再升回來不重複慶祝 */
@@ -81,6 +82,18 @@ interface Store {
 }
 
 const KEY = 'achieve'
+type SavedStore = Partial<Store> & { v: number }
+
+/**
+ * 讀回存起來的 achieve（純函式，scripts/test-sticker-fx.ts 用舊存檔測）。
+ * - v2 的照原樣讀：T-191 的特別貼紙只是 sticker 那一筆多一個可選的 fx，不升版、不用轉換；舊的沒有 fx，一張都不會少。
+ * - v1（學會就自動給貼紙）→ v2（集星星、自己挑）：舊的里程碑與貼紙都留著，從一張空的貼紙卡開始
+ */
+export function restoreStore(base: Store, saved: SavedStore, now = Date.now()): { store: Store; upgraded: boolean } {
+  const merged = { ...base, ...saved } as Store
+  if (saved.v === 2) return { store: merged, upgraded: false }
+  return { store: { ...merged, v: 2, since: now, card: newCard(), picks: [] }, upgraded: true }
+}
 const newCard = (history: string[] = []): Card => ({ stars: 0, why: noWhy(), feature: featureFor(history) })
 let store: Store = { v: 2, log: [], best: {}, fixes: 0, seen: [], card: newCard(), picks: [], since: 0 }
 const subs = new Set<() => void>()
@@ -106,14 +119,11 @@ const stamp = () => ({ id: uid(), ts: Date.now(), date: today() })
  * 標記 backfill：不慶祝、不算在今日亮點，但貼紙本不會是空的（之前的努力也算數）。
  */
 export async function loadAchievements() {
-  const saved = await getKV<(Partial<Store> & { v: number }) | null>(KEY, null)
+  const saved = await getKV<SavedStore | null>(KEY, null)
   if (saved) {
-    store = { ...store, ...saved } as Store
-    // v1（學會就自動給貼紙）→ v2（集星星、自己挑）：舊的里程碑與貼紙都留著，從一張空的貼紙卡開始
-    if (saved.v !== 2) {
-      store = { ...store, v: 2, since: Date.now(), card: newCard(), picks: [] }
-      await setKV(KEY, store)
-    }
+    const r = restoreStore(store, saved)
+    store = r.store
+    if (r.upgraded) await setKV(KEY, store)
     return
   }
   const [skills, levels, fixed] = await Promise.all([db.skills.toArray(), db.levels.toArray(), db.attempts.filter((a) => isCodeFix(a)).count()])
@@ -383,11 +393,14 @@ export const pickOptions = (seen: Set<string>, feature?: Stk): Stk[] => recommen
 /** 敲開恐龍蛋的 3 張（T-184 S2，sticker-pick.ts 的 eggOptions） */
 export const eggPick = (feature?: Stk): Stk[] => eggOptions(history(), feature)
 
+/** 收下的那一筆：特別貼紙（fx === 1）才多記 fx，一般的跟 T-191 以前一模一樣 */
+export const stickerMilestone = ({ art, seed, fx }: Stk, why: Why, at = stamp()): Milestone => ({ ...at, kind: 'sticker', art, seed, why, ...(fx === 1 ? { fx: 1 as const } : {}) })
+
 /** 挑好了：貼進貼紙本（用掉最早的那一張待選） */
-export function placeSticker({ art, seed }: Stk): Milestone | null {
+export function placeSticker({ art, seed, fx }: Stk): Milestone | null {
   const p = store.picks[0]
   if (!p) return null
-  const m: Milestone = { ...stamp(), kind: 'sticker', art, seed, why: p.why }
+  const m = stickerMilestone({ art, seed, fx }, p.why)
   store.log = [...store.log, m]
   store.seen = [...store.seen, m.id]
   store.picks = store.picks.slice(1)
@@ -416,10 +429,13 @@ function learned(): Set<string> {
   return s
 }
 
+/** 這一筆是不是會動的特別貼紙（T-191）：只認 fx === 1，舊資料、壞掉的值都是一般貼紙 */
+export const isFx = (m: Milestone): boolean => m.kind === 'sticker' && (m as { fx?: unknown }).fx === 1
+
 export function stickerOfMilestone(m: Milestone): StickerDef | null {
   if (m.kind === 'master') return stickerFor(m.skill)
   if (m.kind === 'fixes') return fixSticker(m.n)
-  if (m.kind === 'sticker') return artSticker(m.art, m.seed)
+  if (m.kind === 'sticker') return artSticker(m.art, m.seed, isFx(m))
   return null
 }
 
@@ -427,13 +443,16 @@ export function stickerOfMilestone(m: Milestone): StickerDef | null {
  * 貼紙本：照拿到的先後一張張貼上去，頁數不限。
  * 前面是 v1 自動給的舊貼紙（學會的東西、修好程式），之後是集星星挑的；同一款挑了兩次就貼兩張。
  */
-export function album(): OwnedSticker[] {
+export const album = (): OwnedSticker[] => albumOf(store)
+
+/** album() 的純函式版（scripts/test-sticker-fx.ts 拿舊存檔測） */
+export function albumOf(store: Pick<Store, 'log' | 'since' | 'seen'>): OwnedSticker[] {
   const seen = new Set(store.seen)
   const out: OwnedSticker[] = []
   const have = new Set<string>()
   for (const m of [...store.log].sort((a, b) => a.ts - b.ts)) {
     if (m.kind === 'sticker') {
-      out.push({ key: m.id, def: artSticker(m.art, m.seed), ts: m.ts, fresh: !seen.has(m.id) })
+      out.push({ key: m.id, def: artSticker(m.art, m.seed, isFx(m)), ts: m.ts, fresh: !seen.has(m.id) })
       continue
     }
     if (m.ts >= store.since) continue
