@@ -128,8 +128,10 @@ type Phase = 'enter' | 'ready' | 'push' | 'fall' | 'after' | 'rest'
  * 推倒塔這一層：蓋在自由蓋的底板上（同一個作答區、同一套 geo）。
  * bricks 是存好照片的那座塔；onEnd 在倒完、說完以後呼叫（Free.tsx 接著停在「再蓋一個／回首頁」）。
  * 返回鍵隨時可以按：這一層卸載時所有計時、說話都停（useLive）。
+ * two（T-196 你一下、我一下）：恐龍說 Tap me together!，點了說 Ready... go! 才推（打嗝照舊打嗝）；紀錄記成兩個人玩、換了幾次。
  */
-export function ToppleStage({ geo, bricks, buildMs, onEnd }: { geo: FreeGeo; bricks: readonly Brick[]; buildMs: number; onEnd: () => void }) {
+export function ToppleStage({ geo, bricks, buildMs, onEnd, two }: { geo: FreeGeo; bricks: readonly Brick[]; buildMs: number; onEnd: () => void; two?: { turns: number } }) {
+  const hiLine = two ? 'bk.two.tap' : 'bk.tp.hi'
   const live = useLive()
   const idle = useIdle()
   const still = !!useReducedMotion()
@@ -160,10 +162,10 @@ export function ToppleStage({ geo, bricks, buildMs, onEnd }: { geo: FreeGeo; bri
         res()
       }
       setPhase('ready')
-      void say('bk.tp.hi').then(() => {
+      void say(hiLine).then(() => {
         if (!live.current || !tapWake.current) return
         idle.start({
-          repeat: () => void say('bk.tp.hi'),
+          repeat: () => void say(hiLine),
           hint: () => setHand({ x: ((box.x + box.w * 0.5) / geo.w) * 100, y: ((box.y + box.h * 0.45) / geo.h) * 100, tap: Date.now() }),
         })
       })
@@ -264,9 +266,9 @@ export function ToppleStage({ geo, bricks, buildMs, onEnd }: { geo: FreeGeo; bri
         await wait(350)
         await within(say('bk.tp.hic'), 2000, undefined)
       } else {
-        // 擺好姿勢、說話（Roar!、Ah… ah… ah-choo! …），說完一下子推
+        // 擺好姿勢、說話（Roar!、Ah… ah… ah-choo! …；兩個人玩是一起喊 Ready... go!），說完一下子推
         setAct((a) => ({ ...a, mom: 'windup' }))
-        const talk = say(STYLE_LINE[d.style])
+        const talk = say(two ? 'bk.two.go' : STYLE_LINE[d.style])
         await wait(350)
         await within(talk, 3500, undefined)
       }
@@ -291,7 +293,7 @@ export function ToppleStage({ geo, bricks, buildMs, onEnd }: { geo: FreeGeo; bri
       setAct((a) => ({ ...a, mom: 'stand' }))
       await wait(FADE_S * 1000)
       if (!ok()) return
-      void logAttempt(toppleAttempt({ dino: d.id, surprise: r.surprise, bricks: bricks.length, rows, buildMs, toppleMs: performance.now() - t0.current, taps: taps.current })).catch(() => {})
+      void logAttempt(toppleAttempt({ dino: d.id, surprise: r.surprise, bricks: bricks.length, rows, buildMs, toppleMs: performance.now() - t0.current, taps: taps.current, two })).catch(() => {})
       setPhase('after')
       await within(say(endLine(rows)), 4000, undefined)
       if (!ok()) return
@@ -332,7 +334,7 @@ export function ToppleStage({ geo, bricks, buildMs, onEnd }: { geo: FreeGeo; bri
   const babyBox = cast.baby === 'back' ? babyOnBack(boxes.dino) : boxes.baby
 
   return (
-    <div className="tp" data-topple={phase} data-topple-dino-id={round?.dino} data-topple-surprise={round?.surprise}>
+    <div className="tp" data-topple={phase} data-topple-two={two ? '1' : undefined} data-topple-dino-id={round?.dino} data-topple-surprise={round?.surprise}>
       <svg className="tp-bricks" width={geo.w} height={geo.h} viewBox={`0 0 ${geo.w} ${geo.h}`} aria-hidden="true">
         <g transform={`translate(${geo.ox} ${geo.gy}) scale(${geo.u / U})`}>
           <motion.g key={tower.k} animate={falling ? { rotate: 0, y: 0 } : towerAnim} style={{ originX: 0.5, originY: 1 }}>

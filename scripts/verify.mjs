@@ -56,6 +56,8 @@ const CHECKS = [
   { id: 'test-where-feel', name: '單元：躲在哪裡、心情臉（內容量、選項數、答案唯一、不跟最近幾題一樣、升降級、台詞 ≤ 6 個字、音檔）', cmd: ['npx', 'tsx', 'scripts/test-where-feel.ts'], check: unit },
   { id: 'test-blocks', name: '單元：積木蓋蓋看（模型 ≥ 200、每個看得出是什麼不重複、撐得住放得完、顏色 ≥ 8、不跟最近 10 個重複、托盤多放的不會是答案、步驟、升降級、版面 ≥ 2 公分、自由蓋、台詞音檔）、選單有它', cmd: ['npx', 'tsx', 'scripts/test-blocks.ts'], check: unit },
   { id: 'test-topple', name: '單元：恐龍推倒塔（6 隻輪流、驚喜約 1/6 不連兩輪、倒法固定、落在底板、1.5 秒內倒完、減少動態只淡出、恐龍不擋塔和按鈕、紀錄 explore 不進熟練、台詞音檔）', cmd: ['npx', 'tsx', 'scripts/test-topple.ts'], check: unit },
+  { id: 'test-eyebreak-move', name: '單元：恐龍動一動（T-195 護眼休息：至少 4 種動作輪流、連續兩次不一樣、全部安靜不跺腳不跳、先看 2 秒再變暗、長度 20 秒、間隔照家長區設定、陪玩小字做 3 次、紀錄 explore 不進熟練、台詞 ≤ 6 個字）', cmd: ['npx', 'tsx', 'scripts/test-eyebreak-move.ts'], check: unit },
+  { id: 'test-together', name: '單元：推倒塔你一下我一下（T-196：一個人／兩個人兩張大圖上次的亮、孩子先、放一塊才換人、點錯邊不算錯不擋、兩隻手顏色不同在底板兩邊 ≥ 2 公分、一個人玩版面和紀錄不變、紀錄 topple:two 不進熟練、台詞不數數）', cmd: ['npx', 'tsx', 'scripts/test-together.ts'], check: unit },
   { id: 'test-race-hide', name: '單元：恐龍賽跑棋、躲起來了幾隻（內容量、同一天不重複、骰子點數、走的格子、選項含答案、分與合、升降級、台詞 ≤ 6 個字、音檔）', cmd: ['npx', 'tsx', 'scripts/test-race-hide.ts'], check: unit },
   { id: 'test-order-listen', name: '單元：故事排順序、聽兩步驟指令、心情臉「為什麼」（內容量、同一天不重複、順序看得出來、答案唯一、選項數、升降級、熟練了才開、台詞 ≤ 6 個字、音檔）', cmd: ['npx', 'tsx', 'scripts/test-order-listen.ts'], check: unit },
   { id: 'test-sort-seesaw', name: '單元：豆豆收拾換規則（同一堆換規則、衝突題、兩個一起看、組合 ≥ 300、同一天不重複、原本 1～5 級不變）、蹺蹺板（東西 ≥ 40、重的明顯比較重、大的不一定比較重、排輕重、一天不重複、升降級、台詞音檔）', cmd: ['npx', 'tsx', 'scripts/test-sort-seesaw.ts'], check: unit },
@@ -133,6 +135,15 @@ const CHECKS = [
     check: (s) => {
       const m = /共 (\d+) 項（對照組 (\d+) 項：照舊要回上一層，沒回去 (\d+) 項），跳出去 (\d+) 項/.exec(s)
       return { ok: !!m && m[3] === '0' && m[4] === '0', key: m ? `${m[1]} 項、跳出去 ${m[4]} 項、對照組沒回去 ${m[3]}/${m[2]} 項` : '沒有結果' }
+    },
+  },
+  {
+    id: 'together',
+    name: '一起玩（真的 App、平板 1200×786。T-195 恐龍動一動：照家長區的間隔出現、關閉就不出現、做給他看 → 變暗 → 亮回來回首頁、字幕和家長入口在上面、記一筆、下一次換動作、六個動作減少動態都不動；T-196 推倒塔你一下我一下：兩張大圖上次的亮、示範、放一塊換人、點錯邊不擋、Ready... go!、紀錄兩個人、返回一層、一個人玩照舊；不遮擋、手機直式不跑版）',
+    cmd: ['node', 'scripts/check-together.mjs'],
+    check: (s) => {
+      const m = /共 (\d+) 項，不合格 (\d+) 項/.exec(s)
+      return { ok: !!m && m[2] === '0', key: m ? `${m[1]} 項、不合格 ${m[2]} 項` : '沒有結果' }
     },
   },
   {

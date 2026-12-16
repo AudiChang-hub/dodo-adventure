@@ -255,7 +255,7 @@ export function SettingsPanel({ onChanged }: { onChanged: () => void }) {
 
       <div className="card">
         <h3>護眼</h3>
-        <Field label="看遠方休息" hint="連續玩一段時間後，豆豆會請孩子看遠方 20 秒；只會在兩個遊戲之間出現。預設每 10 分鐘。">
+        <Field label="恐龍動一動（休息）" hint="連續玩一段時間後，豆豆會請孩子站起來、跟大人一起學恐龍動一動 20 秒，畫面會變暗，眼睛也休息；只會在首頁出現，不打斷題目。預設每 10 分鐘。">
           <select value={eyeBreak} onChange={(e) => set({ eyeBreakEvery: Number(e.target.value) })}>
             {[5, 10, 15, 0].map((m) => (
               <option key={m} value={m}>

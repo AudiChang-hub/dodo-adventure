@@ -1,68 +1,40 @@
-// 護眼休息（src/ui/EyeBreak.tsx）：每 10 分鐘一次，看遠方 20 秒（20-20-20 原則：20 秒、6 公尺外）。
-// 孩子不識字，所以「要做什麼」全靠豆豆的語音和動作示範；中文只寫給爸爸看（角落的陪玩小字）。
-// 每次休息：開場一句 → 一個「看遠方找東西」的任務 → 中途一句「繼續看」→ 一個身體小任務（眨眼／伸懶腰／揮手）
-// → 「再看遠方」→ 時間到說一句鼓勵。看遠方佔大部分時間，身體小任務只是穿插。
-// 全部是豆豆說；`|` 之後是加重的目標字（要找的東西）。這些不是考題，字幕不挖空。
+// 護眼休息：恐龍動一動（T-195，T-193 設計稿方向二 B；src/ui/EyeBreak.tsx）。
+// 每 10 分鐘一次（家長區可改），20 秒：豆豆先做一次動作給他看（大圖，約 2 秒），請他站起來一起做；
+// 動作全部是安靜的（家長 2026-12-16：住高樓層，跺腳、跳、蹦會吵到樓下，不要）；
+// 接著畫面變暗，不用看螢幕，只聽豆豆說「Again!」「One more time!」，跟大人一起做 3 次。眼睛一樣離開螢幕休息。
+// 孩子不識字，所以「要做什麼」全靠豆豆的語音和動作示範；中文只寫給大人看（角落的陪玩小字）。
+// 全部是豆豆說、英文、一句 ≤ 6 個字、叫孩子 buddy、不念中文、不唱歌。
+// （T-195 以前是「看遠方找東西」：eye.break、eye.find.*、eye.keep.*、eye.move.*、eye.again、eye.done 已經不用了）
 import { def } from './registry'
-import type { ThemeId } from './themes'
 
-def('eye.break', 'dodo', "Eye break! Let's look far, far away.")
-def('eye.done', 'dodo', `All rested! Great job, buddy. Let's keep going!`)
+/** 動作：每次休息換一個，連續兩次不一樣（src/ui/eyebreak-plan.ts 的 pickMove） */
+export type MoveId = 'stretch' | 'roar' | 'wings' | 'walk' | 'squat' | 'tail'
 
-/** 看遠方找東西：icon 是 Fluent Emoji 名稱；color 是找顏色的題目（畫一團低彩度的顏色，不用圖示） */
-export interface EyeFind {
-  id: string
-  /** 台詞 eye.find.<id> */
+export interface DinoMove {
+  id: MoveId
+  /** 台詞 eye.mv.<id> */
   en: string
-  icon?: string
-  color?: string
-  /** 給爸爸的中文：接在「帶他看窗外 6 公尺以外的地方，」後面 */
+  /** 給大人的中文：接在「站起來，跟他一起」後面 */
   zh: string
 }
 
-export const EYE_FIND: EyeFind[] = [
-  { id: 'tree', en: 'Look far away. Can you find a | tree?', icon: 'deciduous-tree', zh: '一起找一棵樹' },
-  { id: 'bird', en: 'Look far away. Can you see a | bird?', icon: 'bird', zh: '一起找找有沒有小鳥' },
-  { id: 'blue', en: 'Look far away. Find something | blue!', color: '#8FB0CF', zh: '一起找一個藍色的東西' },
-  { id: 'car', en: 'Look far away. Can you see a | car?', icon: 'automobile', zh: '一起找一台車子' },
-  { id: 'cloud', en: 'Look up high. Can you see a | cloud?', icon: 'cloud', zh: '抬頭看天空，一起找雲' },
-  { id: 'green', en: 'Look far away. Find something | green!', color: '#9EC39A', zh: '一起找一個綠色的東西' },
-  { id: 'house', en: 'Look far away. Can you see a | house?', icon: 'house', zh: '一起找遠遠的房子、大樓' },
-  // 只給主題用（消防救援）
-  { id: 'redcar', en: 'Look far away. Can you see a | red car?', icon: 'automobile', zh: '一起找一台紅色的車' },
+export const DINO_MOVES: readonly DinoMove[] = [
+  { id: 'stretch', en: 'Stretch up tall!', zh: '學長脖子恐龍，把手舉高伸懶腰' },
+  { id: 'roar', en: 'Roar quietly!', zh: '學恐龍張大嘴、小小聲地吼，手像爪子' },
+  { id: 'wings', en: 'Flap your arms like wings!', zh: '學會飛的恐龍，把手臂當翅膀慢慢拍' },
+  { id: 'walk', en: 'Walk slowly, turn around!', zh: '學恐龍輕輕地、慢慢地走，轉一圈' },
+  { id: 'squat', en: 'Squat down slowly, stand up!', zh: '學恐龍慢慢蹲下、再慢慢站起來' },
+  { id: 'tail', en: 'Swish your dino tail!', zh: '學恐龍搖搖屁股當尾巴' },
 ]
+for (const m of DINO_MOVES) def(`eye.mv.${m.id}`, 'dodo', m.en)
 
-/** 平常輪流出的（主題專用的不在裡面） */
-export const EYE_FIND_ROTATION = ['tree', 'bird', 'blue', 'car', 'cloud', 'green', 'house']
+/** 開場：請他站起來 */
+def('eye.mv.up', 'dodo', 'Stand up, buddy!')
+/** 畫面暗下來以後：再做一次、最後一次（後面接著那個動作的台詞） */
+def('eye.mv.again', 'dodo', 'Again!')
+def('eye.mv.last', 'dodo', 'One more time!')
+/** 時間到：畫面亮回來，說他做了什麼（FB-3） */
+def('eye.mv.done', 'dodo', 'You moved like a dino!')
 
-/** 今日冒險有主題時，找東西的任務跟故事呼應（沒有對應的主題就照平常輪替） */
-export const EYE_FIND_THEME: Partial<Record<ThemeId, string>> = {
-  bus: 'car',
-  dino: 'green',
-  farm: 'tree',
-  fire: 'redcar',
-  ocean: 'blue',
-  rain: 'cloud',
-  fruit: 'tree',
-  zoo: 'bird',
-  build: 'house',
-  picnic: 'tree',
-}
-
-for (const f of EYE_FIND) def(`eye.find.${f.id}`, 'dodo', f.en)
-
-/** 中途的一句：提醒他繼續看遠方（輪替） */
-export const EYE_KEEP = ['Keep looking, far, far away.', 'What else can you see out there?', 'So far away! Keep looking.']
-EYE_KEEP.forEach((t, i) => def(`eye.keep.${i}`, 'dodo', t))
-
-/** 身體小任務：豆豆示範同一個動作。眨眼、揮手時眼睛還是看著遠方 */
-export type EyeMove = 'blink' | 'stretch' | 'wave'
-export const EYE_MOVES: { id: EyeMove; zh: string }[] = [
-  { id: 'blink', zh: '中間豆豆會請他慢慢眨三次眼' },
-  { id: 'stretch', zh: '中間豆豆會請他舉手伸懶腰' },
-  { id: 'wave', zh: '中間豆豆會請他對遠方揮揮手' },
-]
-def('eye.move.blink', 'dodo', 'Blink, blink, blink!')
-def('eye.move.stretch', 'dodo', 'Big stretch! Arms up high!')
-def('eye.move.wave', 'dodo', 'Wave to something far away!')
-def('eye.again', 'dodo', 'Now look far away again.')
+/** 這個功能所有的台詞（測試、音檔檢查用） */
+export const MOVE_LINE_KEYS = ['eye.mv.up', 'eye.mv.again', 'eye.mv.last', 'eye.mv.done', ...DINO_MOVES.map((m) => `eye.mv.${m.id}`)]

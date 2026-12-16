@@ -61,3 +61,12 @@ def('bk.tp.mom', 'dodo', "I'm here! Tap me!")
 def('bk.tp.hic', 'dodo', 'Hic!')
 /** 倒完以後再點恐龍 */
 def('bk.tp.giggle', 'dodo', 'Hee hee!')
+
+// ── 推倒塔：你一下、我一下（T-196）：孩子和大人輪流放積木，蓋好一起喊 Ready... go!。不數數、不念中文 ──
+/** 輪到孩子（左邊的小手亮）、輪到大人（右邊的大手亮） */
+def('bk.two.kid', 'dodo', 'Your turn, buddy!')
+def('bk.two.big', 'dodo', "Grown-up's turn!")
+/** 蓋好了，恐龍走進來：兩個人一起點我 */
+def('bk.two.tap', 'dodo', 'Tap me together!')
+/** 點了恐龍：一起喊，恐龍推倒 */
+def('bk.two.go', 'dodo', 'Ready... go!')

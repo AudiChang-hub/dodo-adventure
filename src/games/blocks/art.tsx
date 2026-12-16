@@ -58,3 +58,60 @@ export function FreeArt() {
   return <Pic bricks={PILE} />
 }
 
+
+/**
+ * 張開的手掌（T-196 你一下、我一下）：整隻手一個顏色（孩子橘色、大人藍色），袖口深一點。viewBox 0 0 100 100。
+ * 先畫一層粗的墨線、再蓋上沒有線的顏色：手指和手掌接起來的地方不會有線。
+ */
+const PALM = [
+  { k: 'palm', x: 24, y: 44, w: 54, h: 46, r: 18 },
+  { k: 'i', x: 25, y: 16, w: 13, h: 42, r: 6.5 },
+  { k: 'm', x: 40, y: 9, w: 13, h: 48, r: 6.5 },
+  { k: 'r', x: 55, y: 14, w: 13, h: 44, r: 6.5 },
+  { k: 'p', x: 69, y: 27, w: 11, h: 34, r: 5.5 },
+]
+export function PalmArt({ fill, sleeve }: { fill: string; sleeve: string }) {
+  const thumb = { x: 12, y: 50, w: 15, h: 36, r: 7.5 }
+  const shapes = (paint: { fill: string; stroke?: string; strokeWidth?: number }) => (
+    <>
+      {PALM.map((p) => (
+        <rect key={p.k} x={p.x} y={p.y} width={p.w} height={p.h} rx={p.r} {...paint} />
+      ))}
+      <rect x={thumb.x} y={thumb.y} width={thumb.w} height={thumb.h} rx={thumb.r} transform="rotate(-32 27 84)" {...paint} />
+    </>
+  )
+  return (
+    <g strokeLinejoin="round">
+      <rect x={30} y={84} width={42} height={14} rx={5} fill={sleeve} stroke={INK} strokeWidth={4} />
+      {shapes({ fill: INK, stroke: INK, strokeWidth: 8 })}
+      {shapes({ fill })}
+      <path d="M40 66 Q51 72 62 66" fill="none" stroke={INK} strokeOpacity={0.35} strokeWidth={3} strokeLinecap="round" />
+      <ellipse cx={46} cy={18} rx={3} ry={2.2} fill="#fff" opacity={0.6} />
+    </g>
+  )
+}
+
+const MINI_TOWER: Brick[] = [
+  { x: 0, z: 0, y: 0, w: 3, d: 2, color: 'R', shape: 'brick' },
+  { x: 0.5, z: 1, y: 0, w: 2, d: 2, color: 'Y', shape: 'brick' },
+  { x: 1, z: 2, y: 0, w: 1, d: 2, color: 'B', shape: 'brick' },
+]
+
+/** 選一個人蓋（一隻小手＋塔）還是兩個人輪流蓋（小手、大手各在塔的一邊）。只有圖，沒有字 */
+export function WhoArt({ two, kid, big }: { two: boolean; kid: { fill: string; ring: string }; big: { fill: string; ring: string } }) {
+  return (
+    <svg viewBox="0 0 240 200" width="100%" height="100%" aria-hidden="true">
+      <svg x={two ? 82 : 104} y={46} width={76} height={120}>
+        <Pic bricks={MINI_TOWER} />
+      </svg>
+      <g transform={two ? 'translate(4 92) scale(0.78)' : 'translate(22 82) scale(0.86)'}>
+        <PalmArt fill={kid.fill} sleeve={kid.ring} />
+      </g>
+      {two && (
+        <g transform="translate(146 62) scale(0.94)">
+          <PalmArt fill={big.fill} sleeve={big.ring} />
+        </g>
+      )}
+    </svg>
+  )
+}

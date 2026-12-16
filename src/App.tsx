@@ -116,7 +116,7 @@ export function App() {
           />
         )}
       </AnimatePresence>
-      {/* 護眼休息：整個畫面一次淡入、一次淡出（ui/motion.ts 的 overlay）；裡面「看遠方時刻意淡掉」的設計不變 */}
+      {/* 護眼休息（T-195 起是恐龍動一動）：整個畫面一次淡入、一次淡出（ui/motion.ts 的 overlay）；裡面畫面變暗的設計不變 */}
       <AnimatePresence>
         {showBreak && (
           <motion.div key="eyebreak" className="overlay-layer" style={{ zIndex: 120 }} variants={overlay} initial="initial" animate="enter" exit="exit">
