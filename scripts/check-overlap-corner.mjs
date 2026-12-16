@@ -6,6 +6,9 @@
 //      挑貼紙的字幕跟陪玩小字都在上面：每個樣子再說一次那時會說的台詞裡字幕最寬的兩句（stress，貼紙名字是隨機的，不能靠運氣）
 //   3. 迷宮先選大小（小迷宮、大迷宮兩扇門）
 //   4. 遊戲角選單：今天的樣子、新的一張有手指著（Something new!）
+// 下課的畫面（1、2）字幕位置看有沒有 .stage-top（ui/subtitle.css：沒有在 22px，有就往下到 84px），兩種外框都量：
+//   英文課（沒有 .stage-top）、數學課和中文課（games/Shell 包著，下課時課還在幕後面）、貼紙卡集滿（ui/Celebrate.tsx，遊戲在慶祝中）。
+//   每個外框先確認 .stage-top 真的有（或真的沒有），不然算一個問題。
 // 示範的手（.demo-hand）在 T-177 的規則裡不量（本來就要指著東西）；這裡把手當成「框」：
 // 可以蓋在它指的那一個東西上，不能壓到別的按鈕、字、返回鍵、陪玩小字，也不能超出畫面。
 // 挑貼紙的豆豆（.pk-host）也當成框，規則跟課裡的主持恐龍一樣（名字開頭是「主持恐龍」：站在地上，腳本來就在畫面外）。
@@ -60,49 +63,54 @@ const EGG_LINES = ['stk.did.', 'stk.egg.tap', 'stk.pick.another']
 const CHOOSE_LINES = ['stk.did.', 'stk.egg.open', 'stk.art.', 'stk.pick.again', 'stk.pick.idle.']
 
 /** 每個畫面：一個新的瀏覽器分頁（本機資料庫是空的），照順序做動作、量；say：量完再說最寬的幾句，每句量一次 */
+/** 最後一堂下課（name：外框的名字，放在每個樣子前面） */
+const playSteps = (name) => [
+  { name: `${name}-最後一堂下課-手指著大門`, act: async (p) => (await p.waitForSelector('.lb-hand .demo-hand', { timeout: 15_000 }), sleep(500)) },
+  { name: `${name}-最後一堂下課-大門`, act: async (p) => (await p.waitForSelector('.lb-hand', { state: 'detached', timeout: 15_000 }), sleep(300)) },
+]
+/** 敲恐龍蛋 → 蛋裡 3 張 → 選了一張 */
+const eggSteps = (name) => [
+  { name: `${name}-敲恐龍蛋-手來示範`, say: EGG_LINES, act: async (p) => (await p.waitForSelector('.pk-egg .pk-hand .demo-hand', { timeout: 15_000 }), sleep(400)) },
+  {
+    name: `${name}-敲恐龍蛋-敲兩下`,
+    act: async (p) => {
+      await p.waitForSelector('.pk-egg .pk-hand', { state: 'detached', timeout: 15_000 })
+      await tap(p, '.pk-egg')
+      await sleep(300)
+      await tap(p, '.pk-egg')
+      await p.waitForSelector('.pk-egg[data-egg="2"]', { timeout: 5000 })
+      await sleep(500)
+    },
+  },
+  {
+    name: `${name}-蛋裡3張-手示範`,
+    act: async (p) => {
+      await tap(p, '.pk-egg')
+      await p.waitForSelector('.pk-opt .pk-hand .demo-hand', { timeout: 15_000 })
+      await sleep(400)
+    },
+  },
+  {
+    name: `${name}-蛋裡3張-選了一張`,
+    say: CHOOSE_LINES,
+    act: async (p) => {
+      await p.waitForSelector('.pk-opt .pk-hand', { state: 'detached', timeout: 15_000 })
+      await tap(p, '.pk-opt')
+      await p.waitForSelector('.pk-btn.is-ok', { timeout: 5000 })
+      await sleep(1200)
+    },
+  },
+]
+
+/** 每個畫面：一個新的瀏覽器分頁（本機資料庫是空的），照順序做動作、量；say：量完再說最寬的幾句，每句量一次；top：應不應該有 .stage-top */
 const SCENES = [
-  {
-    s: 'play',
-    steps: [
-      { name: '最後一堂下課-手指著大門', act: async (p) => (await p.waitForSelector('.lb-hand .demo-hand', { timeout: 15_000 }), sleep(500)) },
-      { name: '最後一堂下課-大門', act: async (p) => (await p.waitForSelector('.lb-hand', { state: 'detached', timeout: 15_000 }), sleep(300)) },
-    ],
-  },
-  {
-    s: 'egg',
-    steps: [
-      { name: '敲恐龍蛋-手來示範', say: EGG_LINES, act: async (p) => (await p.waitForSelector('.pk-egg .pk-hand .demo-hand', { timeout: 15_000 }), sleep(400)) },
-      {
-        name: '敲恐龍蛋-敲兩下',
-        act: async (p) => {
-          await p.waitForSelector('.pk-egg .pk-hand', { state: 'detached', timeout: 15_000 })
-          await tap(p, '.pk-egg')
-          await sleep(300)
-          await tap(p, '.pk-egg')
-          await p.waitForSelector('.pk-egg[data-egg="2"]', { timeout: 5000 })
-          await sleep(500)
-        },
-      },
-      {
-        name: '蛋裡3張-手示範',
-        act: async (p) => {
-          await tap(p, '.pk-egg')
-          await p.waitForSelector('.pk-opt .pk-hand .demo-hand', { timeout: 15_000 })
-          await sleep(400)
-        },
-      },
-      {
-        name: '蛋裡3張-選了一張',
-        say: CHOOSE_LINES,
-        act: async (p) => {
-          await p.waitForSelector('.pk-opt .pk-hand', { state: 'detached', timeout: 15_000 })
-          await tap(p, '.pk-opt')
-          await p.waitForSelector('.pk-btn.is-ok', { timeout: 5000 })
-          await sleep(1200)
-        },
-      },
-    ],
-  },
+  { s: 'play', top: false, steps: playSteps('英文課') },
+  { s: 'play-math', top: true, steps: playSteps('數學課') },
+  { s: 'play-zh', top: true, steps: playSteps('中文課') },
+  { s: 'egg', top: false, steps: eggSteps('英文課') },
+  { s: 'egg-math', top: true, steps: eggSteps('數學課') },
+  { s: 'egg-zh', top: true, steps: eggSteps('中文課') },
+  { s: 'egg-cheer', top: true, steps: eggSteps('貼紙卡集滿') },
   { s: 'maze-size', steps: [{ name: '迷宮選大小', act: async (p) => (await p.waitForSelector('[data-maze-size] [data-size="big"]', { timeout: 15_000 }), sleep(800)) }] },
   { s: 'pick', steps: [{ name: '遊戲角選單', act: async (p) => (await p.waitForSelector('[data-logic-pick] [data-pick]', { timeout: 15_000 }), sleep(1200)) }] },
   { s: 'pick-hand', steps: [{ name: '遊戲角選單-新的一張有手', act: async (p) => (await p.waitForSelector('.lg-pick-hand .demo-hand', { timeout: 20_000 }), sleep(400)) }] },
@@ -129,6 +137,10 @@ try {
     page.on('pageerror', (e) => errs.push(String(e)))
     await page.goto(`${base}?s=${sc.s}`, { timeout: 180_000 })
     await page.waitForFunction(() => document.body.dataset.ready === '1', null, { timeout: 120_000 })
+    if (sc.top != null) {
+      const has = await page.evaluate(() => !!document.querySelector('.stage-top'))
+      if (has !== sc.top) missing.push(`${sc.s}：外框應該${sc.top ? '有' : '沒有'} .stage-top，實際${has ? '有' : '沒有'}`)
+    }
     for (const st of sc.steps) {
       try {
         await st.act(page)
