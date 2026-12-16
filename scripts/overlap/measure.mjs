@@ -10,6 +10,8 @@
 //     內容和內容不能疊（互相包含的不算）；字不能被不是自己祖先的按鈕蓋住。
 // 示範用的手（.demo-hand，不在下一步按鈕裡的）本來就是要指著東西，不算。
 // 外框超出畫面（只看框和內容）也算問題。
+// 內容和字只算看得到的部分（T-189）：放在會捲動、會裁切的容器裡（overflow 不是 visible），捲到外面被裁掉的不算
+// （貼貼樂的口袋一排貼紙左右捲，捲到右邊外面的貼紙看不到，不會跟旁邊的場景鍵疊在一起）。
 //
 // 用法：await page.evaluate(measureOverlap, { root?: '選擇器', ignore?: ['選擇器'] })，回傳 { boxes, problems }。
 // 這個函式會被序列化送進瀏覽器：裡面不能用外面的變數。
@@ -50,6 +52,20 @@ export function measureOverlap(opts = {}) {
   const R = (r, grow = 0) => ({ left: r.left - grow, top: r.top - grow, right: r.right + grow, bottom: r.bottom + grow })
   const area = (r) => Math.max(0, r.right - r.left) * Math.max(0, r.bottom - r.top)
   const inter = (a, b) => ({ left: Math.max(a.left, b.left), top: Math.max(a.top, b.top), right: Math.min(a.right, b.right), bottom: Math.min(a.bottom, b.bottom) })
+  /** 被會裁切的祖先（overflow 不是 visible）裁掉以後還看得到的部分；整個被裁掉回傳 null */
+  const clipped = (el, r) => {
+    let out = r
+    for (let e = el.parentElement; e && e !== document.documentElement; e = e.parentElement) {
+      const cs = getComputedStyle(e)
+      const cx = cs.overflowX !== 'visible'
+      const cy = cs.overflowY !== 'visible'
+      if (!cx && !cy) continue
+      const b = e.getBoundingClientRect()
+      out = { left: cx ? Math.max(out.left, b.left) : out.left, right: cx ? Math.min(out.right, b.right) : out.right, top: cy ? Math.max(out.top, b.top) : out.top, bottom: cy ? Math.min(out.bottom, b.bottom) : out.bottom }
+      if (out.right - out.left <= 1 || out.bottom - out.top <= 1) return null
+    }
+    return out
+  }
   const hit = (a, b) => {
     const i = inter(a, b)
     return i.right - i.left > TOL && i.bottom - i.top > TOL
@@ -70,7 +86,8 @@ export function measureOverlap(opts = {}) {
         if (r.width <= 1 || r.height <= 1) continue
         const mid = (r.top + r.bottom) / 2
         const h = fs && r.height > fs ? fs : r.height
-        out.push({ r: { left: r.left, right: r.right, top: mid - h / 2, bottom: mid + h / 2 }, host: p, text: n.textContent.trim().slice(0, 12) })
+        const c = clipped(p, { left: r.left, right: r.right, top: mid - h / 2, bottom: mid + h / 2 })
+        if (c) out.push({ r: c, host: p, text: n.textContent.trim().slice(0, 12) })
       }
     }
     return out
@@ -138,8 +155,8 @@ export function measureOverlap(opts = {}) {
         const cs = getComputedStyle(el)
         if (cs.pointerEvents === 'none' && /rgba\(0, 0, 0, 0\)|transparent/.test(cs.backgroundColor) && cs.borderStyle === 'none') continue
       }
-      const r = R(el.getBoundingClientRect())
-      if (r.right - r.left < 6 || r.bottom - r.top < 6) continue
+      const r = clipped(el, R(el.getBoundingClientRect()))
+      if (!r || r.right - r.left < 6 || r.bottom - r.top < 6) continue
       used.add(el)
       content.push({ kind: 'content', name: label(el), el, r })
     }

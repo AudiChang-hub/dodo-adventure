@@ -4,6 +4,9 @@
 // 課裡還沒做完、大箭頭還沒出來的時候，也量「大箭頭出來會占的地方」（假的箭頭，報告寫「做完才出來」）。
 // 量到的問題 1.5 秒後再量一次，還在才算（轉場、動畫途中的不算）。
 //
+// T-189 補上：首頁（遊戲角開著、上鎖）、晚安、家長區入口（按住右上角 3 秒出來的家長確認）、遊戲角的挖恐龍化石、
+// 積木自由蓋蓋完的恐龍推倒塔、貼紙本的貼貼樂。
+//
 // 用法：node scripts/overlap-audit.mjs [--out DIR] [--only 名稱,名稱] [--phone] [--jobs 3]
 //   --phone：手機直式 390×844（只要求不跑版：只看超出畫面、框疊在一起，報告另外列）
 // 自己開 vite（埠 OVERLAP_AUDIT_PORT，預設 4614）；不進 npm run verify（要跑十幾分鐘）。
@@ -119,6 +122,34 @@ const SCENES = [
   { name: '畫畫-自由畫畫', go: { name: 'play', game: 'd-free', station: 'draw' }, m: { together: [['.draw-paper-btn', 'canvas']] }, ms: 20_000, still: true },
   { name: '畫畫-著色本選圖', go: { name: 'coloring' }, m: { root: '.screen' }, ms: 6_000, still: true },
   { name: '畫畫-著色本', go: { name: 'coloring' }, pick: '.coloring-pick button, [data-coloring-pic]', m: {}, ms: 20_000, still: true },
+  // ── T-189 補上的畫面
+  // 挖恐龍化石：挖開每一塊骨頭（沙是一整張畫布）→ 骨頭飛去拼成恐龍 → 再挖一次／回首頁
+  { name: '遊戲-挖恐龍化石', go: { name: 'logic-play', game: 'fossil' }, m: { content: 'button, [role=button], .tile, canvas, .fs-thumb, [data-content]' }, ms: 150_000, until: (s) => s.rest },
+  // 恐龍推倒塔：積木選「自由蓋」、蓋 6 塊、按完成 → 拍照 → 恐龍走進來等他點 → 倒下來 → 再蓋一個／回首頁。
+  // 推倒塔的時候積木交給 ToppleStage 畫（.tp-brick），倒下來疊在一起、疊在底板上本來就會疊
+  {
+    name: '遊戲-積木自由蓋-恐龍推倒塔',
+    go: { name: 'logic-play', game: 'blocks' },
+    kv: { 'blocks.topple': { recent: [], lastSurprise: true, rounds: 3 } },
+    mode: 'topple',
+    m: { together: [['.tp-brick', '.tp-brick'], ['.bk-brick', '.bk-brick']] },
+    ms: 150_000,
+    until: (s) => s.rest,
+  },
+  // 貼貼樂：口袋裡 8 張貼紙，拖 4 張到場景上，再換一個場景（貼紙可以疊貼，貼上去的疊在一起、疊在場景上本來就會疊）
+  {
+    name: '貼紙本-貼貼樂',
+    go: { name: 'stickers' },
+    kv: { stickerPlay: null, achieve: '@stickers' },
+    mode: 'sticker',
+    m: { root: '.screen', chrome: [{ name: '主持恐龍', sel: '.sb-host svg' }], ignore: ['.sp-demo'], together: [['[data-placed]', '[data-placed]'], ['[data-placed]', '.sp-scene-art'], ['[data-placed]', '.sp-scene']] },
+    ms: 90_000,
+  },
+  { name: '首頁-遊戲角開著', go: { name: 'home' }, m: { root: '.screen' }, ms: 8_000, still: true },
+  { name: '首頁-遊戲角上鎖', go: { name: 'home' }, settings: { freePlay: 'after' }, m: { root: '.screen' }, ms: 8_000, still: true },
+  { name: '晚安', go: { name: 'bedtime' }, m: { root: '.screen' }, ms: 8_000, still: true },
+  // 家長區入口：首頁右上角按住 3 秒，出來家長確認（兩位數加法的鍵盤）
+  { name: '家長區入口-家長確認', go: { name: 'home' }, hold: '.parent-corner', m: { root: '.gate' }, ms: 15_000, still: true },
 ].filter((s) => !only || only.some((o) => s.name.includes(o)))
 
 // ── 在瀏覽器裡跑的：這個畫面的樣子（換了沒）、下一步要點哪裡 ─────────────────
@@ -141,11 +172,13 @@ function signature() {
   const phase = document.querySelector('[data-phase]')?.getAttribute('data-phase') ?? null
   // 下課（晚安道別）、回到首頁：這一個情境做完了
   const end = !!document.querySelector('.lesson-bye, .screen.home')
-  return { sig: `${h}:${document.querySelector('.next-step') ? 'N' : ''}`, phase, end, scenes: document.querySelectorAll('.scene').length }
+  // 遊戲角一局玩完、停在「再…一次／回首頁」（DoneChoices）
+  const rest = !!document.querySelector('.is-resting [data-next="again"]')
+  return { sig: `${h}:${document.querySelector('.next-step') ? 'N' : ''}`, phase, end, rest, scenes: document.querySelectorAll('.scene').length }
 }
 
-/** 下一步：回傳要點的點（或要描的線），點不到的時候 null */
-function nextMove() {
+/** 下一步：回傳要點的點（或要描的線），點不到的時候 null；mode：情境自己的玩法（topple、sticker），stop：這個情境玩完了 */
+function nextMove(mode) {
   const W = innerWidth
   const H = innerHeight
   const shown = (el) => {
@@ -175,6 +208,69 @@ function nextMove() {
   // 大箭頭
   const nx = first('.next-step', '下一步')
   if (nx) return nx
+  // 恐龍推倒塔：自由蓋、蓋 6 塊（點托盤的積木、再點底板）、按完成、點恐龍
+  if (mode === 'topple') {
+    const free = first('[data-blocks-pick] [data-pick="free"]', '自由蓋')
+    if (free) return free
+    const fr = document.querySelector('[data-logic-game="blocks-free"]')
+    if (fr && !fr.getAttribute('data-done') && !document.querySelector('[data-topple]')) {
+      const n = Number(fr.getAttribute('data-bricks'))
+      if (n < 6) {
+        const shapes = ['brick-2', 'brick-3', 'brick-1', 'brick-2', 'round-1', 'brick-4']
+        const sh = shown(document.querySelector(`[data-shape="${shapes[n]}"]`)) ?? shown(document.querySelector('[data-shape]'))
+        const p = document.querySelector('.bk-free .bk-play')?.getBoundingClientRect()
+        const chk = document.querySelector('.bk-free [aria-label="完成"]')?.getBoundingClientRect()
+        if (sh && p) {
+          const portrait = p.height > p.width * 1.05
+          const right = portrait || !chk ? p.right - 20 : chk.left - 20
+          const y = portrait && chk ? chk.top - 40 : p.top + p.height * 0.5
+          return { kind: 'taps', pts: [sh, { x: p.left + (right - p.left) * (n % 2 ? 0.55 : 0.3), y }], label: '放積木' }
+        }
+      }
+      const done = first('.bk-free [aria-label="完成"]', '完成')
+      if (done) return done
+    }
+    if (document.querySelector('[data-topple="ready"]')) return first('[data-topple-dino]', '點恐龍')
+    return null
+  }
+  // 貼貼樂：口袋的貼紙拖 4 張到場景上，再換一個場景，就玩完了
+  if (mode === 'sticker') {
+    const sc = document.querySelector('.sp-scene')?.getBoundingClientRect()
+    const placed = document.querySelectorAll('[data-placed]').length
+    const from = [...document.querySelectorAll('[data-pocket]')].map(shown).find(Boolean)
+    if (sc && from && placed < 4) {
+      const [fx, fy] = [[0.25, 0.35], [0.62, 0.3], [0.42, 0.68], [0.8, 0.62]][placed]
+      const to = { x: sc.left + sc.width * fx, y: sc.top + sc.height * fy }
+      // 先往上拿起來（口袋往旁邊拖是捲口袋，screens/sticker-play.ts 的 pocketGesture），再拖到場景上
+      const up = { x: from.x, y: from.y - 70 }
+      const line = (a, b, n) => Array.from({ length: n }, (_, i) => ({ x: a.x + ((b.x - a.x) * (i + 1)) / n, y: a.y + ((b.y - a.y) * (i + 1)) / n }))
+      return { kind: 'drag', pts: [from, ...line(from, up, 5), ...line(up, to, 12)], label: '貼一張' }
+    }
+    if (placed >= 4 && !document.querySelector('.sticker-play[data-t189-switched]')) {
+      const t = first('.sp-thumb:not(.is-on)', '換場景')
+      if (t) {
+        document.querySelector('.sticker-play')?.setAttribute('data-t189-switched', '1')
+        return t
+      }
+    }
+    return document.querySelector('.sticker-play[data-t189-switched]') ? { kind: 'stop' } : null
+  }
+  // 挖恐龍化石：在還沒挖出來的骨頭上來回刷（沙是一整張畫布，骨頭在底下）
+  {
+    const it = [...document.querySelectorAll('[data-logic-game="fossil"] [data-item]')].find((e) => e.getAttribute('data-state') !== '2')
+    if (it) {
+      const r = it.getBoundingClientRect()
+      if (r.width > 4 && r.bottom > 0 && r.top < H) {
+        const pts = []
+        for (let k = 0; k <= 4; k++)
+          for (let j = 0; j <= 6; j++) {
+            const f = k % 2 ? 1 - j / 6 : j / 6
+            pts.push({ x: r.left + r.width * (0.1 + 0.8 * f), y: r.top + r.height * (0.15 + 0.175 * k) })
+          }
+        return { kind: 'drag', pts, label: '挖' }
+      }
+    }
+  }
   // 中文課：給大人的（開始念、下一行、去選圖）、課本的圖
   const zh =
     first('.zh-intro .zh-go', '開始念') ??
@@ -299,7 +395,7 @@ async function open(browser, s) {
   }, s.local ?? {})
   await page.goto(`http://localhost:${PORT}/dodo-adventure/`)
   await page.waitForSelector('.scene', { timeout: 120_000 })
-  await page.evaluate(async (kv) => {
+  await page.evaluate(async ({ kv, settings }) => {
     const d = new Date()
     const today = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
     const fix = (v) => JSON.parse(JSON.stringify(v).replaceAll('"@today"', JSON.stringify(today)))
@@ -309,8 +405,17 @@ async function open(browser, s) {
       rq.onsuccess = () => {
         const tx = rq.result.transaction('kv', 'readwrite')
         const st = tx.objectStore('kv')
-        st.put({ key: 'settings', value: { freePlay: 'always', eyeBreakEvery: 60, dailyMinutes: 120, defaultsV: 5 } })
-        for (const [key, value] of Object.entries(kv)) st.put({ key, value: fix(value) })
+        st.put({ key: 'settings', value: { freePlay: 'always', eyeBreakEvery: 60, dailyMinutes: 120, defaultsV: 5, ...settings } })
+        for (const [key, value] of Object.entries(kv)) {
+          if (value === null) st.delete(key)
+          // 貼紙本：口袋裡 8 張貼紙（跟 scripts/sticker-play-shots.mjs 一樣的舊資料）
+          else if (value === '@stickers') {
+            const arts = ['t-rex', 'rocket', 'lion', 'strawberry', 'rainbow', 'dolphin', 'fire-engine', 'teddy-bear']
+            const t0 = Date.now() - arts.length * 3_600_000
+            const log = arts.map((art, i) => ({ id: `stk-test-${i}`, ts: t0 + i * 3_600_000, date: '2026-11-01', kind: 'sticker', art, seed: 500 + i * 13, why: { round: 1, learn: 0, fix: 0, level: 0 } }))
+            st.put({ key, value: { v: 2, best: {}, fixes: 0, picks: [], card: { stars: 0, why: { round: 0, learn: 0, fix: 0, level: 0 }, feature: { art: 't-rex', seed: 1 } }, log, seen: log.map((m) => m.id), since: 0 } })
+          } else st.put({ key, value: fix(value) })
+        }
         tx.oncomplete = () => {
           rq.result.close()
           res()
@@ -318,7 +423,7 @@ async function open(browser, s) {
         tx.onerror = () => rej(tx.error)
       }
     })
-  }, s.kv ?? {})
+  }, { kv: s.kv ?? {}, settings: s.settings ?? {} })
   await page.reload()
   await page.waitForSelector('.screen.home', { timeout: 60_000 })
   await page.waitForFunction(() => typeof window.__go === 'function', null, { timeout: 30_000 })
@@ -369,6 +474,20 @@ async function run(browser, s) {
     }, s.pick)
     if (p) await tap(cdp, p)
   }
+  // 按住（家長區入口：右上角按住 3 秒）
+  if (s.hold) {
+    await sleep(1500)
+    const p = await page.evaluate((sel) => {
+      const r = document.querySelector(sel)?.getBoundingClientRect()
+      return r ? { x: r.left + r.width / 2, y: r.top + r.height / 2 } : null
+    }, s.hold)
+    if (p) {
+      await touch(cdp, 'touchStart', [p])
+      await sleep(3600)
+      await touch(cdp, 'touchEnd', [])
+      await sleep(900)
+    } else log.push(`找不到要按住的 ${s.hold}`)
+  }
   while (Date.now() < end && n < 60) {
     let st
     try {
@@ -383,7 +502,8 @@ async function run(browser, s) {
       last = st.sig
     }
     // 下課（晚安道別）、回到首頁：不量（課的畫面在遮罩後面），這一個情境做完了
-    if (stable >= 2 && st.end) break
+    // （要量的就是首頁、家長確認的情境不算）
+    if (stable >= 2 && st.end && s.go.name !== 'home') break
     if (stable >= 2 && !seen.has(st.sig)) {
       seen.add(st.sig)
       await page.evaluate(() => document.fonts.ready)
@@ -404,7 +524,9 @@ async function run(browser, s) {
     }
     if (s.still && n >= 1) break
     if (stable >= 2) {
-      const mv = await page.evaluate(nextMove).catch(() => null)
+      const mv = await page.evaluate(nextMove, s.mode ?? null).catch(() => null)
+      if (mv?.kind === 'stop') break
+      if (process.env.OVERLAP_DEBUG) log.push(`  動作：${mv ? `${mv.label ?? mv.kind}（${mv.pts?.length ?? 0} 點）` : '沒有可以點的'}`)
       if (mv) {
         stuck = 0
         if (mv.kind === 'drag') await drag(cdp, mv.pts)
