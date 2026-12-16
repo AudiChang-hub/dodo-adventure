@@ -3,7 +3,7 @@ import { motion } from 'motion/react'
 import { HomeIcon } from '../Shell'
 import { Hand } from '../Demo'
 import { say, sfx } from '../../lib/audio'
-import { useTaps } from '../../ui/tap'
+import { LEAVE_TAP, useTaps } from '../../ui/tap'
 
 /** 停在作品上：說完以後多久沒選，豆豆再說一次（只再說一次，不一直唸） */
 const AGAIN_MS = 9000
@@ -107,10 +107,14 @@ export function DoneChoices({ again, againArt, againLabel, line, home, poke }: {
         animate={{ scale: 1, opacity: 1 }}
         transition={{ type: 'spring', stiffness: 260, damping: 20, delay: 0.35 }}
         whileTap={{ scale: 0.92 }}
-        {...tap('home', () => {
-          sfx.tap()
-          home()
-        })}
+        {...tap(
+          'home',
+          () => {
+            sfx.tap()
+            home()
+          },
+          LEAVE_TAP,
+        )}
       >
         <HomeIcon />
       </motion.button>

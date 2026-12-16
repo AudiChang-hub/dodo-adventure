@@ -3,7 +3,7 @@ import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { Dino } from '../art/Dino'
 import { Hand } from '../games/Demo'
 import { HomeIcon } from '../games/Shell'
-import { useTaps } from '../ui/tap'
+import { LEAVE_TAP, useTaps } from '../ui/tap'
 import { isSpeaking, say, sfx } from '../lib/audio'
 import { wait } from '../games/lines'
 import { Sparkles } from '../ui/Sparkles'
@@ -384,7 +384,7 @@ function LessonNight({ host, timeUp = false, onDone, onAsleep }: { host: Speaker
             animate={{ scale: 1, opacity: 1 }}
             transition={{ type: 'spring', stiffness: 260, damping: 20, delay: HOME_IN_S }}
             whileTap={{ scale: 0.92 }}
-            {...tap('home', finish)}
+            {...tap('home', finish, LEAVE_TAP)}
           >
             {timeUp ? <BedIcon /> : <HomeIcon />}
             <AnimatePresence>
