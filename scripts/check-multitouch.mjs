@@ -14,6 +14,7 @@
 //
 // 每個畫面都做 6 種（3 指同按、手掌、4 指一起滑、系統接走、單指點的對照、畫面中間 5 指亂按）；
 // 數學課、迷宮、玩完回首頁鍵、貼貼樂（返回鍵、小房子各種寫法的代表）做全部。--full：每個畫面都做全部。
+// 英文課、數學課用 localStorage 的 dodo:toy=off 走原本的開場；請他去拿玩具的開場（T-194）另外是「英文課拿玩具」「數學課拿玩具」兩項（T-198）。
 //
 // 用法：node scripts/check-multitouch.mjs [--full] [--only 畫面名,…] [--verbose]
 // 結果最後一行：「共 N 項（對照組 …，沒回去 K 項），跳出去 M 項」；M、K 有一個不是 0 就以 1 結束（npm run verify 的「多指不跳出去」）。
@@ -62,11 +63,16 @@ for (let i = 0; ; i++) {
 // ── 畫面 ────────────────────────────────────────────────
 // route：怎麼進去；enter：進去之後還要點什麼（積木要先選自由蓋／照圖蓋）；
 // sig：「還在這裡」的樣子（路由＋遊戲自己的那一層），往上跳了就會變
+/** 不請他去拿玩具，照原本的開場走（src/lessons/toy/plan.ts 的 toyOff） */
+const TOY_OFF = { 'dodo:toy': 'off' }
 const SCREENS = [
   { name: '首頁', route: { name: 'home' } },
-  { name: '英文課', route: { name: 'lesson', subject: 'english' } },
+  // 英文課、數學課：原本的開場（localStorage 的 dodo:toy=off，T-198）；拿玩具的開場另外各一項（T-194，每次都開新的分頁，當天第一堂才會請）
+  { name: '英文課', route: { name: 'lesson', subject: 'english' }, local: TOY_OFF, lesson: '.en-lesson' },
+  { name: '英文課拿玩具', route: { name: 'lesson', subject: 'english' }, toy: true },
   { name: '中文課', route: { name: 'lesson', subject: 'chinese' } },
-  { name: '數學課', route: { name: 'lesson', subject: 'math' }, all: true },
+  { name: '數學課', route: { name: 'lesson', subject: 'math' }, all: true, local: TOY_OFF, lesson: '.ma-lesson' },
+  { name: '數學課拿玩具', route: { name: 'lesson', subject: 'math' }, toy: true },
   { name: '遊戲角選單', route: { name: 'logic' } },
   { name: '迷宮', route: { name: 'logic-play', game: 'maze' }, all: true },
   { name: '翻翻牌', route: { name: 'logic-play', game: 'memory' } },
@@ -91,10 +97,13 @@ const note = (screen, op, ok, why, info = false, setup = false) => {
   if (verbose || !ok || info) console.log(`${info ? '說明' : setup ? '出錯' : !ok ? (tap ? '不回' : '跳出') : tap ? '回去' : '留住'}  ${screen}｜${op}${why ? '：' + why : ''}`)
 }
 
-/** 開一個乾淨的分頁：遊戲角一直開著、不限時 */
-async function newPage() {
+/** 開一個乾淨的分頁：遊戲角一直開著、不限時；local 是先寫好的 localStorage */
+async function newPage(local = {}) {
   const ctx = await browser.newContext({ viewport: VIEWPORT, hasTouch: true, isMobile: false, serviceWorkers: 'block', locale: 'zh-TW', timezoneId: 'Asia/Taipei' })
   const page = await ctx.newPage()
+  await page.addInitScript((local) => {
+    for (const [k, v] of Object.entries(local)) localStorage.setItem(k, v)
+  }, local)
   await page.goto(base)
   await page.waitForSelector('.scene', { timeout: 120_000 })
   await page.evaluate(async () => {
@@ -157,6 +166,16 @@ const blankPoint = (page) =>
 async function enter(t, s) {
   await t.page.evaluate((r) => window.__go(r), s.route)
   await sleep(1600)
+  if (s.toy) {
+    // 拿玩具的開場：恐龍請他去拿玩具（當天第一堂從頭上才會請）
+    if (!(await t.page.waitForSelector('[data-toy-ask]', { timeout: 15_000 }).catch(() => null))) return '沒有出現拿玩具的開場'
+  }
+  if (s.lesson) {
+    // 原本的開場：課出來了、沒有請他去拿玩具
+    if (!(await t.page.waitForSelector(s.lesson, { timeout: 15_000 }).catch(() => null))) return '課沒有出來'
+    await sleep(400)
+    if (await t.page.$('[data-toy-ask]')) return '出現拿玩具的開場（應該是原本的開場）'
+  }
   if (s.pick) {
     const p = await t.page.waitForSelector(`[data-blocks-pick] [data-pick="${s.pick}"]`, { timeout: 15_000 }).catch(() => null)
     if (!p) return '找不到積木的選項'
@@ -496,7 +515,12 @@ for (const s of SCREENS) {
       const same = !!cur && cur.route === home.route && cur.game === home.game && cur.pick === home.pick
       if (same) k = await navKey(t.page, s.key)
       if (!same || (op.needsKey && !k)) {
-        if (!t) t = await newPage()
+        if (t && s.toy) {
+          // 拿玩具的開場一天只請一次：重新進來要開新的分頁（新的一天的資料）
+          await t.ctx.close().catch(() => {})
+          t = null
+        }
+        if (!t) t = await newPage(s.local)
         else {
           await t.page.evaluate(() => window.__go({ name: 'home' }))
           await sleep(700)
