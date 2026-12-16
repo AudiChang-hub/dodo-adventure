@@ -294,3 +294,9 @@
     transition: none;
   }
 }
+
+/* T-184 G4：遊戲角先選小迷宮、大迷宮（版面沿用畫畫入口的 .draw-pick 兩張大卡） */
+.mz-size-card > svg {
+  width: 92%;
+  height: 92%;
+}

@@ -17,11 +17,12 @@ import { go } from '../../lib/nav'
 import { bedtimeIfDue } from '../../lib/session'
 import { useLive } from '../logic/kit'
 import { useTaps } from '../../ui/tap'
-import { MazeAnimal, MazeHarderArt, MazePickArt, Padlock } from './art'
-import { MAZE_COPLAY, MAZE_COPLAY_MODE } from './coplay'
+import { MazeAnimal, MazeHarderArt, MazePickArt, MazeSizeArt, Padlock } from './art'
+import { MAZE_COPLAY } from './coplay'
 import { findKey, gotKey, letterKey, numFindKey, numKey } from './lines'
 import {
   BIG_LEVEL,
+  CORNER_MAZE_MODE,
   DX,
   DY,
   GOALS,
@@ -29,6 +30,8 @@ import {
   MAZE_LEVELS,
   MAZE_MAX,
   afterMaze,
+  afterSmallMaze,
+  asksSize,
   canTake,
   choicesOf,
   decoFor,
@@ -46,6 +49,7 @@ import {
   nextInOrder,
   nextStep,
   readyFor,
+  sizedLevel,
   step,
   targetOf,
   turnsOf,
@@ -56,9 +60,10 @@ import {
   type MazeState,
   type ThemeId,
 } from './plan'
-import { loadMaze, loadMazeLinks, saveMaze } from './progress'
+import { loadMaze, saveMaze } from './progress'
 import { EDGE, OUTLINE, boardLayout, padOf, placeShape, type ShapePart } from './shapes'
 import '../draw/tools.css'
+import '../draw/coloring.css'
 import './maze.css'
 
 /** 新的迷宮剛出來這麼久內點不算（上一個連點的手指，TOUCH-4） */
@@ -101,30 +106,42 @@ const THEME_LOOK: Record<ThemeId, { bg: string; edge: string; path: string; path
 export function Maze() {
   const [maze, setMaze] = useState<MazeData | null>(null)
   const prog = useRef<MazeState | null>(null)
-  /** 數字小路到幾、今天英文課的字母（T-171，進來時讀一次） */
-  const links = useRef<{ numMax: number; letter?: string }>({ numMax: 5 })
+  /** 這一次是小迷宮還是大迷宮（T-184 G4）；null：還在選 */
+  const [size, setSize] = useState<'small' | 'big' | null>(null)
+  /** 進度讀到了（沒讀到前不放大小兩扇門） */
+  const [loaded, setLoaded] = useState(false)
+  const small = useRef(false)
   const [n, setN] = useState(0)
   const [resting, setResting] = useState(false)
+  // 遊戲角只出一般的迷宮（T-184 G2）：不出數字小路、字母迷宮
   const make = (p: MazeState) =>
-    makeMaze(p.level as MazeLevel, { sigs: p.sigs, theme: p.theme, goal: p.goal }, Math.random, {
-      mode: p.mode,
-      numMax: links.current.numMax,
-      letter: links.current.letter,
-      lastLetters: p.letters,
+    makeMaze(sizedLevel(p.level as MazeLevel, small.current), { sigs: p.sigs, theme: p.theme, goal: p.goal }, Math.random, {
+      mode: CORNER_MAZE_MODE,
       // T-180：一般的迷宮輪流出不同外形
       shape: p.shape,
     })
+  const begin = (sz: 'small' | 'big') => {
+    const p = prog.current
+    if (!p) return
+    small.current = sz === 'small'
+    setSize(sz)
+    setResting(false)
+    setMaze(make(p))
+    setN((k) => k + 1)
+  }
   useEffect(() => {
     let on = true
-    void Promise.all([loadMaze(), loadMazeLinks().catch(() => links.current)]).then(([p, l]) => {
+    void loadMaze().then((p) => {
       if (!on || prog.current) return
       prog.current = p
-      links.current = l
-      setMaze(make(p))
+      // 等級跟小迷宮差不多：不問，直接出（G4：一進去就能動手）
+      if (!asksSize(p.level as MazeLevel)) begin('big')
+      setLoaded(true)
     })
     return () => {
       on = false
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
   const again = () => {
     const p = prog.current
@@ -133,18 +150,60 @@ export function Maze() {
     setMaze(make(p))
     setN((k) => k + 1)
   }
-  /** 「難一點」（T-158）：自己往上跳一級，接著出下一個 */
+  /** 「難一點」（T-158）：自己往上跳一級，接著出下一個。小迷宮按「難一點」：換成他自己那一級的大迷宮（等級不動） */
   const harder = () => {
     const p = prog.current
     if (!p) return
+    if (small.current) return begin('big')
     prog.current = harderMaze(p)
     void saveMaze(prog.current)
     again()
   }
+  const asking = loaded && !maze && size === null
   return (
-    <Shell station="logic" mood="idle" onExit={() => go({ name: 'logic' }, { back: true })} hideHost hintText={resting ? MAZE_COPLAY.now : maze && maze.mode !== 'plain' ? MAZE_COPLAY_MODE[maze.mode] : MAZE_COPLAY.play}>
-      {maze && prog.current && <MazeView key={n} maze={maze} prog={prog} onDone={() => setResting(true)} onAgain={again} onHarder={harder} resting={resting} />}
+    <Shell station="logic" mood="idle" onExit={() => go({ name: 'logic' }, { back: true })} hideHost hintText={asking ? MAZE_COPLAY.size : resting ? MAZE_COPLAY.now : MAZE_COPLAY.play}>
+      {asking && <MazeSize onPick={begin} />}
+      {maze && prog.current && <MazeView key={n} maze={maze} small={size === 'small'} prog={prog} onDone={() => setResting(true)} onAgain={again} onHarder={harder} resting={resting} />}
     </Shell>
+  )
+}
+
+/**
+ * 先選小迷宮、大迷宮（T-184，T-181 設計稿 G4）：兩扇大門，只有圖、沒有字。一出來就點得動（不等說完）；豆豆說一句 Small or big?。
+ * 連點、兩根手指同時點兩扇：只照第一下。大迷宮是他自己按「難一點」按到的那一級（照樣記住）；累的晚上可以自己選小的。
+ */
+function MazeSize({ onPick }: { onPick: (sz: 'small' | 'big') => void }) {
+  const tap = useTaps()
+  const picked = useRef(false)
+  useEffect(() => {
+    const t = window.setTimeout(() => void say('mz.size'), 0)
+    return () => clearTimeout(t)
+  }, [])
+  const pick = (sz: 'small' | 'big') => {
+    if (picked.current) return
+    picked.current = true
+    sfx.tap()
+    onPick(sz)
+  }
+  return (
+    <div className="draw-pick mz-size" data-maze-size="">
+      {(['small', 'big'] as const).map((sz, k) => (
+        <motion.button
+          key={sz}
+          type="button"
+          className={`draw-pick-card mz-size-card is-${sz}`}
+          data-size={sz}
+          aria-label={sz === 'small' ? '小迷宮' : '大迷宮'}
+          initial={{ y: 20, opacity: 0 }}
+          animate={{ y: 0, opacity: 1 }}
+          transition={{ type: 'spring', stiffness: 240, damping: 22, delay: k * 0.06 }}
+          whileTap={{ scale: 0.95 }}
+          {...tap(sz, () => pick(sz))}
+        >
+          <MazeSizeArt big={sz === 'big'} />
+        </motion.button>
+      ))}
+    </div>
   )
 }
 
@@ -266,7 +325,7 @@ const Board = memo(function Board({ maze }: { maze: MazeData }) {
 
 type HandState = { x: number; y: number; tap: number } | null
 
-function MazeView({ maze, prog, onDone, onAgain, onHarder, resting }: { maze: MazeData; prog: { current: MazeState | null }; onDone: () => void; onAgain: () => void; onHarder: () => void; resting: boolean }) {
+function MazeView({ maze, small = false, prog, onDone, onAgain, onHarder, resting }: { maze: MazeData; small?: boolean; prog: { current: MazeState | null }; onDone: () => void; onAgain: () => void; onHarder: () => void; resting: boolean }) {
   const { level, cols, rows, start, goal, goalId, dino, extra, items, mode, labels } = maze
   /** 開始、還沒拿完就到終點時說的：鑰匙、星星、數字石頭、字母 */
   const firstLine = extra ? FIRST_LINE[extra] : mode !== 'plain' ? MODE_LINE[mode] : null
@@ -403,7 +462,8 @@ function MazeView({ maze, prog, onDone, onAgain, onHarder, resting }: { maze: Ma
     })
     const p = prog.current
     if (p) {
-      prog.current = afterMaze(p, maze, { date: today(), ok, counted: phase === 'quiz', smooth })
+      // 小迷宮（T-184 G4）：不動他的等級
+      prog.current = (small ? afterSmallMaze : afterMaze)(p, maze, { date: today(), ok, counted: phase === 'quiz', smooth })
       void saveMaze(prog.current)
     }
   }
@@ -683,14 +743,15 @@ function MazeView({ maze, prog, onDone, onAgain, onHarder, resting }: { maze: Ma
     if (!resting) return
     let on = true
     const lv = prog.current?.level ?? MAZE_MAX
-    if (lv >= MAZE_MAX) {
+    // 小迷宮（T-184 G4）：「難一點」是換成他自己那一級的大迷宮
+    if (lv >= MAZE_MAX && !small) {
       setChoicesOn(true)
       return
     }
     setHarderOn(true)
     setHarderSaid(true)
     // 第 10 級以上格子不再變大（T-171）：「難一點」是要找的東西變多
-    void say(lv >= BIG_LEVEL ? 'mz.harder.more' : 'mz.harder').then(() => {
+    void say(lv >= BIG_LEVEL && !small ? 'mz.harder.more' : 'mz.harder').then(() => {
       if (!on) return
       setHarderSaid(false)
       setChoicesOn(true)

@@ -1032,3 +1032,28 @@ export const mazeSmooth = (r: { ok: boolean; ms: number; shortest: number }) => 
 export const demoKind = (level: MazeLevel) => MAZE_LEVELS[level].extra ?? 'plain'
 export const needsDemo = (taught: readonly number[], level: MazeLevel, mode: MazeMode = 'plain', modes: readonly MazeMode[] = []) =>
   mode !== 'plain' ? !modes.includes(mode) : !taught.some((l) => l >= 1 && l <= MAZE_MAX && demoKind(l as MazeLevel) === demoKind(level))
+
+// ── 遊戲角：先選小迷宮、大迷宮（T-184，T-181 設計稿第二節 G2、G4）────────────
+
+/**
+ * 遊戲角只出一般的迷宮（G2：遊戲角回到純玩）。數字小路、字母迷宮的程式和進度留著（mode 照舊輪流記），
+ * 只是遊戲角不出；課裡用的是各課自己的迷宮（english/LetterMaze、math/Path），不受影響。
+ */
+export const CORNER_MAZE_MODE: MazeMode = 'plain'
+
+/** 小迷宮：5×4、兩個岔路（累的晚上自己選小的，G4） */
+export const SMALL_MAZE: MazeLevel = 4
+
+/** 他現在的等級比小迷宮大兩級以上才先問大小（差不多大就直接出他的等級，不多一步） */
+export const asksSize = (level: MazeLevel) => level >= SMALL_MAZE + 2
+
+/** 這一次出哪一級：小迷宮是 SMALL_MAZE（他的等級更小就用他的），大迷宮是他自己的等級 */
+export const sizedLevel = (level: MazeLevel, small: boolean): MazeLevel => (small ? (Math.min(level, SMALL_MAZE) as MazeLevel) : level)
+
+/**
+ * 走完一個小迷宮：記住這個迷宮、換下一個外形，但**不動他的等級**（不升也不降，大迷宮照樣是他自己按到的那一級）。
+ */
+export function afterSmallMaze(s: MazeState, m: Parameters<typeof afterMaze>[1], r: Parameters<typeof afterMaze>[2]): MazeState {
+  const next = afterMaze(s, m, { ...r, counted: false })
+  return { ...next, level: s.level, recent: s.recent }
+}

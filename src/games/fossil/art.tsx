@@ -211,9 +211,12 @@ export const PLACE_LOOK: Record<Place, PlaceLook> = {
 
 // ── 遊戲角選單的卡片：沙堆裡露出恐龍的骨頭，旁邊插著一支小鏟子 ──
 
-export function FossilPickArt() {
+/** dino：選單上今天露出哪一隻的頭骨（T-184 G3，../logic/day-look.ts）；沒給是暴龍 */
+export function FossilPickArt({ dino = FOSSIL_DINOS[0] }: { dino?: FossilDino } = {}) {
   const uid = `fsp${useId().replace(/:/g, '')}`
-  const trex = FOSSIL_DINOS[0]
+  // 頭骨（有 head 的那一塊）放進沙堆左上的框裡：每一隻的頭大小不一樣，照外框縮放
+  const head = Math.max(0, dino.bones.findIndex((b) => b.includes('head')))
+  const hb = boneBox(dino, head)
   return (
     <svg viewBox="0 0 240 200" width="100%" height="100%" aria-hidden="true">
       {/* 後面的沙堆 */}
@@ -227,10 +230,10 @@ export function FossilPickArt() {
         <rect x={-40} y={-9} width={80} height={18} fill={BONE} stroke={BONE_LINE} strokeWidth={4.5} />
         <rect x={-42} y={-6} width={84} height={12} fill={BONE} />
       </g>
-      {/* 暴龍的頭骨：眼窩、牙齒 */}
-      <g transform="translate(-150 34) scale(0.88)">
-        <BoneParts dino={trex} parts={['head']} uid={`${uid}-h`} />
-      </g>
+      {/* 今天那一隻的頭骨：眼窩、牙齒 */}
+      <svg x={22} y={62} width={110} height={96} viewBox={`${hb.x - 4} ${hb.y - 4} ${hb.w + 8} ${hb.h + 8}`} overflow="visible" data-dino={dino.id}>
+        <BoneParts dino={dino} parts={dino.bones[head]} uid={`${uid}-h`} />
+      </svg>
       {/* 前面的沙：蓋住骨頭的下半截 */}
       <path d="M4 178 C30 150 70 140 112 146 C150 152 196 140 236 156 L236 178 Z" fill="#EBC98E" />
       <path d="M4 178 C30 150 70 140 112 146 C150 152 196 140 236 156" fill="none" stroke={INK} strokeWidth={5} strokeLinecap="round" />

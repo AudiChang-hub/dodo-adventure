@@ -38,6 +38,16 @@ export function playGate(runs: readonly LessonRun[], unlock: { date: string } | 
   return why ? { open: true, lit, why } : { open: false, lit }
 }
 
+/**
+ * 這一堂上完，今天三科是不是都上完了（T-184，T-181 設計稿第二節 G1：最後一堂下課改說 Play time!、直接進遊戲角）。
+ * runs：這一堂記上完之前的紀錄；這一堂（subject）當成今天上完了。三科都有就是 true（第四堂、第五堂也是：遊戲角已經開了）。
+ * 只看三堂課，不看家長的「今天先打開」「一直開著」：門檻（playGate）照舊，這裡只決定下課怎麼接過去。
+ */
+export function endsLessons(runs: readonly LessonRun[], subject: GateSubject, day: string): boolean {
+  const { lit } = playGate([...runs, { subject, date: day, start: 0, done: 1 }], null, 'after', day)
+  return GATE_ORDER.every((s) => lit[s])
+}
+
 /** 還沒上完的第一科（點了鎖住的窗，亮這一扇門）；三科都上完是 null */
 export function firstUnlit(g: PlayGate): GateSubject | null {
   return GATE_ORDER.find((s) => !g.lit[s]) ?? null

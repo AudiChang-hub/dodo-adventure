@@ -143,3 +143,16 @@
 .lesson-end-back.is-en {
   top: 18px;
 }
+
+/* T-184 G1：今天最後一堂下課，恐龍旁邊是遊戲角的大門（首頁「遊戲」圓窗的樣子，比房子大一點） */
+.lb-play {
+  width: clamp(180px, 30vmin, 250px);
+}
+.lb-play-art {
+  display: block;
+  width: 70%;
+  aspect-ratio: 240 / 200;
+}
+.lb-play-art > svg {
+  display: block;
+}

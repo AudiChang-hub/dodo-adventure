@@ -94,3 +94,34 @@ export function recommend(history: string[], exclude: Set<string>, feature?: Stk
   }
   return batch
 }
+
+// ── 敲恐龍蛋（T-184，T-181 設計稿 5-3 S2）──────────────────────────────
+
+/** 蛋裡有幾張 */
+export const EGG_OPTIONS = 3
+/** 他最愛的類型：恐龍、車子、動物（家長 2026-10-28 的起始偏好最重的三類） */
+export const FAV_CATS: readonly ArtCat[] = ['dino', 'car', 'animal']
+/** 蛋裡至少幾張是最愛的類型 */
+export const EGG_FAVS = 2
+
+/**
+ * 蛋裡的 3 張（位置已打亂）：至少 2 張是恐龍、車子、動物（照他的偏好權重挑），剩下的照原本的權重隨機。
+ * 主角不重複；集滿卡片時蓋著的那一張（feature）一定在裡面。外框、色票盡量不重複（seedFor）。
+ */
+export function eggOptions(history: string[], feature?: Stk, rnd: Rnd = Math.random): Stk[] {
+  const w = catWeights(history)
+  const cat = new Map(STICKER_ART.map((a) => [a.id, a.cat]))
+  const batch: Stk[] = feature ? [feature] : []
+  const favs = () => batch.filter((b) => FAV_CATS.includes(cat.get(b.art) as ArtCat)).length
+  while (batch.length < EGG_OPTIONS) {
+    const needFav = favs() < EGG_FAVS && EGG_OPTIONS - batch.length <= EGG_FAVS - favs()
+    const from = STICKER_ART.filter((a) => !batch.some((b) => b.art === a.id) && (!needFav || FAV_CATS.includes(a.cat)))
+    const art = weighted(from, (a) => w[a.cat], rnd).id
+    batch.push({ art, seed: seedFor(art, batch, rnd) })
+  }
+  for (let i = batch.length - 1; i > 0; i--) {
+    const j = Math.floor(rnd() * (i + 1))
+    ;[batch[i], batch[j]] = [batch[j], batch[i]]
+  }
+  return batch
+}

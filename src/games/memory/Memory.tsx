@@ -18,11 +18,10 @@ import { MatchIcon, useMatchIcons } from '../match/Icon'
 import { nameKey } from '../match/lines'
 import { MemoryPickArt } from './art'
 import { CardBack } from './backs'
-import { MEMORY_COPLAY, MEMORY_COPLAY_DECK } from './coplay'
+import { MEMORY_COPLAY } from './coplay'
 import { bigKey, littleKey, numSayKey } from './lines'
-import { MEMORY_GAME, afterMemory, faceOf, memoryRound, memorySkill, needsMemoryDemo, okSlips, pairKey, type MemoryDeck, type MemoryLevel, type MemoryRound, type MemoryState } from './plan'
+import { CORNER_MEMORY_DECK, MEMORY_GAME, afterMemory, faceOf, memoryRound, memorySkill, needsMemoryDemo, okSlips, pairKey, type MemoryDeck, type MemoryLevel, type MemoryRound, type MemoryState } from './plan'
 import { loadMemory, saveMemory } from './progress'
-import { loadNumMax } from '../school'
 import { flipFlow } from './turn'
 import '../draw/tools.css'
 import './memory.css'
@@ -85,18 +84,16 @@ export function Memory() {
   const ready = useMatchIcons()
   const [round, setRound] = useState<MemoryRound | null>(null)
   const prog = useRef<MemoryState | null>(null)
-  /** 數字牌到幾（T-171：跟著數學課，進來時讀一次） */
-  const numMax = useRef(5)
   const [n, setN] = useState(0)
   const [resting, setResting] = useState(false)
-  const make = (p: MemoryState) => memoryRound(p.level as MemoryLevel, p, Math.random, { deck: p.deck, numMax: numMax.current })
+  // 遊戲角只出圖的牌組（T-184 G2）：不出 A～H 大寫配小寫、數字配點點
+  const make = (p: MemoryState) => memoryRound(p.level as MemoryLevel, p, Math.random, { deck: CORNER_MEMORY_DECK })
   useEffect(() => {
     if (!ready) return
     let on = true
-    void Promise.all([loadMemory(), loadNumMax()]).then(([p, nm]) => {
+    void loadMemory().then((p) => {
       if (!on || prog.current) return
       prog.current = p
-      numMax.current = nm
       setRound(make(p))
     })
     return () => {
@@ -111,7 +108,7 @@ export function Memory() {
     setN((k) => k + 1)
   }
   return (
-    <Shell station="logic" mood="idle" onExit={() => go({ name: 'logic' }, { back: true })} hideHost hintText={resting ? MEMORY_COPLAY.now : round && round.deck !== 'pics' ? MEMORY_COPLAY_DECK[round.deck] : MEMORY_COPLAY.play}>
+    <Shell station="logic" mood="idle" onExit={() => go({ name: 'logic' }, { back: true })} hideHost hintText={resting ? MEMORY_COPLAY.now : MEMORY_COPLAY.play}>
       {round && prog.current && <MemoryView key={n} round={round} prog={prog} onDone={() => setResting(true)} onAgain={again} resting={resting} />}
     </Shell>
   )

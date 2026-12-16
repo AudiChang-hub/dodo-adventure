@@ -8,6 +8,8 @@ import { OBJ_IDS, THEME_IDS, type PatThemeId } from './pattern-plan'
 
 // 進門
 def('lg.pick.intro', 'dodo', 'Pick a game!')
+// T-184 G3：選單上有新的遊戲（第一次出現在選單上的那一天），手指一下那張卡
+def('lg.pick.new', 'dodo', 'Something new!')
 def('lg.again', 'dodo', 'Play again?')
 
 // ── 豆豆收拾 ──

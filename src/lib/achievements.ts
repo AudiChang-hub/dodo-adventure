@@ -6,7 +6,7 @@ import { game as gameDef } from '../content/games'
 import { FIX_STEPS, artSticker, fixSticker, stickerFor, thingPic, type Pic, type StickerDef } from '../content/stickers'
 import { ACH_COUNT } from '../content/lines-achieve'
 import type { Speaker } from '../content/registry'
-import { featureFor, recommend, type Stk } from './sticker-pick'
+import { eggOptions, featureFor, recommend, type Stk } from './sticker-pick'
 import { afterLesson, type LessonGap } from './lesson-sticker'
 
 /**
@@ -380,6 +380,8 @@ export const nextPick = (): PendingPick | null => store.picks[0] ?? null
 
 /** 一批 6 張（位置已打亂）。seen：這次挑選已經看過的主角（按「再看別的」時先避開） */
 export const pickOptions = (seen: Set<string>, feature?: Stk): Stk[] => recommend(history(), seen, feature)
+/** 敲開恐龍蛋的 3 張（T-184 S2，sticker-pick.ts 的 eggOptions） */
+export const eggPick = (feature?: Stk): Stk[] => eggOptions(history(), feature)
 
 /** 挑好了：貼進貼紙本（用掉最早的那一張待選） */
 export function placeSticker({ art, seed }: Stk): Milestone | null {
