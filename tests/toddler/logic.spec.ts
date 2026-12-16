@@ -217,17 +217,36 @@ test.describe('邏輯遊戲', () => {
       const vw = page.viewportSize()?.width ?? 0
       const vh = page.viewportSize()?.height ?? 0
       const apart = boxes.every((a, i) => boxes.every((b, j) => i === j || a.r <= b.l || b.r <= a.l || a.b <= b.t || b.b <= a.t))
-      c.outcome('三張不重疊、都在畫面裡', apart && boxes.every((x) => x.l >= 0 && x.r <= vw && x.t >= 0 && x.b <= vh), JSON.stringify(boxes))
+      c.outcome('四張不重疊、都在畫面裡', apart && boxes.every((x) => x.l >= 0 && x.r <= vw && x.t >= 0 && x.b <= vh), JSON.stringify(boxes))
       if (info.project.name === 'tab1200') {
-        c.outcome('三張都夠大（≥ 150px）', boxes.every((x) => x.w >= 150), boxes.map((x) => x.w).join(','))
+        c.outcome('四張都夠大（≥ 150px）', boxes.every((x) => x.w >= 150), boxes.map((x) => x.w).join(','))
         // T-179：平板橫向三張排一排、左右置中（不留空格）
-        const row = boxes.every((x) => Math.abs(x.t - boxes[0].t) < 2)
-        const mid = (Math.min(...boxes.map((x) => x.l)) + Math.max(...boxes.map((x) => x.r))) / 2
-        const area = await page.evaluate(() => {
-          const r = document.querySelector('[data-logic-pick]')!.getBoundingClientRect()
-          return (r.left + r.right) / 2
+        // T-186 改成四張 2×2，PM 合併時漏改（T-184 驗收時補上）：四張排 2×2、整組左右置中、每一格都有卡（不留空格）。
+        // 選單區的 --cols／--rows 是 cornerLayout(4) 給的（games/logic/index.tsx）；這裡不 import src（會把整個 App 的型別拉進三歲測試的 tsconfig），
+        // 改成讀它、再量實際排出來的位置，兩個都要是 2×2
+        // 卡片進場有一點往上滑的動畫（只有上下的 transform）：上下用 offsetTop（不含 transform），左右用畫面上的外框
+        const grid = { cols: 2, rows: 2 }
+        const lay = await page.evaluate(() => {
+          const el = document.querySelector<HTMLElement>('[data-logic-pick]')!
+          const area = el.getBoundingClientRect()
+          const cards = [...document.querySelectorAll<HTMLElement>('[data-logic-pick] [data-pick]')].map((e) => {
+            const r = e.getBoundingClientRect()
+            return { x: r.left - area.left, y: e.offsetTop, w: r.width }
+          })
+          return { width: area.width, cards, vars: [el.style.getPropertyValue('--cols'), el.style.getPropertyValue('--rows')].map(Number) }
         })
-        c.outcome('平板橫向三張排一排、置中', row && Math.abs(mid - area) < 2, `三張中心 ${Math.round(mid)}／選單區中心 ${Math.round(area)}`)
+        const near = (vals: number[]) => vals.reduce<number[]>((acc, v) => (acc.some((a) => Math.abs(a - v) < 2) ? acc : [...acc, v]), [])
+        const cols = near(lay.cards.map((x) => x.x))
+        const rows = near(lay.cards.map((x) => x.y))
+        const left = Math.min(...lay.cards.map((x) => x.x))
+        const right = Math.max(...lay.cards.map((x) => x.x + x.w))
+        const centered = Math.abs(left - (lay.width - right)) < 2
+        const full = lay.cards.length === grid.cols * grid.rows
+        c.outcome(
+          `平板橫向四張排 ${grid.cols}×${grid.rows}、置中、不留空格（T-186）`,
+          lay.vars[0] === grid.cols && lay.vars[1] === grid.rows && cols.length === grid.cols && rows.length === grid.rows && centered && full,
+          `cornerLayout 給 ${lay.vars.join('×')}、排成 ${cols.length} 欄 ${rows.length} 列（應該 ${grid.cols}×${grid.rows}）、左邊空 ${Math.round(left)}／右邊空 ${Math.round(lay.width - right)}、${lay.cards.length} 張`,
+        )
       }
       await shot(page, info, '01-選玩法')
       // 連點迷宮：只進一次
