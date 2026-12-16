@@ -371,7 +371,7 @@ export function StickerPicker({ did, onDone }: { did?: string; onDone: () => voi
         )}
       </AnimatePresence>
 
-      {/* 右邊一排按鈕：收下（選了才出現）、再看別的、等一下再選 */}
+      {/* 右邊一排按鈕：收下（選了才出現）、等一下再選（T-184 拿掉「再看別的」） */}
       {phase === 'choose' && (
         <div className="pk-side">
           <AnimatePresence>

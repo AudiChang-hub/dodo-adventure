@@ -301,8 +301,10 @@
   z-index: 1;
   pointer-events: none;
 }
+/* 陪玩小字放在字幕下面（T-184 驗收：字幕在上方正中間、最寬 900px，說 Take your time. Which one do you like? 這種長句時
+   會蓋到右上角的陪玩小字；npm run verify 的「不重疊（遊戲角入口、敲蛋…）」每次都說最寬的那幾句量一次） */
 .pk-hint {
-  top: 22px;
+  top: 112px;
   right: 108px;
 }
 /* 收進貼紙本：中間飛起來的那張，和滑上來的一頁 */

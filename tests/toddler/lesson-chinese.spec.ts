@@ -1746,7 +1746,9 @@ test.describe('中文課', () => {
     }
   })
 
-  test('下課挑貼紙（T-90）：點一下手馬上示範「再點一下」；收進貼紙本後停在那一頁，點大箭頭去晚安道別、點房子才回首頁', async ({ page }, info) => {
+  // T-184 改（PM 同意，產品變更 S2）：下課拿貼紙改成敲恐龍蛋（敲 3 下、蛋裡 3 張），收下後貼紙本那一頁滑上來、自己往下走到晚安道別，
+  // 不再出「下一步」的大箭頭（以前 6 張、要點 .next-step 才到晚安道別）。點一下手馬上示範「再點一下」、點房子才回首頁照舊。
+  test('下課敲恐龍蛋拿貼紙（T-90、T-184）：敲 3 下蛋裡 3 張；點一下手馬上示範「再點一下」；收進貼紙本後自己到晚安道別、點房子才回首頁', async ({ page }, info) => {
     test.skip(!want('lesson-chinese-sticker'))
     test.setTimeout(6 * 60_000)
     const { k, c } = await setup(page, info, '挑貼紙', true)
@@ -1767,6 +1769,9 @@ test.describe('中文課', () => {
           book: !!document.querySelector('.pk-book'),
           home: !!document.querySelector('.pk-home'),
           homeHand: !!document.querySelector('.pk-home-hand'),
+          // T-184：敲了幾下蛋（沒有蛋是 -1）、有沒有出「下一步」的大箭頭
+          egg: Number(document.querySelector('.pk-egg')?.getAttribute('data-egg') ?? -1),
+          next: !!document.querySelector('.next-step'),
         }))
       const until = async (pred: (s: Awaited<ReturnType<typeof pk>>) => boolean, ms: number) => {
         const end = Date.now() + ms
@@ -1777,9 +1782,24 @@ test.describe('中文課', () => {
         }
         return null
       }
-      let s = await until((s) => s.choose && s.opts >= 6, 12_000)
-      c.outcome('下課出現挑貼紙', !!s, s ? `${s.opts} 張` : '沒有出現')
-      if (!s) return void (await c.once('st-none', '困惑', '這一堂指定有貼紙，卻沒有出現挑貼紙', ''))
+      // T-184 改：先出恐龍蛋，敲 3 下才跳出 3 張（以前直接攤開 6 張）
+      let s = await until((s) => s.egg === 0, 12_000)
+      c.outcome('下課出現恐龍蛋', !!s, s ? '' : '沒有出現')
+      if (!s) return void (await c.once('st-none', '困惑', '這一堂指定有貼紙，卻沒有出現恐龍蛋', ''))
+      k.behavior = '敲蛋'
+      // 剛出來 0.5 秒內的點不算（上一個畫面連點的手指）：等一下再敲
+      await k.wait(1000)
+      const cracks: number[] = []
+      for (let i = 0; i < 3; i++) {
+        const egg = (await points(page, '.pk-egg'))[0]
+        if (!egg) break
+        await k.tap(egg, `敲蛋第 ${i + 1} 下`)
+        await k.wait(350)
+        cracks.push((await pk()).egg)
+      }
+      s = await until((s) => s.choose && s.opts === 3, 6000)
+      c.outcome('敲 3 下：蛋裂開、跳出 3 張', !!s && cracks[0] === 1 && cracks[1] === 2, `每下之後 ${JSON.stringify(cracks)}；${s ? `${s.opts} 張` : '6 秒內沒有跳出 3 張'}`)
+      if (!s) return void (await c.once('st-egg', '卡死', '敲了 3 下恐龍蛋，沒有跳出 3 張貼紙', JSON.stringify(cracks)))
       // 等攤開時的示範手做完，點第 3 張一下
       await k.wait(3500)
       const opt = (await points(page, '.pk-opt'))[2]
@@ -1789,18 +1809,24 @@ test.describe('中文課', () => {
       const ms = Date.now() - t0
       c.outcome('點一下：手馬上在那一張示範再點一下', !!s, s ? `${(ms / 1000).toFixed(1)} 秒內出現` : '2.5 秒內沒有出現')
       if (!s) await c.once('st-hand', '困惑', '點了一張貼紙，手沒有馬上示範「再點一下」', '')
-      // 再點同一張：收下 → 貼紙本那一頁，右下角「下一步」的大箭頭（T-118：不再 20 秒自己回首頁）
+      // 再點同一張：收下 → 貼紙本那一頁滑上來 → 自己到晚安道別
+      // T-184 改：不再出「下一步」的大箭頭、不用點（以前停在貼紙本等 .next-step）；一路看有沒有出現箭頭
       await k.wait(1200)
       await k.tap(opt, '再點同一張')
-      const arrow = await page.waitForSelector('.next-step', { timeout: 10_000 }).catch(() => null)
-      s = await pk()
-      c.outcome('收進貼紙本以後：停在那一頁，出現大箭頭', !!arrow && s.book, arrow ? (s.book ? '' : '貼紙本不見了') : '10 秒內沒有出現大箭頭')
-      if (!arrow) return void (await c.once('st-next', '卡死', '貼紙收進本子以後沒有出現「下一步」的大箭頭', ''))
-      // 孩子點大箭頭（boot 的 autoNext）→ 晚安道別；點恐龍 → 睡著 → 房子 → 首頁
+      let book = false
+      let arrow = false
+      let bye = false
+      for (const end = Date.now() + 15_000; Date.now() < end && !bye; ) {
+        const now = await pk()
+        book ||= now.book
+        arrow ||= now.next
+        bye = await page.evaluate(() => !!document.querySelector('.lesson-bye'))
+        if (!bye) await page.waitForTimeout(150)
+      }
       let live = (await snap(page)).live
-      const bye = await page.waitForSelector('.lesson-bye', { timeout: 8000 }).catch(() => null)
-      c.outcome('點大箭頭 → 晚安道別', !!bye, bye ? '' : `停在 ${live}`)
-      if (!bye) return void (await c.once('st-bye', '卡死', '貼紙本點了大箭頭沒有到晚安道別', ''))
+      c.outcome('收進貼紙本以後：那一頁滑上來，不出大箭頭，自己到晚安道別', book && !arrow && bye, `${book ? '' : '沒看到貼紙本、'}${arrow ? '出現了大箭頭、' : ''}${bye ? '' : `15 秒內沒到晚安道別（停在 ${live}）`}`)
+      if (!bye) return void (await c.once('st-bye', '卡死', '貼紙收進本子以後沒有自己到晚安道別', `停在 ${live}`))
+      // 點恐龍 → 睡著 → 房子 → 首頁
       await k.wait(1500)
       const dino = (await points(page, '.lb-host'))[0]
       if (dino) await k.tap(dino, '恐龍')

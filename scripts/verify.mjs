@@ -82,6 +82,15 @@ const CHECKS = [
     },
   },
   {
+    id: 'overlap-corner',
+    name: '不重疊（T-184：平板 1200×786，最後一堂下課的遊戲角大門、敲恐龍蛋（含最寬的字幕）、迷宮選大小、遊戲角選單上的手，手和按鈕、字、返回鍵、陪玩小字、字幕互相不壓到）',
+    cmd: ['node', 'scripts/check-overlap-corner.mjs'],
+    check: (s) => {
+      const m = /共 (\d+) 個畫面，遮擋 (\d+) 個/.exec(s)
+      return { ok: !!m && m[2] === '0', key: m ? `${m[1]} 個畫面、遮擋 ${m[2]} 個` : '沒有結果' }
+    },
+  },
+  {
     id: 'blocks-touch',
     name: '積木對位（T-178：平板 1200×786，遊戲角積木用觸控拖、點、示範：抓的地方跟著手指、照積木對好放手就放進那一格、點那一格靠邊也算、示範的手一路帶著積木）',
     cmd: ['node', 'scripts/check-blocks-touch.mjs'],
