@@ -6,7 +6,7 @@
 //   3. 減少動態：開場的圖、卡片、手都不動
 //   4. 數學排玩具：第一次先示範；排一個點一格、點太多不算錯、最後一格亮了停住等大箭頭；記一筆 explore（點多了幾下）；返回一步回首頁
 //   5. 英文開場：豆豆請，點畫面上的恐龍也能往下（接著認字母）；返回一步回首頁
-//   6. 英文空中畫：豆豆先畫一次、再出「畫好了」；點了等大箭頭；玩一玩只剩 1 題；減少動態時玩具不飛、線直接整個出來
+//   6. 英文空中畫：豆豆先畫一次、再出「畫好了」；點了等大箭頭；玩一玩照舊 2 題（T-198）；減少動態時玩具不飛、線直接整個出來
 //   7. 手機直式：開場、排玩具、空中畫都不超出畫面寬
 // 量遮擋用 scripts/overlap/measure.mjs（T-177 的規則）；另外量「家長入口」（measure 不量它）和示範的手。
 // 用法：node scripts/check-toy.mjs [--shots DIR]。最後一行「共 N 項，不合格 M 項」；不是 0 就以 1 結束。
@@ -352,8 +352,9 @@ try {
     const atts = (await readDb(page, 'attempts')).filter((a) => a.game === 'toy-draw')
     note('記一筆 explore（空中畫 C）', atts.length === 1 && atts[0].phase === 'explore' && atts[0].itemId === 'C', JSON.stringify(atts.map((a) => [a.phase, a.itemId])))
     await tapNext(page)
-    const one = await page.waitForSelector('.en-steps .is-quiz[data-total="1"]', { timeout: 20_000 }).catch(() => null)
-    note('玩一玩少一題（只剩 1 題）', !!one)
+    // T-198：T-197 已經縮成 2 題，用真玩具那一堂不再疊加少一題（以前這裡量「只剩 1 題」）
+    const two = await page.waitForSelector('.en-steps .is-quiz[data-total="2"]', { timeout: 20_000 }).catch(() => null)
+    note('玩一玩照舊 2 題（不跟 T-197 疊加少一題）', !!two)
     note('英文空中畫：沒有頁面錯誤', errs.length === 0, errs.join('；'))
     await ctx.close()
   }

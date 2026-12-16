@@ -7,6 +7,7 @@
 //   - 字幕、家長入口在休息上面（沒被蓋住）；每個樣子量一次遮擋（scripts/overlap/measure.mjs，跟 T-177 同一套規則）
 //   - 記一筆 logic-move（phase explore、哪個動作）；第二次休息換一個動作
 //   - 減少動態：豆豆不動（外框、每一部分的位置都不變）；一般設定下真的在動
+//   - 減少動態：換姿勢（做給他看、變暗、時間到）直接定位，換段後 0～100 毫秒內取樣就跟停好的樣子一樣（T-198）
 //   - 手機直式（390×844）不跑版
 //
 // T-196 推倒塔：你一下、我一下：
@@ -203,6 +204,61 @@ async function eyebreakChecks(browser) {
       return bad
     })
   }
+
+  // 2b. 減少動態：換姿勢那一下直接定位、沒有過渡（T-198）。上面那一項在換姿勢 900 毫秒以後才取樣，抓不到手臂滑過去；
+  //     這裡在每次換段（做給他看、變暗、時間到）的 0～100 毫秒內取樣（50、75、100 毫秒；手臂以前 0.8 秒滑過去，這時候正在半路），
+  //     跟 400、900 毫秒的樣子比，要一模一樣。第一個樣子不取在 50 毫秒以前：motion 直接定位也要等下一個畫格（約 16～33 毫秒）才套上
+  await check('恐龍動一動：減少動態時換姿勢直接定位（六個動作，做給他看、變暗、時間到的 0～100 毫秒內取樣，跟停好的樣子一樣、沒有滑過去）', async () => {
+    const bad = []
+    for (let i = 0; i < 6; i++) {
+      const { ctx, page } = await openApp(browser, { base: appUrl, viewport: TABLET, kv: settings(0.05), local: { 'dodo.eyebreak.turn': String(i), 'dodo.eyebreak.last': '' } })
+      try {
+        await page.emulateMedia({ reducedMotion: 'reduce' })
+        // 換段一發生就開始取樣（頁面裡自己計時，不受 Playwright 來回的延遲影響）
+        await page.addInitScript(() => {
+          const shape = () =>
+            [...document.querySelectorAll('.mv-dodo, .mv-dodo g, .mv-dodo path, .mv-dodo ellipse')].filter((el) => !el.closest('.mv-mouth')).map((el) => {
+              const r = el.getBoundingClientRect()
+              return [r.x, r.y, r.width, r.height].map((v) => Math.round(v * 10) / 10).join(',')
+            }).join(' ')
+          const out = (window.__phaseSamples = {})
+          new MutationObserver(() => {
+            const phase = document.querySelector('.screen.eyebreak')?.getAttribute('data-phase')
+            if (!phase || out[phase] || !['show', 'dim', 'done'].includes(phase)) return
+            const t0 = performance.now()
+            const rec = (out[phase] = [])
+            for (const ms of [50, 75, 100, 400, 900])
+              setTimeout(() => {
+                const on = document.querySelector(`.screen.eyebreak[data-phase="${phase}"] .mv-dodo`)
+                rec.push({ want: ms, at: Math.round(performance.now() - t0), shape: on ? shape() : null })
+              }, ms)
+          }).observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-phase'] })
+        })
+        await page.reload()
+        await page.waitForSelector('.screen.eyebreak[data-phase="show"]', { timeout: 25_000 })
+        const move = await page.getAttribute('.screen.eyebreak', 'data-move')
+        await page.waitForSelector('.screen.eyebreak[data-phase="done"]', { timeout: 30_000 })
+        await sleep(1200)
+        const samples = await page.evaluate(() => window.__phaseSamples)
+        for (const phase of ['show', 'dim', 'done']) {
+          const xs = (samples[phase] ?? []).filter((s) => s.shape !== null)
+          const early = xs.filter((s) => s.want <= 100)
+          if (early.length < 3) {
+            bad.push(`${move}／${phase}：0～100 毫秒內沒取到樣子（${JSON.stringify(samples[phase] ?? null)}）`)
+            continue
+          }
+          const late = early.filter((s) => s.at > 150)
+          if (late.length) bad.push(`${move}／${phase}：取樣太慢（${late.map((s) => `${s.want}→${s.at} 毫秒`).join('、')}），不算數`)
+          const last = xs[xs.length - 1]
+          const moved = xs.filter((s) => s.shape !== last.shape)
+          if (moved.length) bad.push(`減少動態時換姿勢還在滑（${move}／${phase}：${moved.map((s) => `${s.at} 毫秒`).join('、')} 的樣子跟 ${last.at} 毫秒不一樣）`)
+        }
+      } finally {
+        await ctx.close()
+      }
+    }
+    return bad
+  })
 
   // 3. 關閉：不出現
   await check('恐龍動一動：家長區設成關閉（0）就不出現', async () => {

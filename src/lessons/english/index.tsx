@@ -255,7 +255,7 @@ export function EnglishLesson({ onDone }: LessonProps) {
   const [wordAt, setWordAt] = useState(0)
   /**
    * 去拿你的恐龍來（T-194，../toy/plan.ts）：今天第一堂從頭上的課，認字母前先請他拿玩具（asking）；
-   * 玩一玩前面多一段拿著玩具在空中畫今天的字母（toyDone 以前），玩一玩少一題
+   * 玩一玩前面多一段拿著玩具在空中畫今天的字母（toyDone 以前），玩一玩照舊 2 題（T-198，不跟 T-197 疊加少一題）
    */
   const [toy, setToy] = useState<ToyPlan | null>(null)
   const [asking, setAsking] = useState(false)
@@ -283,7 +283,7 @@ export function EnglishLesson({ onDone }: LessonProps) {
       const frame = frameLetters(L, pool)
       const make = makeKind(frame, frame ? await pickVariety<MakeKind>(MAKE_VARIETY, MAKE_KINDS).catch(() => 'maze' as const) : 'maze')
       const style: PlayLook = look === 'flip' ? 'flip' : 'bubbles'
-      // T-194：今天第一堂從頭上的英文、數學課，開場請他去拿玩具；有用玩具那一段的這一堂玩一玩少一題
+      // T-194：今天第一堂從頭上的英文、數學課，開場請他去拿玩具；英文玩一玩已經是 2 題，有用玩具那一段的這一堂不再少一題（T-198）
       const tp = await openToy('english', !pl.resume && !pl.review)
       // T-197：玩一玩 2 題、星星挑戰題隔天一次（../star-day.ts），描字不縮
       const { qs, cards } = playQs(L, reviews, pool, learned, style, undefined, playCount(PLAY_N, tp.active))

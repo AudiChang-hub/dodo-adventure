@@ -8,6 +8,7 @@ import { conceptReport } from '../src/lib/concept'
 import { chooseStar, dayBefore, starDay, type StarDays } from '../src/lessons/star-day'
 import { LESSON_STEPS } from '../src/lessons/english/plan'
 import { PLAY_N, flipLetters, playQs, starQ, taughtPool } from '../src/lessons/english/today-plan'
+import { playCount } from '../src/lessons/toy/plan'
 import { PARTS, countReady, hasStar, skipStar, starQ as mathStarQ, type Lesson } from '../src/lessons/math/plan'
 
 let n = 0
@@ -102,7 +103,7 @@ const days = (d: string, k: number) => {
       }
     }
   }
-  // 用真玩具那一堂（T-194）少一題：只剩今天的字母
+  // n 給 1：只剩今天的字母（函式本身。用真玩具那一堂 T-198 起照舊 2 題、不疊加少一題，見 scripts/test-toy.ts 的 5b）
   assert.deepEqual(
     playQs('C', ['A', 'H'], pool, [], 'bubbles', rng(1), PLAY_N - 1).qs.map((q) => q.L),
     ['C'],
@@ -110,7 +111,7 @@ const days = (d: string, k: number) => {
   // 沒給 n：照舊 3 題（函式本身不變，T-174 A3 的測試照舊）
   assert.equal(playQs('C', ['A', 'H'], pool, [], 'bubbles', rng(1)).qs.length, 3)
   assert.equal(flipLetters('C', ['A', 'H'], pool, []).length, 3)
-  ok('英文玩一玩：2 題（今天的字母＋最優先的複習字母）、3 選 1、照舊算熟練；翻翻牌照舊 3 對；用真玩具那一堂 1 題')
+  ok('英文玩一玩：2 題（今天的字母＋最優先的複習字母）、3 選 1、照舊算熟練；翻翻牌照舊 3 對；n 給 1 只出今天的字母')
 }
 
 // ── 4. 數學：沒有挑戰題的那一堂跳過 star，其他段落照舊 ──────────
@@ -149,7 +150,7 @@ const days = (d: string, k: number) => {
   assert.ok(en('meet') < en('trace') && en('trace') < en('play') && en('play') < en('write'))
   const ma = (s: string) => (PARTS as readonly string[]).indexOf(s)
   assert.ok(ma('count') < ma('game') && ma('game') < ma('write'))
-  assert.ok(PLAY_N - 1 >= 1, '用真玩具那一堂玩一玩也還有題目（考）')
+  assert.ok(playCount(PLAY_N, true) >= 1, '用真玩具那一堂玩一玩也還有題目（考）')
   ok('描字（英文描大小寫、寫寫看；數學寫數字）一段都沒拿掉；教 → 練 → 考的順序不變，每堂都有考的題目')
 }
 
