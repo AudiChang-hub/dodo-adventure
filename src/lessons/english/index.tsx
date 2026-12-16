@@ -33,6 +33,7 @@ import {
   MAKE_KINDS,
   MAKE_VARIETY,
   PLAY_LOOKS,
+  PLAY_N,
   PLAY_VARIETY,
   chooseToday,
   frameLetters,
@@ -58,6 +59,7 @@ import { FlipMatch } from './FlipMatch'
 import { KnowNow } from './KnowNow'
 import { StarMark, StoneIcon, type StoneKind } from './a3-art'
 import { today } from '../../lib/db'
+import { pickStarDay } from '../star-day'
 import '../../games/coplay.css'
 import './english.css'
 import './abc.css'
@@ -162,6 +164,7 @@ function hintOf(stage: Stage | 'quiz', x: LessonLetter, q?: Question, look: Quiz
 /**
  * T-174 A3：上面那一段是 T-147 的流程說明；骨架換成 STEPS（認字母 → 描字 → 單字 → 玩一玩 → 做出來 → 星星挑戰題 → 寫寫看），
  * 今天的字母先輪流上學校的字母（./today-plan.ts），進度格式 PV 2（./plan.ts，舊的進度換算 resumeStage）。
+ * T-197（T-193D）：玩一玩改 2 題（PLAY_N）、星星挑戰題隔天一次（../star-day.ts；沒出的那天做出來直接接寫寫看），描字不縮。
  */
 /** 這一題算不算「聽完才答、一次就對」（舊的進度沒有 heard，當作聽完了） */
 const earnedBy = (r: QuizResult | undefined) => !!r && r.first && r.heard !== false
@@ -269,7 +272,9 @@ export function EnglishLesson({ onDone }: LessonProps) {
       const frame = frameLetters(L, pool)
       const make = makeKind(frame, frame ? await pickVariety<MakeKind>(MAKE_VARIETY, MAKE_KINDS).catch(() => 'maze' as const) : 'maze')
       const style: PlayLook = look === 'flip' ? 'flip' : 'bubbles'
-      const { qs, cards } = playQs(L, reviews, pool, learned, style)
+      // T-197：玩一玩 2 題、星星挑戰題隔天一次（../star-day.ts），描字不縮
+      const { qs, cards } = playQs(L, reviews, pool, learned, style, undefined, PLAY_N)
+      const starOn = await pickStarDay('english', d)
       day.current = {
         letter: letterOf(L),
         look,
@@ -277,7 +282,7 @@ export function EnglishLesson({ onDone }: LessonProps) {
         frame,
         qs,
         cards,
-        star: starQ(L, pool, learned),
+        star: starOn ? starQ(L, pool, learned) : null,
         mazeOthers: others(L, pool, learned, 3),
         preview: previewLines(style, make),
         before: ctx.states,

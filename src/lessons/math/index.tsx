@@ -13,7 +13,8 @@ import { DUR, EASE } from '../../ui/motion'
 import type { Mood } from '../../art/Dino'
 import { leaveLesson } from '../LessonScreen'
 import type { LessonProps } from '../types'
-import { firmSaved, openLesson, partDone, PARTS, type CompareAsk, type Lesson } from './plan'
+import { firmSaved, hasStar, openLesson, partDone, PARTS, skipStar, type CompareAsk, type Lesson } from './plan'
+import { pickStarDay } from '../star-day'
 import { Fade, useLive, type PartCtx } from './kit'
 import { loadFormats } from '../formats'
 import { CountPart } from './Count'
@@ -114,7 +115,7 @@ function Dots({ n }: { n: number }) {
 /**
  * 數學課（波波帶，約 4.5～5 分鐘）：開場「Today's number is three!」→ 玩著數數（動作、手指、找找看每天輪一種，warmup.ts）→ 數數 1 回合、數完問 How many?
  * → 玩一玩（數字 1 題＋今天的小主題 1 題：比一比、位置、大小長短高矮、形狀輪流，topic-plan.ts）→ 做出來（拿給波波、小火車、種花、積木蓋 N 層、賽跑棋走 N 步輪流）
- * → 星星挑戰題（答錯不算）→ 寫數字（描兩次）。T-174 A2 新骨架，設計稿第五節、第五之二節
+ * → 星星挑戰題（答錯不算；T-197 起隔天一次，../star-day.ts，沒有的那天做出來直接接寫數字）→ 寫數字（描兩次，不縮）。T-174 A2 新骨架，設計稿第五節、第五之二節
  * → 下課（onDone，LessonScreen 放下課畫面、不定時給貼紙；下課畫面右上角給大人一句在家可以做的事，C1）。
  * T-147 遊戲為主：家長 2026-11-14 不做童謠，開場改成三種玩著數數（主 repo docs/T-149-熱門幼兒App參考.md 第 3 節 M1～M3、C1）。
  * 進度（一天一個新數字、同一天再進來複習、錯很多隔天重上）在 ./plan.ts。
@@ -135,6 +136,8 @@ export function MathLesson({ onDone }: LessonProps) {
   const [topic, setTopic] = useState<TopicQ | null>(null)
   /** 上課前已經熟練的數量、數字（T-174 A3 小驚喜：下課前亮剛學會的那一個） */
   const known = useRef<Set<string> | null>(null)
+  /** 這一堂有沒有星星挑戰題（T-197：隔天一次，../star-day.ts） */
+  const star = useRef(true)
   /** 下課時亮的數字（今天剛學會的）；null 是照舊亮今天的數字 */
   const [knowN, setKnowN] = useState<number | null>(null)
   /** -1 是開場；PARTS.length 是下課 */
@@ -163,6 +166,7 @@ export function MathLesson({ onDone }: LessonProps) {
       const ask = await pickCompareAsk()
       const tq = await pickTopic(ask).catch(() => null)
       known.current = await masteredNow('math', ['qty:', 'num:'])
+      star.current = hasStar(l, await pickStarDay('math'))
       if (!live.current) return
       setTopic(tq)
       setBaseSet(base)
@@ -177,7 +181,10 @@ export function MathLesson({ onDone }: LessonProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  const go = (p: number) => {
+  const go = (to: number) => {
+    // 沒有挑戰題的那一堂（T-197）：跳過 star，記成做完了（同一天回來不會停在那裡）
+    const p = skipStar(to, star.current)
+    if (p !== to) void partDone(to, 0, 0)
     partRef.current = p
     setPart(p)
   }
@@ -280,7 +287,7 @@ export function MathLesson({ onDone }: LessonProps) {
       const p = partRef.current
       if (p < 0 || p >= PARTS.length) return
       void partDone(p, asked, missed)
-      if (p + 1 >= PARTS.length) void finish()
+      if (skipStar(p + 1, star.current) >= PARTS.length) void finish()
       // 這一段做完：停在做完的樣子，等孩子點「下一步」才換下一段（T-118，家長：每一段都要自己點下一步）。進度已經記下了
       else
         void nextStep({ cue: opts?.cue }).then((ok) => {
