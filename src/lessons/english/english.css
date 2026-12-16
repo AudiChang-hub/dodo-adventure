@@ -488,8 +488,10 @@
 .en-bubbles .en-yes {
   top: -32%;
 }
-/* 示範中（我做，PHASE-1）：作答區淡一點，只有手要點的那一張是全亮的 */
-.en-options.is-demo .en-opt:not(.is-shown) {
+/* 示範中（我做，PHASE-1）：作答區淡一點，只有手要點的那一張是全亮的。
+   題目還沒念、選項還沒出來的（.is-wait）照樣看不到（T-189：以前這一條權重比較高，蓋過 .is-wait 的 opacity 0，
+   泡泡停在下面等著飄上來的樣子半透明地露出來，最下面那一顆超出畫面底部、壓到星星列） */
+.en-options.is-demo .en-opt:not(.is-shown):not(.is-wait) {
   opacity: 0.5;
 }
 

@@ -3,6 +3,9 @@
 // 平板橫向 1200×786（TCL NXTPAPER 11 Plus），在真的舞台（games/Shell）裡放中文課找一樣的字的小迷宮、翻翻牌（tests/layout/overlap.html），
 // 從開始走到走完、停著等「下一步」（大箭頭和提示手指都出來），每個樣子量一次外框（scripts/overlap/measure.mjs）：
 //   字格、大字卡、牌、打勾、腳印、終點旗、下一步按鈕、提示手指、返回鍵、星星列、陪玩提示、主持恐龍、名牌，互相不能壓到。
+// T-189：再打開真的 App，量英文課玩一玩的泡泡在示範時、題目還沒念出來的樣子（scripts/overlap/app.mjs）：
+//   那時候泡泡還停在下面等著飄上來，應該看不到（.is-wait）；以前示範時的淡化（.is-demo）蓋過它，G 泡泡半透明地露在畫面底部外面。
+//   題目的語音載入慢的時候會停在這個樣子好幾秒：這裡把題目的語音先擋住，停在這個樣子量。
 // 用法：node scripts/check-overlap.mjs [--shots DIR]（--shots：每個量過的樣子都存一張截圖）
 // 結果最後一行：「共 N 個畫面，遮擋 M 個」；不是 0 就以 1 結束（npm run verify 的「不重疊」）。
 import { spawn, spawnSync } from 'node:child_process'
@@ -11,6 +14,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { chromium } from '@playwright/test'
 import { measureOverlap, problemLine } from './overlap/measure.mjs'
+import { openApp } from './overlap/app.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const args = process.argv.slice(2)
@@ -40,6 +44,17 @@ const kill = () => {
 }
 process.on('exit', kill)
 const url = `http://localhost:${PORT}/dodo-adventure/tests/layout/overlap.html`
+const appUrl = `http://localhost:${PORT}/dodo-adventure/`
+/** 英文課的根、框（英文課不用 Shell：自己的返回鍵、小石頭、豆豆；跟 overlap-audit.mjs 的 EN 一樣） */
+const EN = {
+  root: '.en-lesson',
+  ignore: ['.en-world', '.en-back', '.en-steps', '.en-host', '.en-coplay'],
+  chrome: [
+    { name: '星星列', sel: '.en-steps' },
+    { name: '主持恐龍', sel: '.en-host svg' },
+    { name: '陪玩提示', sel: '.en-coplay', text: true },
+  ],
+}
 
 /** 點一下（跟孩子的手指一樣是第一根手指；直接送到元素上，不管上面有沒有東西蓋著） */
 const tap = (page, sel) =>
@@ -63,7 +78,8 @@ try {
     }
     await new Promise((r) => setTimeout(r, 500))
   }
-  const browser = await chromium.launch()
+  // 英文課要真的念（字幕跟著播放走）：不用點過畫面也能放聲音
+  const browser = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required'] })
   const page = await browser.newPage({ viewport: VIEWPORT })
   await page.goto(url, { timeout: 180_000 })
   await page.waitForFunction(() => typeof window.overlapScene === 'function', null, { timeout: 120_000 })
@@ -114,6 +130,37 @@ try {
     await page.waitForSelector('.next-step-hand .demo-hand', { timeout: 5000 })
     await look(`${tag}-走完等下一步`)
   }
+  // ── 英文課玩一玩的泡泡：示範（Watch me!）念完、題目還沒念的時候（T-189）
+  {
+    let hold = false
+    const held = []
+    const { ctx, page: app } = await openApp(browser, {
+      base: appUrl,
+      viewport: VIEWPORT,
+      local: { 'dodo:world': 'farm', 'dodo:en-quiz': 'bubbles' },
+      kv: { 'lesson.english': { idx: 0, date: '@today', done: false, good: false, stage: 'play', round: 0, pv: 2 } },
+      go: { name: 'lesson', subject: 'english' },
+      // Watch me! 一開始念就把之後的語音（題目）擋住：示範停在念題目以前
+      route: (ctx) => ctx.route('**/audio/**', (r) => (hold ? held.push(r) : r.continue())),
+    })
+    try {
+      await app.waitForSelector('.en-bubbles', { timeout: 60_000 })
+      await app.waitForFunction(() => /Watch\s*me/i.test(document.querySelector('.subtitle')?.textContent ?? ''), null, { timeout: 30_000 })
+      hold = true
+      await app.waitForSelector('.en-options.is-demo', { timeout: 30_000 })
+      await app.evaluate(() => document.fonts.ready)
+      await app.waitForTimeout(1500)
+      const r = await app.evaluate(measureOverlap, EN)
+      measured++
+      const name = '英文玩一玩泡泡-示範念題目以前'
+      for (const p of r.problems) all.push({ name, ...p })
+      if (shots) await app.screenshot({ path: path.join(shots, `${name}.png`) })
+    } finally {
+      hold = false
+      for (const r of held) await r.continue().catch(() => {})
+      await ctx.close()
+    }
+  }
   await browser.close()
   const byScreen = new Map()
   for (const p of all) byScreen.set(p.name, [...(byScreen.get(p.name) ?? []), p])
@@ -121,7 +168,7 @@ try {
     console.log(`✗ ${name}`)
     for (const p of ps) console.log(`    ${problemLine(p)}`)
   }
-  console.log(`平板 1200×786：中文找一樣的字（小迷宮、翻翻牌）共 ${measured} 個畫面，遮擋 ${all.length} 個`)
+  console.log(`平板 1200×786：中文找一樣的字（小迷宮、翻翻牌）、英文泡泡示範共 ${measured} 個畫面，遮擋 ${all.length} 個`)
   code = all.length ? 1 : 0
 } finally {
   kill()

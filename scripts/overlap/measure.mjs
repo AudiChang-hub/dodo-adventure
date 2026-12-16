@@ -10,7 +10,12 @@
 //     內容和內容不能疊（互相包含的不算）；字不能被不是自己祖先的按鈕蓋住。
 // 示範用的手（.demo-hand，不在下一步按鈕裡的）本來就是要指著東西，不算。
 // 外框超出畫面（只看框和內容）也算問題。
+// 內容和字放在會捲動的容器裡（那一個方向的 overflow 是 auto、scroll），只算捲進來看得到的部分（T-189）：
+// 貼貼樂的口袋一排貼紙左右捲，捲到右邊外面的貼紙要滑過去才看得到，不會跟旁邊的場景鍵疊在一起、也不算超出畫面。
+// overflow: hidden、clip 的容器不裁：body、#root、.screen、各課的根都是滿版又 hidden，照它們裁的話，
+// 超出畫面的東西都會先被裁進畫面，「超出畫面」就量不到了（被切掉一半的泡泡正是要抓的問題）。
 //
+// opts.skipChrome：這個畫面不量的框（名稱），例如整頁蓋版底下看不到的字幕。
 // 用法：await page.evaluate(measureOverlap, { root?: '選擇器', ignore?: ['選擇器'] })，回傳 { boxes, problems }。
 // 這個函式會被序列化送進瀏覽器：裡面不能用外面的變數。
 
@@ -30,7 +35,7 @@ export function measureOverlap(opts = {}) {
     // 字幕（念台詞時才出來）：只跟陪玩提示比（字幕底下那一條本來就是留給字幕的）
     { name: '字幕', sel: '.subtitle .sub-pill', only: ['陪玩提示'] },
     ...(opts.chrome ?? []),
-  ]
+  ].filter((c) => !(opts.skipChrome ?? []).includes(c.name))
   const MARKS = [
     { name: '打勾', sel: '.zh-yes, .en-yes, .yes-mark, [data-mark="yes"]' },
     { name: '腳印', sel: '.zh-maze-me' },
@@ -50,6 +55,21 @@ export function measureOverlap(opts = {}) {
   const R = (r, grow = 0) => ({ left: r.left - grow, top: r.top - grow, right: r.right + grow, bottom: r.bottom + grow })
   const area = (r) => Math.max(0, r.right - r.left) * Math.max(0, r.bottom - r.top)
   const inter = (a, b) => ({ left: Math.max(a.left, b.left), top: Math.max(a.top, b.top), right: Math.min(a.right, b.right), bottom: Math.min(a.bottom, b.bottom) })
+  /** 被會捲動的祖先（那一個方向的 overflow 是 auto、scroll）裁掉以後還看得到的部分；整個捲到外面回傳 null。hidden、clip 不裁（見檔頭） */
+  const scrolls = (v) => v === 'auto' || v === 'scroll' || v === 'overlay'
+  const clipped = (el, r) => {
+    let out = r
+    for (let e = el.parentElement; e && e !== document.documentElement; e = e.parentElement) {
+      const cs = getComputedStyle(e)
+      const cx = scrolls(cs.overflowX)
+      const cy = scrolls(cs.overflowY)
+      if (!cx && !cy) continue
+      const b = e.getBoundingClientRect()
+      out = { left: cx ? Math.max(out.left, b.left) : out.left, right: cx ? Math.min(out.right, b.right) : out.right, top: cy ? Math.max(out.top, b.top) : out.top, bottom: cy ? Math.min(out.bottom, b.bottom) : out.bottom }
+      if (out.right - out.left <= 1 || out.bottom - out.top <= 1) return null
+    }
+    return out
+  }
   const hit = (a, b) => {
     const i = inter(a, b)
     return i.right - i.left > TOL && i.bottom - i.top > TOL
@@ -70,7 +90,8 @@ export function measureOverlap(opts = {}) {
         if (r.width <= 1 || r.height <= 1) continue
         const mid = (r.top + r.bottom) / 2
         const h = fs && r.height > fs ? fs : r.height
-        out.push({ r: { left: r.left, right: r.right, top: mid - h / 2, bottom: mid + h / 2 }, host: p, text: n.textContent.trim().slice(0, 12) })
+        const c = clipped(p, { left: r.left, right: r.right, top: mid - h / 2, bottom: mid + h / 2 })
+        if (c) out.push({ r: c, host: p, text: n.textContent.trim().slice(0, 12) })
       }
     }
     return out
@@ -138,8 +159,8 @@ export function measureOverlap(opts = {}) {
         const cs = getComputedStyle(el)
         if (cs.pointerEvents === 'none' && /rgba\(0, 0, 0, 0\)|transparent/.test(cs.backgroundColor) && cs.borderStyle === 'none') continue
       }
-      const r = R(el.getBoundingClientRect())
-      if (r.right - r.left < 6 || r.bottom - r.top < 6) continue
+      const r = clipped(el, R(el.getBoundingClientRect()))
+      if (!r || r.right - r.left < 6 || r.bottom - r.top < 6) continue
       used.add(el)
       content.push({ kind: 'content', name: label(el), el, r })
     }
