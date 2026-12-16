@@ -148,6 +148,9 @@ const SCENES = [
   { name: '首頁-遊戲角開著', go: { name: 'home' }, m: { root: '.screen' }, ms: 8_000, still: true },
   { name: '首頁-遊戲角上鎖', go: { name: 'home' }, settings: { freePlay: 'after' }, m: { root: '.screen' }, ms: 8_000, still: true },
   { name: '晚安', go: { name: 'bedtime' }, m: { root: '.screen' }, ms: 8_000, still: true },
+  // 護眼休息：在首頁待 3 秒就到時間（eyeBreakEvery 0.05 分鐘），整個畫面換成看遠方、動一動。
+  // 字幕（z-index 60）在護眼休息的整頁蓋版（z-index 120）底下，畫面上看不到，不量
+  { name: '首頁-護眼休息', go: { name: 'home' }, settings: { eyeBreakEvery: 0.05 }, m: { root: '.screen.eyebreak', skipChrome: ['字幕'] }, ms: 45_000 },
   // 家長區入口：首頁右上角按住 3 秒，出來家長確認（兩位數加法的鍵盤）
   { name: '家長區入口-家長確認', go: { name: 'home' }, hold: '.parent-corner', m: { root: '.gate' }, ms: 15_000, still: true },
 ].filter((s) => !only || only.some((o) => s.name.includes(o)))

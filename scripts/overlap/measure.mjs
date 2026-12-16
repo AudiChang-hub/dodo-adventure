@@ -13,6 +13,7 @@
 // 內容和字只算看得到的部分（T-189）：放在會捲動、會裁切的容器裡（overflow 不是 visible），捲到外面被裁掉的不算
 // （貼貼樂的口袋一排貼紙左右捲，捲到右邊外面的貼紙看不到，不會跟旁邊的場景鍵疊在一起）。
 //
+// opts.skipChrome：這個畫面不量的框（名稱），例如整頁蓋版底下看不到的字幕。
 // 用法：await page.evaluate(measureOverlap, { root?: '選擇器', ignore?: ['選擇器'] })，回傳 { boxes, problems }。
 // 這個函式會被序列化送進瀏覽器：裡面不能用外面的變數。
 
@@ -32,7 +33,7 @@ export function measureOverlap(opts = {}) {
     // 字幕（念台詞時才出來）：只跟陪玩提示比（字幕底下那一條本來就是留給字幕的）
     { name: '字幕', sel: '.subtitle .sub-pill', only: ['陪玩提示'] },
     ...(opts.chrome ?? []),
-  ]
+  ].filter((c) => !(opts.skipChrome ?? []).includes(c.name))
   const MARKS = [
     { name: '打勾', sel: '.zh-yes, .en-yes, .yes-mark, [data-mark="yes"]' },
     { name: '腳印', sel: '.zh-maze-me' },
