@@ -13,10 +13,14 @@ import { lookOf, newSeed } from '../content/sticker-look'
 
 export const PICK_OPTIONS = 6
 
-/** 一張貼紙：主角 + 種子（存檔、同步都只存這兩個值） */
+/**
+ * 一張貼紙：主角 + 種子（外觀只由這兩個值決定）。
+ * fx：會動的特別貼紙（T-191，設計稿 5-3 S2）。只有敲蛋時偶爾標上，收下時跟著寫進存檔；沒有就是一般貼紙。
+ */
 export interface Stk {
   art: string
   seed: number
+  fx?: 1
 }
 
 /** 偏好的分量：他選過的類型比例 × PREF，加在基本權重 1 上 */
@@ -103,6 +107,11 @@ export const EGG_OPTIONS = 3
 export const FAV_CATS: readonly ArtCat[] = ['dino', 'car', 'animal']
 /** 蛋裡至少幾張是最愛的類型 */
 export const EGG_FAVS = 2
+/**
+ * 一顆蛋裡有一張會動的特別貼紙的機會（T-191，設計稿 5-3 S2「偶爾（約 1/8）」，家長 2026-12-16 照推薦：算每顆蛋）。
+ * 不固定、不說、不能集：一顆蛋最多一張，畫面上沒有任何標示或數字。
+ */
+export const EGG_FX = 1 / 8
 
 /**
  * 蛋裡的 3 張（位置已打亂）：至少 2 張是恐龍、車子、動物（照他的偏好權重挑），剩下的照原本的權重隨機。
@@ -123,5 +132,18 @@ export function eggOptions(history: string[], feature?: Stk, rnd: Rnd = Math.ran
     const j = Math.floor(rnd() * (i + 1))
     ;[batch[i], batch[j]] = [batch[j], batch[i]]
   }
-  return batch
+  return withFx(batch, cat, rnd)
+}
+
+/**
+ * 約 1/8 的蛋裡，有一張變成會動的特別貼紙（T-191）。放在恐龍、車子、動物上（蛋裡一定有 2 張，動法也最看得出來）。
+ * 只標 fx，主角、種子都不換：蓋著的那一張（feature）也可能被標到，翻開看到的就是它。
+ */
+function withFx(batch: Stk[], cat: Map<string, ArtCat>, rnd: Rnd): Stk[] {
+  const out = batch.map(({ art, seed }) => ({ art, seed }) as Stk)
+  if (rnd() >= EGG_FX) return out
+  const favs = out.map((b, i) => (FAV_CATS.includes(cat.get(b.art) as ArtCat) ? i : -1)).filter((i) => i >= 0)
+  const from = favs.length ? favs : out.map((_, i) => i)
+  out[from[Math.floor(rnd() * from.length)]].fx = 1
+  return out
 }

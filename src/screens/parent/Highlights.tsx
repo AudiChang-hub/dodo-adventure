@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
 import { today } from '../../lib/db'
-import { isSelfFix, type Milestone, type Why } from '../../lib/achievements'
+import { isFx, isSelfFix, type Milestone, type Why } from '../../lib/achievements'
 import { game } from '../../content/games'
 import { stickerFor } from '../../content/stickers'
 import { artOf } from '../../content/sticker-art'
@@ -112,7 +112,7 @@ export function Highlights({ d }: { d: ParentData }) {
           {stickers.map((m) => (
             <div key={m.id} className="card stk-item">
               <span className="stk-pic">
-                <ArtSticker art={m.art} seed={m.seed} />
+                <ArtSticker art={m.art} seed={m.seed} fx={isFx(m)} />
               </span>
               <span className="stk-meta">
                 <b>{artOf(m.art)?.zh ?? m.art}</b>

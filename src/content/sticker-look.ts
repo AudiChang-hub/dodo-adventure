@@ -11,6 +11,7 @@
 // 撞色排除：主角面積大的顏色（sticker-tones.generated.ts）跟背景太接近（CIE ΔE 太小）的色票不會被抽到。
 import { EMOJI } from '../art/emoji.generated'
 import { BOXES, TONES } from './sticker-tones.generated'
+import { fxBody, fxDelay, fxKindOf } from './sticker-fx'
 
 // ── 外框形狀（viewBox 0 0 120 120，中心 60,60）──────────────────────
 const C = 60
@@ -258,24 +259,48 @@ export const newSeed = () => (Math.random() * 4294967296) >>> 0
 const svgCache = new Map<string, string>()
 
 /**
+ * 主角擺在貼紙的哪裡：主角照實際畫到的範圍縮放、置中（有的圖示填滿整格、有的只佔一半）；長的（車子）和圓的（臉）看起來差不多大。
+ * transform = translate(cx cy) rotate(rot) scale(±s s) translate(ox oy)，emoji 座標 → 貼紙的 120×120 座標。
+ */
+export function subjectPlace(art: string, seed: number) {
+  const e = EMOJI[art]
+  const L = lookOf(art, seed)
+  const [bx, by, bw, bh] = BOXES[art] ?? [0.5, 0.5, 0.86, 0.86]
+  const dim = Math.max(bw, bh) * 0.8 + Math.sqrt(bw * bh) * 0.2
+  const size = 120 * L.shape.k * L.scale * 0.86
+  const s = Math.round((size / (e.w * dim)) * 1000) / 1000
+  return { cx: C, cy: C + L.shape.dy, rot: L.rot, flip: L.flip, s, ox: f1(-bx * e.w), oy: f1(-by * e.h) }
+}
+
+/** emoji 座標的一點 → 貼紙的 120×120 座標（跟 stickerSvg 的主角同一個 transform） */
+export function toSticker(art: string, seed: number, x: number, y: number): [number, number] {
+  const P = subjectPlace(art, seed)
+  const ux = (x + P.ox) * (P.flip ? -P.s : P.s)
+  const uy = (y + P.oy) * P.s
+  const t = (P.rot * Math.PI) / 180
+  return [P.cx + ux * Math.cos(t) - uy * Math.sin(t), P.cy + ux * Math.sin(t) + uy * Math.cos(t)]
+}
+
+/**
  * 畫成 SVG 字串（App 用 dangerouslySetInnerHTML，scripts 用 sharp 轉成圖片，兩邊同一份）。
  * ghost：蓋著的貼紙（還沒集滿的卡片上那一張）：一樣的外框，紙色、主角只剩淡淡的剪影。
+ * fx：會動的特別貼紙（T-191，sticker-fx.ts）。外框、底色、主角擺法都一樣，只是主角多包一層會動的（動畫在 ui/sticker-fx.css）。
+ * 沒有 fx 的貼紙畫出來的字串跟 T-191 以前一模一樣（scripts/test-sticker-fx.ts 檢查）。
  */
-export function stickerSvg(art: string, seed: number, ghost = false): string {
-  const key = `${art}:${seed}:${ghost ? 1 : 0}`
+export function stickerSvg(art: string, seed: number, ghost = false, fx = false): string {
+  const kind = fx && !ghost ? fxKindOf(art) : null
+  const key = `${art}:${seed}:${ghost ? 1 : 0}${kind ? ':fx' : ''}`
   const hit = svgCache.get(key)
   if (hit) return hit
   const e = EMOJI[art]
   const L = lookOf(art, seed)
   const id = `k${(strHash(key) % 1e8).toString(36)}`
   const d = L.shape.d
-  // 主角照實際畫到的範圍縮放、置中（有的圖示填滿整格、有的只佔一半）；長的（車子）和圓的（臉）看起來差不多大
-  const [bx, by, bw, bh] = BOXES[art] ?? [0.5, 0.5, 0.86, 0.86]
-  const dim = Math.max(bw, bh) * 0.8 + Math.sqrt(bw * bh) * 0.2
-  const size = 120 * L.shape.k * L.scale * 0.86
-  const s = Math.round((size / (e.w * dim)) * 1000) / 1000
-  const subject = (filter: string) =>
-    `<g filter="url(#${id}${filter})" transform="translate(${C} ${C + L.shape.dy}) rotate(${L.rot}) scale(${L.flip ? -s : s} ${s}) translate(${f1(-bx * e.w)} ${f1(-by * e.h)})">${e.b}</g>`
+  const P = subjectPlace(art, seed)
+  const subject = (filter: string) => {
+    const g = `<g filter="url(#${id}${filter})" transform="translate(${P.cx} ${P.cy}) rotate(${P.rot}) scale(${P.flip ? -P.s : P.s} ${P.s}) translate(${P.ox} ${P.oy})">${kind ? fxBody(art, kind) : e.b}</g>`
+    return kind ? `<g class="fx-body">${g}</g>` : g
+  }
   const shadow = `<path d="${d}" transform="translate(0 2.6)" fill="rgba(46,42,37,.11)" stroke="rgba(46,42,37,.11)" stroke-width="${EDGE}" stroke-linejoin="round"/>`
   let out: string
   if (ghost) {
@@ -302,7 +327,9 @@ export function stickerSvg(art: string, seed: number, ghost = false): string {
       L.sparkles.map((p) => sparkle(p.x, p.y, p.s)).join('') +
       subject('o')
   }
-  out = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" width="100%" height="100%" aria-hidden="true" style="display:block;overflow:visible">${out}</svg>`
+  const fxAttr = kind ? ` class="fx fx-${kind}" data-fx="${kind}"` : ''
+  const fxStyle = kind ? `;--fx-delay:${fxDelay(seed)}ms` : ''
+  out = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" width="100%" height="100%" aria-hidden="true"${fxAttr} style="display:block;overflow:visible${fxStyle}">${out}</svg>`
   svgCache.set(key, out)
   return out
 }

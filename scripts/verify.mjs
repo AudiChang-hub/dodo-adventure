@@ -91,6 +91,15 @@ const CHECKS = [
     },
   },
   {
+    id: 'sticker-fx',
+    name: '特別貼紙在貼紙本裡會動（T-191：平板 1200×786，口袋和場景上的特別貼紙在動、舊的不動、減少動態一個動畫都沒有、位置大小跟一般的一樣）',
+    cmd: ['node', 'scripts/check-sticker-fx.mjs'],
+    check: (s) => {
+      const m = /共 (\d+) 項，不合格 (\d+) 項/.exec(s)
+      return { ok: !!m && m[2] === '0', key: m ? `${m[1]} 項、不合格 ${m[2]} 項` : '沒有結果' }
+    },
+  },
+  {
     id: 'blocks-touch',
     name: '積木對位（T-178：平板 1200×786，遊戲角積木用觸控拖、點、示範：抓的地方跟著手指、照積木對好放手就放進那一格、點那一格靠邊也算、示範的手一路帶著積木）',
     cmd: ['node', 'scripts/check-blocks-touch.mjs'],
@@ -130,6 +139,7 @@ const CHECKS = [
   { id: 'test-story-live', name: '單元：每週新故事直接上線（不用家長通過、撤下不播、重寫過再上線）', cmd: ['npx', 'tsx', 'scripts/test-story-live.ts'], check: unit },
   { id: 'test-lesson-sticker', name: '單元：上完一堂不定時挑貼紙（40 堂 8～14 次、間隔 ≤ 6）', cmd: ['npx', 'tsx', 'scripts/test-lesson-sticker.ts'], check: unit },
   { id: 'test-sticker-book', name: '單元：貼紙本（最新的在最前面、每張固定歪一點、點了換反應、三明治只用現有中文音檔）', cmd: ['npx', 'tsx', 'scripts/test-sticker-book.ts'], check: unit },
+  { id: 'test-sticker-fx', name: '單元：會動的特別貼紙（T-191：每顆蛋約 1/8、一顆最多一張、存檔 fx 不升版、舊存檔一張不少不會動、壞值當一般、一般貼紙畫法不變、煙在格子裡、減少動態不動）', cmd: ['npx', 'tsx', 'scripts/test-sticker-fx.ts'], check: unit },
   { id: 'test-sticker-play', name: '單元：貼貼樂（舊資料貼紙一張不少、位置存起來讀回來一樣、壞資料、拖曳落點 < 0.5 px、放開的地方、亂點 3000 步、場景全開、台詞英文、紀錄不算熟練）', cmd: ['npx', 'tsx', 'scripts/test-sticker-play.ts'], check: unit },
   {
     id: 'lessons-teach',

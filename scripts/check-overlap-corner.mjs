@@ -6,6 +6,7 @@
 //      挑貼紙的字幕跟陪玩小字都在上面：每個樣子再說一次那時會說的台詞裡字幕最寬的兩句（stress，貼紙名字是隨機的，不能靠運氣）
 //   3. 迷宮先選大小（小迷宮、大迷宮兩扇門）
 //   4. 遊戲角選單：今天的樣子、新的一張有手指著（Something new!）
+//   5. 蛋裡有一張會動的特別貼紙（T-191）：3 張攤開、選了特別的那一張
 // 下課的畫面（1、2）字幕位置看有沒有 .stage-top（ui/subtitle.css：沒有在 22px，有就往下到 84px），兩種外框都量：
 //   英文課（沒有 .stage-top）、數學課和中文課（games/Shell 包著，下課時課還在幕後面）、貼紙卡集滿（ui/Celebrate.tsx，遊戲在慶祝中）。
 //   每個外框先確認 .stage-top 真的有（或真的沒有），不然算一個問題。
@@ -102,6 +103,45 @@ const eggSteps = (name) => [
   },
 ]
 
+/**
+ * T-191：蛋裡有一張會動的特別貼紙（約 1/8 的蛋）。敲第三下之前把 Math.random 固定在 0.01（< 1/8，一定有特別的），
+ * 3 張跳出來就還原；量 3 張攤開、選了特別的那一張，並確認它真的在動（CSS 動畫在跑）。
+ */
+const fxEggSteps = (name) => [
+  {
+    name: `${name}-特別貼紙-蛋裡3張`,
+    act: async (p) => {
+      await p.waitForSelector('.pk-egg .pk-hand .demo-hand', { timeout: 15_000 })
+      await p.waitForSelector('.pk-egg .pk-hand', { state: 'detached', timeout: 15_000 })
+      await tap(p, '.pk-egg')
+      await sleep(300)
+      await tap(p, '.pk-egg')
+      await p.waitForSelector('.pk-egg[data-egg="2"]', { timeout: 5000 })
+      await p.evaluate(() => {
+        window.__random = Math.random
+        Math.random = () => 0.01
+      })
+      await tap(p, '.pk-egg')
+      await p.waitForSelector('.pk-opt[data-fx] svg.fx', { timeout: 15_000 })
+      await p.evaluate(() => (Math.random = window.__random))
+      await p.waitForSelector('.pk-opt .pk-hand .demo-hand', { timeout: 15_000 })
+      await sleep(400)
+      const moving = await p.evaluate(() => document.getAnimations().filter((a) => a.effect?.target?.closest?.('.pk-opt[data-fx] .fx')).length)
+      if (!moving) throw new Error('特別貼紙沒有在動')
+    },
+  },
+  {
+    name: `${name}-特別貼紙-選了它`,
+    say: CHOOSE_LINES,
+    act: async (p) => {
+      await p.waitForSelector('.pk-opt .pk-hand', { state: 'detached', timeout: 15_000 })
+      await tap(p, '.pk-opt[data-fx]')
+      await p.waitForSelector('.pk-btn.is-ok', { timeout: 5000 })
+      await sleep(1200)
+    },
+  },
+]
+
 /** 每個畫面：一個新的瀏覽器分頁（本機資料庫是空的），照順序做動作、量；say：量完再說最寬的幾句，每句量一次；top：應不應該有 .stage-top */
 const SCENES = [
   { s: 'play', top: false, steps: playSteps('英文課') },
@@ -111,6 +151,7 @@ const SCENES = [
   { s: 'egg-math', top: true, steps: eggSteps('數學課') },
   { s: 'egg-zh', top: true, steps: eggSteps('中文課') },
   { s: 'egg-cheer', top: true, steps: eggSteps('貼紙卡集滿') },
+  { s: 'egg-fx', top: false, steps: fxEggSteps('英文課') },
   { s: 'maze-size', steps: [{ name: '迷宮選大小', act: async (p) => (await p.waitForSelector('[data-maze-size] [data-size="big"]', { timeout: 15_000 }), sleep(800)) }] },
   { s: 'pick', steps: [{ name: '遊戲角選單', act: async (p) => (await p.waitForSelector('[data-logic-pick] [data-pick]', { timeout: 15_000 }), sleep(1200)) }] },
   { s: 'pick-hand', steps: [{ name: '遊戲角選單-新的一張有手', act: async (p) => (await p.waitForSelector('.lg-pick-hand .demo-hand', { timeout: 20_000 }), sleep(400)) }] },
@@ -177,7 +218,7 @@ try {
     for (const p of ps) console.log(`    ${problemLine(p)}`)
   }
   for (const m of missing) console.log(`✗ ${m}`)
-  console.log(`平板 1200×786：遊戲角入口、敲恐龍蛋、迷宮選大小、選單上的手 共 ${measured} 個畫面，遮擋 ${all.length + missing.length} 個`)
+  console.log(`平板 1200×786：遊戲角入口、敲恐龍蛋（含特別貼紙）、迷宮選大小、選單上的手 共 ${measured} 個畫面，遮擋 ${all.length + missing.length} 個`)
   code = all.length || missing.length ? 1 : 0
 } finally {
   kill()

@@ -47,6 +47,8 @@ export interface StickerDef {
   /** 挑選式貼紙的主角（sticker-art.ts）與外觀種子：有的話畫成隨機外觀的貼紙，沒有的話是圓形的舊貼紙 */
   art?: string
   seed?: number
+  /** 會動的特別貼紙（T-191）：挑選式貼紙才有，動法照主角的類型（sticker-fx.ts） */
+  fx?: 1
 }
 
 const hexOf = (id: string) => COLORS.find((c) => c.id === id)?.hex ?? '#F0B088'
@@ -148,9 +150,9 @@ export const fixSticker = (n: number): StickerDef => ({
 
 // ── 挑選式貼紙（集滿 5 顆星自己挑的：主角在 sticker-art.ts，隨機外觀在 sticker-look.ts）──────────
 /** 主角 + 種子 → 貼紙（StickerArt 看到 art 就用 stickerSvg 畫隨機外觀，不是圓形的舊貼紙） */
-export function artSticker(id: string, seed: number): StickerDef {
+export function artSticker(id: string, seed: number, fx = false): StickerDef {
   const a = artOf(id)
-  return { id: `art:${id}:${seed}`, art: id, seed, pic: { t: 'emoji', icon: id }, tint: '#FFFDF8', lines: [`stk.art.${id}`], zh: a?.zh ?? id }
+  return { id: `art:${id}:${seed}`, art: id, seed, pic: { t: 'emoji', icon: id }, tint: '#FFFDF8', lines: [`stk.art.${id}`], zh: a?.zh ?? id, ...(fx ? { fx: 1 as const } : {}) }
 }
 
 // ── 每局結束：這一局做了什麼（一題一張小圖）──────────────────
