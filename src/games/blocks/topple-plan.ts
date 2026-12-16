@@ -247,14 +247,20 @@ export const TOPPLE_LINE_KEYS = [
 // ── 作答紀錄 ─────────────────────────────────────────────
 export const TOPPLE_GAME = 'logic-topple'
 export const TOPPLE_SKILL = 'topple:play'
+/** 兩個人玩（T-196 你一下、我一下） */
+export const TOPPLE_TWO_SKILL = 'topple:two'
 
 /** 一輪一筆：玩了什麼（哪隻恐龍、怎麼推、有沒有驚喜、塔多大）、玩多久（蓋了多久、推倒花了多久）。沒有對錯 */
-export function toppleAttempt(a: { dino: string; surprise: Surprise; bricks: number; rows: number; buildMs: number; toppleMs: number; taps: number }): AttemptInput {
+/**
+ * 一輪一筆。two（T-196 你一下、我一下）：skill 換成 topple:two，metrics 多記 players: 2、換了幾次（turns）；
+ * 一個人玩的紀錄跟 T-185 一模一樣。
+ */
+export function toppleAttempt(a: { dino: string; surprise: Surprise; bricks: number; rows: number; buildMs: number; toppleMs: number; taps: number; two?: { turns: number } }): AttemptInput {
   return {
     station: 'logic',
     game: TOPPLE_GAME,
     itemId: a.dino,
-    skill: TOPPLE_SKILL,
+    skill: a.two ? TOPPLE_TWO_SKILL : TOPPLE_SKILL,
     phase: 'explore',
     level: 1,
     options: [],
@@ -271,6 +277,7 @@ export function toppleAttempt(a: { dino: string; surprise: Surprise; bricks: num
       toppleMs: Math.max(0, Math.round(a.toppleMs)),
       surprise: a.surprise === 'baby' ? 1 : a.surprise === 'hiccup' ? 2 : 0,
       dinoTaps: a.taps,
+      ...(a.two ? { players: 2, turns: Math.max(0, Math.round(a.two.turns)) } : {}),
     },
   }
 }
