@@ -3,7 +3,7 @@
 import type { Attempt } from '../../lib/db'
 import { MASTER_DAYS, MASTER_OF, MASTER_OK } from './sort-plan'
 
-export const LOGIC_GAME_NAME: Record<string, string> = { 'logic-sort': '豆豆收拾', 'logic-pattern': '串珠珠', 'logic-puzzle': '拼圖', 'logic-maze': '迷宮', 'logic-picnic': '小熊野餐', 'logic-drum': '鼓聲停', 'logic-memory': '翻翻牌', 'logic-shadow': '影子配對', 'logic-where': '躲在哪裡', 'logic-feel': '心情臉', 'logic-blocks': '積木蓋蓋看', 'logic-race': '恐龍賽跑棋', 'logic-hide': '躲起來了幾隻', 'logic-order': '故事排順序', 'logic-listen': '聽指令', 'logic-seesaw': '蹺蹺板', 'logic-fossil': '挖恐龍化石', 'logic-topple': '恐龍推倒塔' }
+export const LOGIC_GAME_NAME: Record<string, string> = { 'logic-sort': '豆豆收拾', 'logic-pattern': '串珠珠', 'logic-puzzle': '拼圖', 'logic-maze': '迷宮', 'logic-picnic': '小熊野餐', 'logic-drum': '鼓聲停', 'logic-memory': '翻翻牌', 'logic-shadow': '影子配對', 'logic-where': '躲在哪裡', 'logic-feel': '心情臉', 'logic-blocks': '積木蓋蓋看', 'logic-race': '恐龍賽跑棋', 'logic-hide': '躲起來了幾隻', 'logic-order': '故事排順序', 'logic-listen': '聽指令', 'logic-seesaw': '蹺蹺板', 'logic-fossil': '挖恐龍化石', 'logic-topple': '恐龍推倒塔', 'logic-move': '恐龍動一動（休息）' }
 
 /** 技能的中文（作答紀錄、總覽用） */
 export const LOGIC_SKILLS: { skill: string; zh: string }[] = [
@@ -94,6 +94,8 @@ export const LOGIC_SKILLS: { skill: string; zh: string }[] = [
   { skill: 'fossil:dig', zh: '挖恐龍化石（自己玩）' },
   // T-185 恐龍推倒塔：純玩、沒有對錯（phase: explore），一輪記一筆；只給作答紀錄顯示名稱，不算「會了」（logicSummary 只看 quiz）
   { skill: 'topple:play', zh: '恐龍推倒塔（自己蓋、恐龍推倒，沒有對錯）' },
+  // T-195 恐龍動一動（護眼休息）：跟大人一起站起來動，一次休息記一筆（phase: explore，itemId 是哪個動作），不算熟練
+  { skill: 'move:break', zh: '恐龍動一動（休息時跟大人一起動）' },
 ]
 
 /** 邏輯遊戲的技能名稱；不是邏輯遊戲的回傳 null（交給家長區原本的 skillLabel） */

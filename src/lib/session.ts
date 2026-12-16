@@ -2,6 +2,7 @@ import { db, getKV, setKV, today, uid, type Session, type StationId } from './db
 import { currentRoute, go, isChildPlay } from './nav'
 import { getSettings } from './settings'
 import { on } from './features'
+import { breakDueAt } from '../ui/eyebreak-plan'
 
 let session: Session | null = null
 let usedToday = 0
@@ -47,7 +48,7 @@ function tick() {
   sinceBreak++
   // 護眼休息、每日上限：家長在設定改的（預設是小班段的外框：每 10 分鐘、每天 30 分鐘，見 lib/settings.ts 的 DEFAULTS）
   const every = getSettings().eyeBreakEvery
-  if (every > 0 && !breakDue && sinceBreak >= every * 60) {
+  if (!breakDue && breakDueAt(sinceBreak, every)) {
     breakDue = true
     breakSubs.forEach((f) => f())
   }

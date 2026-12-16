@@ -1,6 +1,5 @@
-/* ── 護眼休息 ──────────────────────────────────────────────
-   紙感、低彩度的灰綠；所有動作都很慢，沒有閃爍。畫面的工作是「指向螢幕外」，
-   所以看遠方的那段時間整個畫面會蒙上一層同色的紙（.eb-veil），沒有東西可看 */
+/* ── 護眼休息：恐龍動一動（T-195）──────────────────────────────
+   紙感、低彩度的灰綠；豆豆站在中間做動作（大圖），之後整個畫面蓋上一層深色的幕（.eb-veil），不用看螢幕 */
 .eyebreak {
   background: #e4ece6;
 }
@@ -10,12 +9,13 @@
   width: 100%;
   height: 100%;
 }
-/* 舞台：豆豆站在左下，視線往右上方延伸到畫面外（overflow 可見，弧線和小鳥會飛出舞台） */
-.eb-stage {
+/* 舞台：豆豆站在畫面中間偏下（大圖），左右留給陪玩小字 */
+.mv-stage {
   position: absolute;
-  left: 3vw;
-  bottom: 2vh;
-  width: min(62vw, 92vh);
+  left: 50%;
+  bottom: 3vh;
+  translate: -50% 0;
+  width: min(54vw, 78vh);
   aspect-ratio: 6 / 5;
   height: auto;
   overflow: visible;
@@ -23,39 +23,15 @@
 .eb-veil {
   position: absolute;
   inset: 0;
-  background: #e4ece6;
+  background: #1f2a25;
   pointer-events: none;
 }
-
-/* 豆豆：望遠時身體微微往後仰；伸懶腰時拉長一點；時間到跳一下 */
-.eb-dodo {
-  transform-box: fill-box;
-  transform-origin: 40% 100%;
-  transition: transform 1.6s var(--ease-out);
-}
-.eb-dodo.pose-visor {
-  transform: rotate(-3deg);
-}
-.eb-dodo.pose-stretch {
-  transform: scale(0.99, 1.035);
-}
-.eb-dodo.pose-cheer {
-  animation: eb-hop 1s var(--ease-out);
-}
-@keyframes eb-hop {
-  0%,
-  100% {
-    translate: 0 0;
-  }
-  35% {
-    translate: 0 -22px;
-  }
-  65% {
-    translate: 0 -6px;
-  }
+/* 字幕平常在 z-index 60，休息蓋在 120：休息的時候字幕要在休息上面（新台詞都要有字幕） */
+body:has(.eyebreak) .subtitle {
+  z-index: 125;
 }
 
-/* 眼睛：出現時眨一下就停（不一直眨）；眨眼任務時慢慢眨三次（跟語音 Blink, blink, blink 同步） */
+/* 眼睛：出現時眨一下就停（不一直眨） */
 .eb-eye {
   transform-box: fill-box;
   transform-origin: center;
@@ -66,57 +42,50 @@
     transform: scaleY(0.08);
   }
 }
-.eb-eye.three {
-  animation: eb-blink3 2.8s ease-in-out 0.25s 1 both;
+/* 時間到：跳一下 */
+.mv-dodo.is-done {
+  animation: eb-hop 1s var(--ease-out);
 }
-@keyframes eb-blink3 {
+@keyframes eb-hop {
   0%,
-  22%,
-  44%,
-  66%,
   100% {
-    transform: scaleY(1);
+    translate: 0 0;
   }
-  11%,
-  33%,
-  55% {
-    transform: scaleY(0.06);
+  35% {
+    translate: 0 -14px;
+  }
+  65% {
+    translate: 0 -4px;
   }
 }
-
-/* 視線：一串很淡的小點，畫出去之後就停著（不再一直往外走：要看的是飛走的小鳥） */
-
-/* 小鳥慢慢拍翅膀：飛的那幾秒拍（7 下約 10 秒，比飛走的時間長一點），飛走就停 */
-.eb-wing {
-  transform-box: fill-box;
-  transform-origin: 50% 100%;
-  animation: eb-flap 1.5s ease-in-out 7;
-}
-@keyframes eb-flap {
-  50% {
-    transform: scaleY(0.35);
+@media (prefers-reduced-motion: reduce) {
+  .eb-eye,
+  .mv-dodo.is-done {
+    animation: none;
   }
 }
 
-.eb-icon svg {
-  filter: saturate(0.85);
-}
-
-/* 給爸爸的小字（沿用 .coplay-hint 的樣式）＋下面一排倒數小點，都在右上角、家長閘門左邊 */
+/* 給大人的小字（沿用 .coplay-hint 的樣式）＋下面一排倒數小點：在左下角，豆豆左邊的空地（不壓到字幕、右上角的家長入口） */
 .eb-corner {
   position: absolute;
-  top: 26px;
-  right: 108px;
-  max-width: min(340px, 32vw);
+  left: 24px;
+  bottom: 24px;
+  max-width: calc(23vw - 40px);
   display: flex;
   flex-direction: column;
-  align-items: flex-end;
+  align-items: flex-start;
   gap: 12px;
   pointer-events: none;
 }
 .eb-corner .coplay-hint {
   position: static;
   max-width: none;
+  text-align: left;
+  /* 畫面變暗時小字在幕上面：墊一塊淡淡的紙，大人才看得清楚 */
+  background: rgba(244, 246, 241, 0.92);
+  color: rgba(46, 42, 37, 0.78);
+  padding: 8px 12px;
+  border-radius: 12px;
 }
 .eb-count {
   display: flex;
@@ -126,23 +95,23 @@
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: rgba(46, 42, 37, 0.1);
+  background: rgba(244, 246, 241, 0.35);
   transition: background-color 1.4s ease;
 }
 .eb-count i.on {
   background: rgba(95, 168, 131, 0.6);
 }
 
-/* 家長在手機上直式看：小字放寬到整排，豆豆放大一點 */
+/* 家長在手機上直式看：小字放在字幕下面整排，豆豆在下面放大一點 */
 @media (orientation: portrait) {
-  .eb-stage {
-    left: -2vw;
-    bottom: 3vh;
-    width: 104vw;
+  .mv-stage {
+    width: min(100vw, 70vh);
   }
   .eb-corner {
-    left: 20px;
-    right: 100px;
+    left: 16px;
+    right: 16px;
+    top: 120px;
+    bottom: auto;
     max-width: none;
   }
 }

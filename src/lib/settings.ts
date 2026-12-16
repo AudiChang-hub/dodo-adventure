@@ -13,7 +13,7 @@ export interface Settings {
   /** 本週主題是哪一天設定的（YYYY-MM-DD） */
   themeSetAt?: string
   activitiesPerDay: number
-  /** 每玩幾分鐘提醒看遠方休息，0 代表關閉 */
+  /** 每玩幾分鐘休息一次（T-195 起是恐龍動一動，src/ui/EyeBreak.tsx），0 代表關閉 */
   eyeBreakEvery: number
   /** 晚上 7 點後畫面偏暖 */
   nightWarm: boolean
