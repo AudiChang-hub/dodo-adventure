@@ -155,7 +155,11 @@ export function ResetCard() {
           role="group"
           aria-labelledby={titleId}
           onKeyDown={(e) => {
-            if (e.key === 'Escape') close()
+            // preventDefault：Esc 只關這個框，不再交給 lib/lock.ts 的 CloseWatcher 當成返回（T-190）
+            if (e.key === 'Escape') {
+              e.preventDefault()
+              close()
+            }
           }}
         >
           <h4 id={titleId} tabIndex={-1}>

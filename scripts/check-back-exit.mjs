@@ -11,7 +11,9 @@
 //
 // 情境（平板橫向 1200×786）：點過一下之後在首頁連續返回、在一堂課裡返回（回首頁）再連續返回、
 // 示範動畫進行中返回、睡覺畫面返回、返回和點一下輪流、連續返回 30 次。
-// 另外記一筆「剛開還沒點過就返回」：沒有使用者操作，網頁加的紀錄一定會被略過，網頁擋不住（只列出來，不算失敗）。
+// 另外記一筆「剛開還沒點過就返回」：沒有使用者操作，網頁加的紀錄一定會被略過，上一頁這條路擋不住（只列出來，不算失敗）。
+// Android 的返回會先交給網頁的 CloseWatcher（Chromium 在 ChromeActivity 註冊，WebAPK 也有），電腦上 Esc 走同一套：
+// 第 10～12 項用 Esc 量 CloseWatcher 有沒有每次都接住、回上一層，而且不換上一頁（剛開還沒點過也要接住）。
 //
 // 用法：node scripts/check-back-exit.mjs [--headed]
 // 結果最後一行：「共 N 項，離開 App M 項」；不是 0 就以 1 結束（npm run verify 的「返回不離開 App」）。
@@ -95,9 +97,17 @@ const sw = ctx.serviceWorkers()[0] ?? (await ctx.waitForEvent('serviceworker'))
 /** 不帶使用者操作地在頁面裡算一個運算式（見最上面的注意） */
 const cdps = new WeakMap()
 async function ev(page, expression) {
-  const r = await cdps.get(page).send('Runtime.evaluate', { expression, userGesture: false, awaitPromise: true, returnByValue: true })
-  if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description ?? r.exceptionDetails.text)
-  return r.result.value
+  for (let i = 0; ; i++) {
+    try {
+      const r = await cdps.get(page).send('Runtime.evaluate', { expression, userGesture: false, awaitPromise: true, returnByValue: true })
+      if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description ?? r.exceptionDetails.text)
+      return r.result.value
+    } catch (e) {
+      // 開發伺服器第一次碰到新的相依套件會整頁重新載入（vite 的 optimized dependencies changed），算到一半的就沒了：等一下再算
+      if (i >= 3 || !/Promise was collected|context was destroyed|Cannot find context/i.test(String(e?.message))) throw e
+      await page.waitForTimeout(1500)
+    }
+  }
 }
 
 /** 第一次開：寫好設定（不限時、遊戲角開著），之後每個情境都從乾淨的分頁開始 */
@@ -184,7 +194,7 @@ async function waitRoute(page, name, ms = 6000) {
 {
   const page = await open()
   const r = await androidBack(page)
-  note('剛開還沒點過就返回（網頁擋不住，靠螢幕固定）', !r.left, r.left ? `離開了（${r.why}）` : '留住', true)
+  note('只走上一頁這條路：剛開還沒點過就返回（Chrome 一定略過；Android 會先交給 CloseWatcher，見第 10～12 項）', !r.left, r.left ? `離開了（${r.why}）` : '留住', true)
   await page.close()
 }
 
@@ -303,6 +313,73 @@ for (const door of ['math', 'english']) {
   await tapBlank(page)
   const r = await backs(page, 60)
   note('點過一下之後一直返回不碰畫面', true, r.at ? `第 ${r.at} 次才離開（中間碰一下畫面就補滿）` : '60 次都留住', true)
+  await page.close()
+}
+
+// ── CloseWatcher（Android 返回先交給它）──────────────────────
+// Chrome Android 的返回會先交給網頁的 CloseWatcher；電腦上沒有返回手勢，Esc 走同一套 CloseWatcher，用 Esc 模擬。
+// Esc 不算使用者操作，可以量「剛開還沒點過」的情況。接住了就不換上一頁：歷史紀錄的位置不能動。
+
+const navIndex = async (page) => (await cdps.get(page).send('Page.getNavigationHistory')).currentIndex
+/** 返回手勢交給 CloseWatcher（Esc）；回傳歷史紀錄有沒有被動到 */
+async function closeRequest(page) {
+  const before = await navIndex(page)
+  await page.keyboard.press('Escape')
+  await page.waitForTimeout(350)
+  return { moved: (await navIndex(page)) !== before || !page.url().startsWith(base) }
+}
+
+/** 不點畫面就進一堂課（像開機回到上一次的畫面），返回一次：要被 CloseWatcher 接住、回到首頁 */
+async function lessonThenBack(page) {
+  await ev(page, "import('/dodo-adventure/src/lib/nav.ts').then((m) => m.go({ name: 'lesson', subject: 'math' }))")
+  if (!(await waitRoute(page, 'lesson'))) return '進不了課'
+  await page.waitForTimeout(1200)
+  const r = await closeRequest(page)
+  if (r.moved) return '換了上一頁（沒被 CloseWatcher 接住）'
+  if (!(await waitRoute(page, 'home', 4000))) return `沒有回首頁（停在 ${await where(page)}）`
+  await page.waitForTimeout(1200)
+  return null
+}
+
+// 10. 剛開還沒點過：進課、返回回首頁，連續 8 輪都被 CloseWatcher 接住
+{
+  const page = await open()
+  let bad = null
+  for (let i = 1; i <= 8 && !bad; i++) {
+    const why = await lessonThenBack(page)
+    if (why) bad = `第 ${i} 輪${why}`
+  }
+  note('CloseWatcher：剛開還沒點過，進課再返回連續 8 輪', !bad, bad ?? '')
+  await page.close()
+}
+
+// 11. 還沒點過就在一堂課裡（開機回到上一次的畫面那種）：返回回首頁，再連續返回 5 次停在首頁
+{
+  const page = await open()
+  await ev(page, "import('/dodo-adventure/src/lib/nav.ts').then((m) => m.go({ name: 'lesson', subject: 'math' }))")
+  await waitRoute(page, 'lesson')
+  await page.waitForTimeout(1500)
+  const r1 = await closeRequest(page)
+  const home = await waitRoute(page, 'home', 4000)
+  await page.waitForTimeout(1200)
+  let bad = r1.moved ? '第 1 次換了上一頁' : null
+  for (let i = 2; i <= 6 && !bad; i++) if ((await closeRequest(page)).moved) bad = `第 ${i} 次換了上一頁`
+  const at = await where(page)
+  note('CloseWatcher：還沒點過，一堂課返回回首頁，再連續返回 5 次', !bad && home && at === 'home', bad ?? (!home ? '返回沒有回首頁' : at === 'home' ? '' : `停在 ${at}`))
+  await page.close()
+}
+
+// 12. 點過一下之後：進課、返回回首頁 8 輪，再在首頁連續返回 45 次（比陷阱紀錄多），歷史紀錄都不動
+{
+  const page = await open()
+  await tapBlank(page)
+  let bad = null
+  for (let i = 1; i <= 8 && !bad; i++) {
+    const why = await lessonThenBack(page)
+    if (why) bad = `第 ${i} 輪${why}`
+  }
+  for (let i = 1; i <= 45 && !bad; i++) if ((await closeRequest(page)).moved) bad = `首頁第 ${i} 次換了上一頁`
+  note('CloseWatcher：點過一下，進課再返回 8 輪，首頁再連續返回 45 次', !bad && (await where(page)) === 'home', bad ?? '')
   await page.close()
 }
 

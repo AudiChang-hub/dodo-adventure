@@ -91,7 +91,7 @@ const CHECKS = [
   },
   {
     id: 'back-exit',
-    name: '返回不離開 App（T-190：用瀏覽器端的上一頁模擬 Android 返回手勢，點過一下之後在首頁、一堂課、示範中、睡覺畫面連續返回、返回和點輪流、連續 30 次都留在 App；著色本 → 畫畫 → 首頁照舊）',
+    name: '返回不離開 App（T-190：用瀏覽器端的上一頁模擬 Android 返回手勢，點過一下之後在首頁、一堂課、示範中、睡覺畫面連續返回、返回和點輪流、連續 30 次都留在 App；著色本 → 畫畫 → 首頁照舊；CloseWatcher 用 Esc 量：剛開還沒點過也每次接住、回上一層、不換上一頁）',
     cmd: ['node', 'scripts/check-back-exit.mjs'],
     check: (s) => {
       const m = /共 (\d+) 項，離開 App (\d+) 項/.exec(s)
