@@ -1,0 +1,270 @@
+/* 去拿你的恐龍來（T-194）：開場請他拿玩具、數學排玩具、英文在空中畫。
+   三個畫面都鋪滿課的作答區（英文課的 .en-pane、數學課的 .stage-main 裡的一段），自己當容器（cq 單位照自己量）；
+   左邊留給課的主持恐龍（英文課左下角的豆豆、數學課左邊的波波），上面的返回鍵、字幕、右上角的陪玩小字在作答區外面。 */
+
+.toy-ask,
+.toy-line,
+.toy-draw {
+  position: absolute;
+  inset: 0;
+  container-type: size;
+}
+
+/* 主持恐龍站的地方：左下角約 20% 寬，作答區的東西不放那裡 */
+.toy-ask,
+.toy-draw {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5cqw;
+  padding-left: 21cqw;
+  padding-right: 2cqw;
+}
+
+/* ── 開場：空箱子和今天要拿的那一類 ─────────────────────────── */
+.toy-want {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  width: min(32cqw, 60cqh);
+}
+.toy-want-thing {
+  width: min(22cqw, 40cqh);
+  aspect-ratio: 1;
+  padding: 3.5cqh;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--card, #fbf8f2) 85%, transparent);
+  box-shadow:
+    inset 0 0 0 5px #f1d27c,
+    0 8px 0 var(--paper-edge, #e6dccb);
+}
+.toy-want-box {
+  position: relative;
+  width: 100%;
+  margin-top: -2cqh;
+}
+.toy-box-art {
+  display: block;
+  width: 100%;
+}
+/* 點了：玩具跳進箱子（在箱口） */
+.toy-in-box {
+  position: absolute;
+  left: 50%;
+  top: 4%;
+  width: 26%;
+  translate: -50% 0;
+}
+
+/* ── 兩張大圖：拿來了、用畫面上的 ─────────────────────────── */
+.toy-picks {
+  display: grid;
+  gap: 4cqh;
+}
+.toy-card {
+  position: relative;
+  border: 0;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  width: min(27cqw, 52cqh);
+  aspect-ratio: 5 / 4;
+  border-radius: 36px;
+  background: var(--card, #fbf8f2);
+  box-shadow:
+    0 8px 0 var(--paper-edge, #e6dccb),
+    0 26px 40px -26px rgba(46, 42, 37, 0.4);
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  cursor: pointer;
+  transition:
+    opacity 0.3s ease,
+    box-shadow 0.3s ease;
+}
+.toy-picks .toy-card {
+  height: min(40cqh, 27cqw * 0.8);
+  width: auto;
+}
+.toy-card:focus-visible {
+  outline: 5px solid #2f7d57;
+  outline-offset: 6px;
+}
+.toy-card.is-picked {
+  box-shadow:
+    0 8px 0 var(--paper-edge, #e6dccb),
+    0 0 0 10px rgba(241, 210, 124, 0.9);
+}
+.toy-card.is-dim {
+  opacity: 0.35;
+}
+/* 60 秒後再請一次：「拿來了」那一張亮一圈、跳一下（一次就停） */
+.toy-card.is-again {
+  box-shadow:
+    0 8px 0 var(--paper-edge, #e6dccb),
+    0 0 0 10px rgba(241, 210, 124, 0.85);
+  animation: toy-again 0.8s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+@keyframes toy-again {
+  35% {
+    translate: 0 -16px;
+  }
+}
+
+/* 手拿著玩具：玩具在上、手在下握著 */
+.toy-hand-toy {
+  position: relative;
+  width: 72%;
+  height: 86%;
+}
+.toy-hand-toy-thing {
+  position: absolute;
+  left: 50%;
+  top: 0;
+  width: 62%;
+  translate: -50% 0;
+}
+.toy-hand-toy-hand {
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  height: 62%;
+  translate: -42% 0;
+  overflow: visible;
+}
+
+/* 畫面上的恐龍拿著小玩具 */
+.toy-screen-toy {
+  position: relative;
+  width: 80%;
+  height: 86%;
+}
+.toy-screen-toy-dino {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 66%;
+  height: 100%;
+  display: grid;
+  align-items: end;
+}
+.toy-screen-toy-thing {
+  position: absolute;
+  right: 0;
+  bottom: 6%;
+  width: 38%;
+}
+
+/* 示範的手（不收點擊） */
+.toy-hand-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 3;
+}
+
+/* ── 數學：平板前面排一排 ──────────────────────────────────── */
+.toy-line {
+  display: grid;
+  place-items: end center;
+  /* 左邊留給波波，右下角留給「下一步」的大箭頭 */
+  padding: 0 14cqw 6cqh 21cqw;
+}
+.toy-line-row {
+  /* 5 個也排得下：左右留白以後剩 65% 寬，扣掉這一排的內距、格子之間的空 */
+  --slot: min(15cqw, 32cqh, calc((58cqw - (var(--n) - 1) * 2cqw) / var(--n)));
+  display: flex;
+  gap: 2cqw;
+  padding: 3cqh 3cqw;
+  border-radius: 40px;
+  /* 一條桌邊：玩具排在這上面 */
+  background: color-mix(in srgb, #e7bc85 30%, var(--card, #fbf8f2));
+  box-shadow:
+    inset 0 -10px 0 color-mix(in srgb, #e7bc85 55%, var(--card, #fbf8f2)),
+    0 8px 0 var(--paper-edge, #e6dccb);
+}
+.toy-slot {
+  position: relative;
+  width: var(--slot);
+  aspect-ratio: 1;
+  border: 0;
+  padding: 0;
+  border-radius: 28px;
+  background: var(--card, #fbf8f2);
+  box-shadow: inset 0 0 0 5px color-mix(in srgb, #c86b3c 35%, transparent);
+  display: grid;
+  place-items: center;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  cursor: pointer;
+}
+.toy-slot.is-lit {
+  box-shadow: inset 0 0 0 6px #f0b088;
+}
+.toy-slot-ghost,
+.toy-slot-thing {
+  grid-area: 1 / 1;
+  width: 72%;
+}
+.toy-slot-ghost {
+  opacity: 0.16;
+  filter: grayscale(1);
+}
+.toy-slot-num {
+  position: absolute;
+  right: -8px;
+  top: -12px;
+  min-width: 42px;
+  height: 42px;
+  padding: 0 6px;
+  border-radius: 21px;
+  display: grid;
+  place-items: center;
+  background: #c86b3c;
+  color: #fff;
+  font: 600 28px/1 'Fredoka', sans-serif;
+}
+
+/* ── 英文：在空中畫今天的大寫字母 ──────────────────────────── */
+.toy-draw-board {
+  height: 92cqh;
+  max-width: 44cqw;
+  overflow: visible;
+}
+.toy-draw-ghost {
+  fill: none;
+  stroke: color-mix(in srgb, #8fcbaa 30%, var(--card, #fbf8f2));
+  stroke-width: 16;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.toy-draw-trail {
+  fill: none;
+  stroke: #2f7d57;
+  stroke-width: 5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+/* 換他畫：玩具在起筆的地方輕輕地呼吸（減少動態時不動） */
+.toy-draw-toy.is-ready > svg {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: toy-breathe 1.8s ease-in-out infinite;
+}
+@keyframes toy-breathe {
+  50% {
+    scale: 1.12;
+  }
+}
+.toy-draw-done {
+  flex: none;
+}
+.toy-drew-art {
+  width: 82%;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .toy-card.is-again,
+  .toy-draw-toy.is-ready > svg {
+    animation: none;
+  }
+}

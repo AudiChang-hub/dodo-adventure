@@ -100,6 +100,15 @@ const CHECKS = [
     },
   },
   {
+    id: 'check-toy',
+    name: '去拿你的恐龍來（T-194：平板 1200×786、手機直式，第一堂課開場叫他拿玩具、兩張卡都能繼續、60 秒再問一次就一直等、數學排今天的數字個、多點不算錯、英文先在空中畫字母再換他、同一天不再問、返回 1 步、示範的手和格子不蓋住返回鍵、字幕、家長角落和下一步箭頭、減少動態不動）',
+    cmd: ['node', 'scripts/check-toy.mjs'],
+    check: (s) => {
+      const m = /共 (\d+) 項，不合格 (\d+) 項/.exec(s)
+      return { ok: !!m && m[2] === '0', key: m ? `${m[1]} 項、不合格 ${m[2]} 項` : '沒有結果' }
+    },
+  },
+  {
     id: 'blocks-touch',
     name: '積木對位（T-178：平板 1200×786，遊戲角積木用觸控拖、點、示範：抓的地方跟著手指、照積木對好放手就放進那一格、點那一格靠邊也算、示範的手一路帶著積木）',
     cmd: ['node', 'scripts/check-blocks-touch.mjs'],
@@ -141,6 +150,7 @@ const CHECKS = [
   { id: 'test-listen-gate', name: '單元：聽完才算（念完以前點的不算、一題最多提醒一次、換題重來、early 次數、三堂課都接上、台詞）', cmd: ['npx', 'tsx', 'scripts/test-listen-gate.ts'], check: unit },
   { id: 'test-concept', name: '單元：新的熟練（試算）（玩法表、能算的作答、兩種玩法、做出來、6 次 5 對、3 天、隔 2 天、舊的熟練當快會了、家裡的證據、孩子端不讀）', cmd: ['npx', 'tsx', 'scripts/test-concept.ts'], check: unit },
   { id: 'test-en-a3', name: '單元：英文課新骨架（今天的字母、複習字母、骨架、舊進度、3 選 1、字母迷宮、積木框、挑戰題、台詞）', cmd: ['npx', 'tsx', 'scripts/test-en-a3.ts'], check: unit },
+  { id: 'test-toy', name: '單元：去拿你的恐龍來（T-194：每天輪恐龍、車子、動物，連續兩天不一樣；一天只問一次、只在第一堂；60 秒再問；那堂玩一玩少一題；排玩具 1～5 個；記探索不算熟練；台詞英文 6 字以內）', cmd: ['npx', 'tsx', 'scripts/test-toy.ts'], check: unit },
   { id: 'test-lesson-short', name: '單元：每堂課縮短（T-197：英文玩一玩 2 題、挑戰題隔天一次、同一天再進來一樣、數學不出的那天直接寫數字、描字段落不動、熟練不受影響、設計值秒數比以前短）', cmd: ['npx', 'tsx', 'scripts/test-lesson-short.ts'], check: unit },
   { id: 'test-zh-a3', name: '單元：中文找一樣的字三種玩法、星星題、課本的字（不出聲、不影響升級）', cmd: ['npx', 'tsx', 'scripts/test-zh-a3.ts'], check: unit },
   { id: 'test-heard', name: '單元：聽完才答（關鍵字念完了沒、熟練只看聽完才答、家長區統計、答案位置隨機）', cmd: ['npx', 'tsx', 'scripts/test-heard.ts'], check: unit },

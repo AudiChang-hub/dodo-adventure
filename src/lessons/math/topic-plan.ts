@@ -206,3 +206,12 @@ export function playKinds(kinds: readonly GameKind[], topic: TopicQ | null | und
   const num = kinds.find((k) => k !== 'compare')
   return num ? [num, 'topic'] : ['topic']
 }
+
+/**
+ * 用真玩具那一堂（T-194，../toy/plan.ts）玩一玩少一題：留今天的小主題那一題（數數剛用玩具練過），沒有小主題就留第一題。
+ * 純函式（scripts/test-toy.ts 測；Game.tsx、index.tsx 用）
+ */
+export function fewer<K extends string>(kinds: readonly K[], few: boolean): K[] {
+  if (!few || kinds.length <= 1) return [...kinds]
+  return [kinds.includes('topic' as K) ? ('topic' as K) : kinds[0]]
+}
