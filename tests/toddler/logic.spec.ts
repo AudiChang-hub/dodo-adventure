@@ -217,17 +217,36 @@ test.describe('邏輯遊戲', () => {
       const vw = page.viewportSize()?.width ?? 0
       const vh = page.viewportSize()?.height ?? 0
       const apart = boxes.every((a, i) => boxes.every((b, j) => i === j || a.r <= b.l || b.r <= a.l || a.b <= b.t || b.b <= a.t))
-      c.outcome('三張不重疊、都在畫面裡', apart && boxes.every((x) => x.l >= 0 && x.r <= vw && x.t >= 0 && x.b <= vh), JSON.stringify(boxes))
+      c.outcome('四張不重疊、都在畫面裡', apart && boxes.every((x) => x.l >= 0 && x.r <= vw && x.t >= 0 && x.b <= vh), JSON.stringify(boxes))
       if (info.project.name === 'tab1200') {
-        c.outcome('三張都夠大（≥ 150px）', boxes.every((x) => x.w >= 150), boxes.map((x) => x.w).join(','))
+        c.outcome('四張都夠大（≥ 150px）', boxes.every((x) => x.w >= 150), boxes.map((x) => x.w).join(','))
         // T-179：平板橫向三張排一排、左右置中（不留空格）
-        const row = boxes.every((x) => Math.abs(x.t - boxes[0].t) < 2)
-        const mid = (Math.min(...boxes.map((x) => x.l)) + Math.max(...boxes.map((x) => x.r))) / 2
-        const area = await page.evaluate(() => {
-          const r = document.querySelector('[data-logic-pick]')!.getBoundingClientRect()
-          return (r.left + r.right) / 2
+        // T-186 改成四張 2×2，PM 合併時漏改（T-184 驗收時補上）：四張排 2×2、整組左右置中、每一格都有卡（不留空格）。
+        // 選單區的 --cols／--rows 是 cornerLayout(4) 給的（games/logic/index.tsx）；這裡不 import src（會把整個 App 的型別拉進三歲測試的 tsconfig），
+        // 改成讀它、再量實際排出來的位置，兩個都要是 2×2
+        // 卡片進場有一點往上滑的動畫（只有上下的 transform）：上下用 offsetTop（不含 transform），左右用畫面上的外框
+        const grid = { cols: 2, rows: 2 }
+        const lay = await page.evaluate(() => {
+          const el = document.querySelector<HTMLElement>('[data-logic-pick]')!
+          const area = el.getBoundingClientRect()
+          const cards = [...document.querySelectorAll<HTMLElement>('[data-logic-pick] [data-pick]')].map((e) => {
+            const r = e.getBoundingClientRect()
+            return { x: r.left - area.left, y: e.offsetTop, w: r.width }
+          })
+          return { width: area.width, cards, vars: [el.style.getPropertyValue('--cols'), el.style.getPropertyValue('--rows')].map(Number) }
         })
-        c.outcome('平板橫向三張排一排、置中', row && Math.abs(mid - area) < 2, `三張中心 ${Math.round(mid)}／選單區中心 ${Math.round(area)}`)
+        const near = (vals: number[]) => vals.reduce<number[]>((acc, v) => (acc.some((a) => Math.abs(a - v) < 2) ? acc : [...acc, v]), [])
+        const cols = near(lay.cards.map((x) => x.x))
+        const rows = near(lay.cards.map((x) => x.y))
+        const left = Math.min(...lay.cards.map((x) => x.x))
+        const right = Math.max(...lay.cards.map((x) => x.x + x.w))
+        const centered = Math.abs(left - (lay.width - right)) < 2
+        const full = lay.cards.length === grid.cols * grid.rows
+        c.outcome(
+          `平板橫向四張排 ${grid.cols}×${grid.rows}、置中、不留空格（T-186）`,
+          lay.vars[0] === grid.cols && lay.vars[1] === grid.rows && cols.length === grid.cols && rows.length === grid.rows && centered && full,
+          `cornerLayout 給 ${lay.vars.join('×')}、排成 ${cols.length} 欄 ${rows.length} 列（應該 ${grid.cols}×${grid.rows}）、左邊空 ${Math.round(left)}／右邊空 ${Math.round(lay.width - right)}、${lay.cards.length} 張`,
+        )
       }
       await shot(page, info, '01-選玩法')
       // 連點迷宮：只進一次
@@ -516,7 +535,9 @@ test.describe('邏輯遊戲', () => {
     }
   })
   // T-171：翻翻牌的字母牌（大寫配小寫）、數字牌（數字配點點），跟圖輪流出。兩種都示範過、第 2 級（6 張）
-  test('翻翻牌字母牌、數字牌：連點只翻一張、配錯蓋回去、大寫配小寫、數字配點點、玩完輪到下一種、中途返回', async ({ page }, info) => {
+  // T-184 改（PM 同意，產品變更 G2：遊戲角回到純玩）：遊戲角的翻翻牌只出圖的牌組，不再出字母牌、數字牌。
+  // 進度裡照樣記著「輪到字母牌」（程式和輪流記錄留著），遊戲角還是出圖；連點、配錯、配完、再一局、中途返回照舊。
+  test('翻翻牌（T-184 遊戲角只出圖）：進度輪到字母牌也出圖、連點只翻一張、配錯蓋回去、全部配完、再一局還是圖、中途返回', async ({ page }, info) => {
     test.skip(!want())
     test.setTimeout(5 * 60_000)
     const { k, c } = await setup(page, info, '翻翻牌字母數字')
@@ -531,9 +552,10 @@ test.describe('邏輯遊戲', () => {
         )
       let cs = await cards()
       const deckOf = () => attr(page, '[data-logic-game]', 'data-deck')
-      const pairsOk = (xs: typeof cs, a: string, b: string) => [...new Set(xs.map((x) => x.pair))].every((p) => xs.filter((x) => x.pair === p).map((x) => x.pic.split(':')[2]).sort().join() === [a, b].sort().join())
-      c.outcome('字母牌：6 張、每一對是大寫配小寫、只用 A～H', (await deckOf()) === 'letters' && cs.length === 6 && pairsOk(cs, 'big', 'small') && cs.every((x) => 'ABCDEFGH'.includes(x.pair.split(':')[1])), cs.map((x) => x.pic).join(','))
-      await shot(page, info, '20-翻翻牌字母')
+      // T-184 改：以前這裡是字母牌（大寫配小寫、只用 A～H）
+      const picsOnly = (xs: typeof cs) => xs.every((x) => !/^(abc|num):/.test(x.pic)) && [...new Set(xs.map((x) => x.pair))].every((p) => xs.filter((x) => x.pair === p).length === 2 && xs.filter((x) => x.pair === p).every((x) => x.pic === p))
+      c.outcome('進度輪到字母牌，遊戲角照樣出圖：6 張、每一對是兩張一樣的圖、沒有字母數字', (await deckOf()) === 'pics' && cs.length === 6 && picsOnly(cs), `${await deckOf()}：${cs.map((x) => x.pic).join(',')}`)
+      await shot(page, info, '20-翻翻牌遊戲角只出圖')
       // 1. 連點一張：只翻開它一張
       k.behavior = '連點一張牌'
       await k.spam((await centerOf(page, `[data-card="${cs[0].i}"]`))!, 6, '連點牌')
@@ -546,7 +568,7 @@ test.describe('邏輯遊戲', () => {
       await k.wait(2400)
       cs = await cards()
       c.outcome('配錯：兩張都蓋回去', cs.every((x) => x.state === 'closed'), cs.map((x) => x.state).join(','))
-      // 3. 一對一對翻：大寫配小寫配得起來
+      // 3. 一對一對翻：配得起來
       const playAll = async () => {
         for (let guard = 0; guard < 12; guard++) {
           const left = (await cards()).filter((x) => x.state !== 'matched')
@@ -561,26 +583,26 @@ test.describe('邏輯遊戲', () => {
         }
         return (await attr(page, '[data-logic-game]', 'data-done')) === '1'
       }
-      c.outcome('字母牌：大寫配小寫、全部配完', await playAll(), '')
+      c.outcome('圖的牌：全部配完', await playAll(), '')
       c.outcome('玩完停在再一局', await (async () => {
         const end = Date.now() + 12_000
         while (Date.now() < end && !(await page.evaluate(() => !!document.querySelector('[data-next="again"]')))) await page.waitForTimeout(200)
         return page.evaluate(() => !!document.querySelector('[data-next="again"]'))
       })(), '')
-      // 4. 再一局：輪到數字牌（數字配點點，數學還在 1～5）
+      // 4. 再一局：還是圖（T-184 改：以前輪到數字牌，數字配點點、1～5）
       await k.tap((await centerOf(page, '[data-next="again"]'))!, '再一局')
       await k.wait(1200)
       await waitTurn(k)
       cs = await cards()
-      c.outcome('再一局：輪到數字牌、數字配點點、1～5', (await deckOf()) === 'numbers' && pairsOk(cs, 'digit', 'dots') && cs.every((x) => Number(x.pair.split(':')[1]) <= 5), cs.map((x) => x.pic).join(','))
-      await shot(page, info, '21-翻翻牌數字')
-      c.outcome('數字牌：全部配完', await playAll(), '')
-      // 5. 再一局（輪回圖），中途返回：1 步回選玩法
+      c.outcome('再一局：還是圖，不出數字牌', (await deckOf()) === 'pics' && picsOnly(cs), `${await deckOf()}：${cs.map((x) => x.pic).join(',')}`)
+      await shot(page, info, '21-翻翻牌第二局也是圖')
+      c.outcome('第二局：全部配完', await playAll(), '')
+      // 5. 再一局（還是圖），中途返回：1 步回選玩法
       const end = Date.now() + 12_000
       while (Date.now() < end && !(await page.evaluate(() => !!document.querySelector('[data-next="again"]')))) await page.waitForTimeout(200)
       await k.tap((await centerOf(page, '[data-next="again"]'))!, '再一局')
       await k.wait(1200)
-      c.outcome('再一局：輪回圖', (await deckOf()) === 'pics', String(await deckOf()))
+      c.outcome('再一局：還是圖', (await deckOf()) === 'pics', String(await deckOf()))
       await holdHome(k, c, '翻翻牌中途返回')
       c.outcome('中途返回：回選玩法', (await snap(page)).live === 'logic', String((await snap(page)).live))
       await c.flush()

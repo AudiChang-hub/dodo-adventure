@@ -13,6 +13,18 @@ export type PickGroupId = 'count' | 'think' | 'look' | 'talk'
 export const CORNER_GAMES = ['maze', 'memory', 'blocks', 'fossil'] as const satisfies readonly LogicGame[]
 export type CornerGame = (typeof CORNER_GAMES)[number]
 
+/** 選單上看過哪幾張（T-184 G3，kv）：有新的遊戲放上來，第一次看到時豆豆說 Something new!、手指一下那張 */
+export const CORNER_SEEN_KEY = 'corner.seen'
+
+/**
+ * 這次要指哪一張新的（純函式）：seen 是之前看過的；還沒記過（null，這個功能第一次跑）不指，只記下現在的。
+ * 一次只指一張（第一張新的），其他新的一樣記成看過。
+ */
+export function newCornerGame(seen: readonly string[] | null, games: readonly CornerGame[] = CORNER_GAMES): CornerGame | null {
+  if (!seen) return null
+  return games.find((g) => !seen.includes(g)) ?? null
+}
+
 /**
  * 遊戲角選單幾張排幾欄（T-186）：不留空格、卡片盡量大。平板橫向：3 張以內一排；4 張 2×2；5、6 張兩排各 3 張（最後一排置中）。
  * 手機直式（只要求不跑版）：3 張以內一欄，4 張以上兩欄。./index.tsx 把它當 CSS 變數給 logic.css。

@@ -114,6 +114,9 @@ def('bye.ask.bobo', 'bobo', "Tap me! Let's say good night!")
 // 晚安道別還沒說完就按返回（T-143）：回到首頁後恐龍說一聲再見，不是一聲不響被丟回首頁（lessons/LessonScreen.tsx）。莫莫不出聲
 def('bye.leave.dodo', 'dodo', `Bye-bye, ${N}! See you soon!`)
 def('bye.leave.bobo', 'bobo', `Bye-bye, ${N}! See you soon!`)
+// 今天最後一堂（三堂都上完）的下課（T-184 G1，lessons/LessonBye.tsx 的 LessonPlay）：恐龍不睡覺，說去玩、旁邊是遊戲角的大門。莫莫不出聲
+def('bye.play.dodo', 'dodo', `Play time, ${N}!`)
+def('bye.play.bobo', 'bobo', `Play time, ${N}!`)
 // 每局最後一題（比較難）：只說 Last one!，不用 tricky 這種抽象字
 def('challenge', 'dodo', 'Last one!')
 def('challenge.bobo', 'bobo', 'Last one!')

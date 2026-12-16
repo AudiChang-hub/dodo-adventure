@@ -10,6 +10,8 @@ def('mz.way', 'dodo', 'This way!')
 def('mz.again', 'dodo', 'Another maze?')
 /** T-158：「再一個」那裡多一個「難一點」（大一點的迷宮） */
 def('mz.harder', 'dodo', 'A bigger maze?')
+// T-184 G4：遊戲角一進去先選小迷宮、大迷宮
+def('mz.size', 'dodo', 'Small or big?')
 /** T-158 第 9 級：先拿鑰匙才打得開終點 */
 def('mz.key.first', 'dodo', 'Get the key first!')
 def('mz.key.got', 'dodo', 'You got the key!')

@@ -7,6 +7,7 @@ import { useTaps } from '../ui/tap'
 import { isSpeaking, say, sfx } from '../lib/audio'
 import { wait } from '../games/lines'
 import { Sparkles } from '../ui/Sparkles'
+import { MazePickArt } from '../games/maze/art'
 import type { Speaker } from '../content/lines'
 
 /**
@@ -48,7 +49,145 @@ type Phase = 'awake' | 'wave' | 'asleep'
  * 點空白處：手再指一次現在要點的東西（恐龍或房子）。睡著以後再點恐龍：Z 抖一下（打呼），不會醒來。
  * 動作都是一次就停（MOTION-1/2/3），沒有一直閃的東西。
  */
-export function LessonBye({ host, timeUp = false, onDone, onAsleep }: { host: Speaker; timeUp?: boolean; onDone: () => void; onAsleep?: () => void }) {
+export function LessonBye({
+  host,
+  timeUp = false,
+  play = false,
+  onDone,
+  onAsleep,
+  onPlay,
+}: {
+  host: Speaker
+  timeUp?: boolean
+  /** 今天三堂都上完了（T-184 G1）：恐龍不睡覺，說 Play time!，旁邊是遊戲角的大門 */
+  play?: boolean
+  onDone: () => void
+  onAsleep?: () => void
+  /** 點了遊戲角的大門 */
+  onPlay?: () => void
+}) {
+  if (play && !timeUp) return <LessonPlay host={host} onPlay={onPlay ?? onDone} />
+  return <LessonNight host={host} timeUp={timeUp} onDone={onDone} onAsleep={onAsleep} />
+}
+
+/**
+ * 今天最後一堂的下課（T-184，T-181 設計稿第二節 G1）：三盞門燈都亮了，恐龍不躺下睡覺，改說 Play time!，旁邊就是遊戲角的大門
+ * （跟首頁「遊戲」窗同一個樣子）。手一出來就指著大門，點一下直接進遊戲選單（1 步）。不想玩：左上角的房子照舊回首頁（NAV-2）。
+ * 這樣一個晚上只有遊戲角玩完、時間到的時候才睡覺（Bedtime.tsx 不變，TIME-3）。時間到的那一天照舊是晚安道別（LessonNight）。
+ * 點恐龍：跳一下、再說一次（3 秒內不重說）；點空白處：手再指一次大門。莫莫（中文課）不出聲，只有輕輕的音效。
+ * 「上完三堂才開」的門檻不改（lib/play-gate.ts）：只改「開了以後怎麼進去」。
+ */
+function LessonPlay({ host, onPlay }: { host: Speaker; onPlay: () => void }) {
+  const tap = useTaps()
+  const [hand, setHand] = useState(0)
+  const [hop, setHop] = useState(0)
+  const done = useRef(false)
+  const live = useRef(true)
+  const handTimers = useRef<number[]>([])
+  const said = useRef(-Infinity)
+
+  const cheer = () => {
+    if (!live.current) return
+    const t = performance.now()
+    if (t - said.current < ASK_GAP_MS) return
+    said.current = t
+    if (host === 'momo') return void sfx.chime(4)
+    void say(`bye.play.${host}`)
+  }
+  const firstCheer = (since: number) => {
+    if (!live.current) return
+    if (isSpeaking() && performance.now() - since < ASK_WAIT_MAX_MS) return void window.setTimeout(() => firstCheer(since), 150)
+    cheer()
+  }
+  /** 手在大門上點一下 */
+  const point = (after: number) => {
+    handTimers.current.forEach(clearTimeout)
+    handTimers.current = [
+      window.setTimeout(() => live.current && setHand(1), after),
+      window.setTimeout(() => live.current && setHand(2), after + 700),
+      window.setTimeout(() => live.current && setHand(0), after + 1700),
+    ]
+  }
+  const go = () => {
+    if (done.current) return
+    done.current = true
+    sfx.tap()
+    onPlay()
+  }
+
+  useEffect(() => {
+    live.current = true
+    sfx.pop()
+    const t0 = performance.now()
+    const a = window.setTimeout(() => firstCheer(t0), ASK_MS)
+    point(ASK_MS)
+    const again = window.setInterval(() => point(0), AGAIN_MS)
+    return () => {
+      live.current = false
+      handTimers.current.forEach(clearTimeout)
+      clearTimeout(a)
+      clearInterval(again)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  return (
+    <div
+      className="lesson-bye is-play"
+      data-bye="play"
+      onPointerDown={(e) => {
+        const el = e.target instanceof Element ? e.target : null
+        if (!el?.closest('.lb-host, .lb-play')) point(0)
+      }}
+    >
+      <motion.div
+        className="lb-host"
+        aria-label="恐龍"
+        role="button"
+        initial={{ y: 30, opacity: 0 }}
+        animate={{ y: 0, opacity: 1 }}
+        transition={{ type: 'spring', stiffness: 200, damping: 22 }}
+        {...tap('dino', () => {
+          sfx.pop()
+          setHop((n) => n + 1)
+          cheer()
+          point(300)
+        })}
+      >
+        {/* 一出來跳一下（開心），點牠再跳一下；跳一次就停（MOTION-1） */}
+        <motion.div key={hop} style={{ transformOrigin: '50% 100%' }} initial={{ y: 0 }} animate={{ y: [0, -26, 0] }} transition={{ duration: 0.6, ease: 'easeOut', delay: hop ? 0 : 0.35 }}>
+          <Dino who={host} mood="cheer" size="100%" />
+        </motion.div>
+      </motion.div>
+      {/* 遊戲角的大門：跟首頁「遊戲」窗同一個樣子（圓窗裡的迷宮），一出來就亮著、點得動 */}
+      <motion.button
+        key="play"
+        className="lb-home lb-play is-lit"
+        aria-label="去遊戲角"
+        data-next="play"
+        initial={{ scale: 0.6, opacity: 0 }}
+        animate={{ scale: 1, opacity: 1 }}
+        transition={{ type: 'spring', stiffness: 260, damping: 20, delay: 0.15 }}
+        whileTap={{ scale: 0.92 }}
+        {...tap('play', go)}
+      >
+        <span className="lb-play-art" aria-hidden="true">
+          <MazePickArt />
+        </span>
+        <AnimatePresence>
+          {hand > 0 && (
+            <span className="lb-hand" aria-hidden="true">
+              <Hand x={60} y={62} tap={hand - 1} size="46%" cuff="#F2C9A8" />
+            </span>
+          )}
+        </AnimatePresence>
+      </motion.button>
+    </div>
+  )
+}
+
+/** 第一、二堂（和時間到的那一天）的下課：晚安道別（T-118） */
+function LessonNight({ host, timeUp = false, onDone, onAsleep }: { host: Speaker; timeUp?: boolean; onDone: () => void; onAsleep?: () => void }) {
   const tap = useTaps()
   const still = useReducedMotion()
   const [phase, setPhase] = useState<Phase>('awake')

@@ -13,6 +13,11 @@ import { NUM_MIN, SCHOOL_LETTERS } from '../school'
  */
 export type MemoryDeck = 'pics' | 'letters' | 'numbers'
 export const MEMORY_DECKS: readonly MemoryDeck[] = ['pics', 'letters', 'numbers']
+/**
+ * 遊戲角只出圖的牌組（T-184，T-181 設計稿第二節 G2：遊戲角回到純玩）。字母、數字牌組的程式和進度留著（deck 照舊輪流記），
+ * 只是遊戲角不出；課裡用的是各課自己的翻翻牌（english/FlipMatch、chinese/ZhFlip），不受影響。
+ */
+export const CORNER_MEMORY_DECK: MemoryDeck = 'pics'
 export const nextDeck = (d: MemoryDeck): MemoryDeck => MEMORY_DECKS[(MEMORY_DECKS.indexOf(d) + 1) % MEMORY_DECKS.length]
 
 /**

@@ -5,6 +5,15 @@
   width: 92%;
   height: 92%;
 }
+/* T-184 G3：積木卡放他上次自由蓋的作品縮圖（不能拖、不接收點擊，點的是整張卡） */
+.lg-pick-card > .lg-pick-thumb {
+  width: 88%;
+  height: 88%;
+  object-fit: contain;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-drag: none;
+}
 /* T-171：遊戲角只留幾張大卡，中間隔開（三歲不會一次點到兩張）；最下緣 2 cm 不放（TOUCH-5）。
    T-186：幾張排幾欄由 ./pick-grid.ts 的 cornerLayout 給（--cols、--rows；手機直式 --pcols、--prows）：
    3 張以內一排、4 張 2×2、5～6 張兩排各 3 張（最後一排置中），不留空格。卡片照放得下的最大尺寸算：寬、高都放得進選單區 */
@@ -442,4 +451,14 @@
   .lg-sign {
     animation: none;
   }
+}
+
+/* T-184 G3：新放上來的那張卡，手在上面點一下（只有第一次看到時，不接收點擊） */
+.lg-pick-card {
+  position: relative;
+}
+.lg-pick-hand {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
 }

@@ -30,6 +30,16 @@ def('stk.pick.idle.0', 'dodo', 'Take your time. Which one do you like?')
 def('stk.pick.idle.1', 'dodo', 'You can pick one now, or later!')
 def('stk.pick.later', 'dodo', 'Okay! Your sticker will wait for you!')
 
+// ── 敲恐龍蛋（T-184，T-181 設計稿 5-3 S2）：拿到貼紙前先說他這堂做了什麼（lessons/did-line.ts），再請他敲蛋 ──
+// 一律叫 buddy，不念名字（語音是預先產生的）
+const NUM_WORD = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten']
+for (const L of 'ABCDEFGHIJKLMNOPQRSTUVWXYZ') def(`stk.did.en.${L}`, 'dodo', `You traced ${L}, buddy!`)
+for (let n = 1; n <= 10; n++) def(`stk.did.math.${n}`, 'dodo', `You learned number ${NUM_WORD[n]}, buddy!`)
+def('stk.did.zh', 'dodo', 'You read a story, buddy!')
+def('stk.did.any', 'dodo', 'You did it, buddy!')
+def('stk.egg.tap', 'dodo', 'Tap the egg!')
+def('stk.egg.open', 'dodo', 'Ooh! || Pick one!')
+
 // ── 貼紙本（T-132，首頁牆上的貼紙板點進去）：還沒有貼紙的那一頁 ──────────────────
 // 還沒有貼紙時不說「上完課就有」：貼紙是不定時出現的，事先不說（T-87）
 // （T-187 起有貼紙時是貼貼樂，台詞在下面的 stk.play.*；以前的 stk.book.hi、stk.book.all 跟著星星盒一起拿掉）

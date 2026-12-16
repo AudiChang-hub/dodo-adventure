@@ -12,7 +12,8 @@ const CARDS = [
   { x: 128, y: 108, open: false },
 ]
 
-export function MemoryPickArt() {
+/** back、pic：選單上今天的牌背和翻開的那一對（T-184 G3，../logic/day-look.ts）；沒給是原本的夜空牌背、蘋果 */
+export function MemoryPickArt({ back = 0, pic = 'red-apple' }: { back?: number; pic?: string } = {}) {
   const uid = useId().replace(/:/g, '')
   return (
     <svg viewBox="0 0 240 200" width="100%" height="100%" aria-hidden="true">
@@ -21,7 +22,7 @@ export function MemoryPickArt() {
           <rect width={82} height={72} rx={12} fill="#FFFDF8" stroke={INK} strokeWidth={5} />
           {c.open ? (
             <svg x={17} y={12} width={48} height={48}>
-              <Emoji name="red-apple" />
+              <Emoji name={pic} />
             </svg>
           ) : (
             <svg x={4} y={4} width={74} height={64}>
@@ -29,7 +30,7 @@ export function MemoryPickArt() {
                 <rect width={74} height={64} rx={8} />
               </clipPath>
               <g clipPath={`url(#mm-pick-${uid}-${i})`}>
-                <CardBack i={0} />
+                <CardBack i={back} />
               </g>
             </svg>
           )}
