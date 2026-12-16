@@ -1,9 +1,9 @@
 // 去拿你的恐龍來（T-194）給大人看的陪玩小字（中文、不念、不收點擊）。
 import { TOY_ZH, type ToyChoice, type ToyKind } from './plan'
 
-/** 開場：請他去拿玩具 */
+/** 開場：請他去拿玩具（用走的：住高樓層，不跑、不跳，家長 2026-12-16） */
 export const askTip = (k: ToyKind) =>
-  `請他去拿一個${TOY_ZH[k]}玩具來（可以陪他一起去），拿回來點右邊「手拿著${TOY_ZH[k]}」的圖；沒有或不想拿，點恐龍的圖也可以照樣上課。`
+  `請他慢慢走去拿一個${TOY_ZH[k]}玩具來（可以陪他一起走過去），拿回來點右邊「手拿著${TOY_ZH[k]}」的圖；沒有或不想拿，點恐龍的圖也可以照樣上課。`
 
 /** 英文：拿著玩具在空中畫今天的大寫字母 */
 export const drawTip = (L: string, c: ToyChoice) =>

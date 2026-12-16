@@ -227,7 +227,12 @@ const days = (d: string, k: number) => {
   }
   assert.ok(drawTip('C', 'toy').includes('C') && drawTip('C', 'toy').includes('玩具'))
   assert.ok(ZH_TOY_TIP.includes('演'))
-  ok('陪玩小字：請他去拿、排玩具數、在空中畫、中文課拿玩具演課文（中文課 App 照舊不出聲）')
+  // 住高樓層（家長 2026-12-16）：台詞和陪玩小字都不叫他跑、跳、跺腳、蹦；去拿玩具用走的
+  const loud = /\b(jump|hop|stomp|run|bounce|leap|dash)\w*|跳|跺|蹦|跑|衝/i
+  const tips = [ZH_TOY_TIP, drawTip('C', 'toy'), drawTip('C', 'dino'), ...TOY_KINDS.flatMap((k) => [askTip(k), lineTip(k, 3, 'toy'), lineTip(k, 3, 'dino')])]
+  for (const t of [...tips, ...TOY_LINE_KEYS.map((k) => line(k).text)]) assert.ok(!loud.test(t), `會吵到樓下：「${t}」`)
+  for (const k of TOY_KINDS) assert.ok(askTip(k).includes('走'), '去拿玩具要說用走的')
+  ok('陪玩小字：請他走去拿（台詞和小字都不叫他跑、跳、跺腳）、排玩具數、在空中畫、中文課拿玩具演課文（中文課 App 照舊不出聲）')
 }
 
 console.log('ALL PASS')
