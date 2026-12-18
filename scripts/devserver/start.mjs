@@ -14,6 +14,7 @@
 //   - 快取：每項檢查自己一份 test-results/vite-cache/<名字>（在自己的 repo 或 worktree 底下，不經過 junction）
 //   - 直接用 node 開 vite（scripts/devserver/child.mjs），PID 就是 vite 自己；結束時只關這個 PID；父行程不見了 vite 也會自己結束
 //   - vite 的輸出寫到 test-results/vite/<名字>.log；vite 不是檢查關的卻停了，會印一行說明
+//   - 不監看檔案、等依賴掃描完而且首頁回 200 才開始測（原因見 child.mjs）
 import { spawn, spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -25,7 +26,7 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '.
  * 開一個這項檢查自己用的 vite，等它好了才回來。
  * @param {{ name: string, portEnv: string, tail: string }} o
  *   name：log、快取資料夾的名字；portEnv：可以指定埠的環境變數；tail：開不起來時接在說明後面的那句（verify 看得懂的「? 項」）
- * @returns {Promise<{ origin: string, port: number, kill: () => void }>} origin 像 http://localhost:54321
+ * @returns {Promise<{ origin: string, port: number, watched: number, kill: () => void }>} origin 像 http://localhost:54321；watched 是 vite 監看的檔案數（應該是 0）
  */
 export async function startVite({ name, portEnv, tail }) {
   const fixed = Number(process.env[portEnv] || 0)
@@ -78,9 +79,13 @@ export async function startVite({ name, portEnv, tail }) {
     if (!stopping) console.log(`vite 自己停了（exit ${code ?? signal}），見 ${rel}`)
   })
 
+  // 卡住時說得出卡在哪一關：還沒聽埠／聽埠了但依賴還沒掃完／掃完了但首頁還沒回 200
+  let stage = '還沒開始聽埠'
   const msg = await new Promise((res) => {
-    const timer = setTimeout(() => res({ error: '等了 5 分鐘還沒好' }), 300_000)
+    const timer = setTimeout(() => res({ error: `等了 5 分鐘還沒好（${stage}）` }), 300_000)
     child.on('message', (m) => {
+      if (m?.listening) stage = `已經聽埠 ${m.port}，依賴還沒掃完`
+      if (m?.scanned) stage = `依賴掃完了，首頁還沒回 200`
       if (m?.ready || m?.error) {
         clearTimeout(timer)
         res(m)
@@ -95,5 +100,5 @@ export async function startVite({ name, portEnv, tail }) {
   // 不要讓 vite 撐著檢查不結束（檢查自己 process.exit 或跑完時 kill）
   child.unref()
   child.channel?.unref()
-  return { origin: `http://localhost:${msg.port}`, port: msg.port, kill }
+  return { origin: `http://localhost:${msg.port}`, port: msg.port, watched: msg.watched, kill }
 }

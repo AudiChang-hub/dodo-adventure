@@ -12,6 +12,9 @@
 //   3. 聽埠的 PID 不一樣，而且是這個測試直接開的子行程（不是經過 cmd.exe、npx 開的）
 //   4. 關掉 A：A 的 PID 不在了、A 的埠沒人聽；B 的 PID 還在、B 照舊回 200
 //   5. 再關掉 B：B 的 PID 也不在了
+//   6. vite 沒有監看任何檔案（start.mjs 回報的 watched 是 0）。
+//      第二輪的情境：主 repo 的 public/audio 是真的資料夾（7 千多個 mp3），vite 一開就每個檔案 fs.watch，主執行緒卡住，
+//      verify 裡 9 個一起開，依賴掃描好幾分鐘都掃不完。改之前在主 repo 量是 8206 個；在 worktree 本來就是 0（整個 worktree 被 '**/.claude/**' 排除）
 // 輸出照單元測試的格式（ok N／not ok N，最後 ALL PASS），verify 的 id 是 test-devserver。
 import { spawn, spawnSync } from 'node:child_process'
 import path from 'node:path'
@@ -160,6 +163,9 @@ const pb = listenerPid(b.port)
 check(!!pa && !!pb && pa !== pb, '聽埠的 PID 不一樣', `A ${pa}、B ${pb}`)
 const [ppa, ppb] = [parentPid(pa), parentPid(pb)]
 check(ppa === process.pid && ppb === process.pid, 'vite 是這個測試直接開的子行程（不經過 shell、npx）', `父行程 A ${ppa}、B ${ppb}，這個測試 ${process.pid}`)
+
+// 6.（先看，關掉以前）不監看檔案
+check(a.watched === 0 && b.watched === 0, 'vite 沒有監看任何檔案（主 repo 的 public/audio 有 7 千多個 mp3，每個都 fs.watch 會卡住依賴掃描）', `A ${a.watched ?? '不知道'}、B ${b.watched ?? '不知道'}`)
 
 // 4. 關掉 A，B 照舊
 a.kill()
