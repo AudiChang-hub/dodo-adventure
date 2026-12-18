@@ -362,7 +362,9 @@ async function toppleAll(page, bad, name, two) {
     const d = dinos[k % Math.max(1, dinos.length)]
     if (d) await tapAt(page, d.x, d.y)
     for (let i = 0; i < 10; i++) {
-      if ((await subText(page)).includes('ready')) saidGo = true
+      // 比整句 Ready... go!（bk.two.go），不只比 ready：一個人玩的三角龍推塔本來就說 Ready... here I come!（bk.tp.charge，T-185），
+      // 只比 ready 會在 1/6 的機會（來的是三角龍）把它當成 Ready... go!（T-200）
+      if ((await subText(page)).includes('ready...go')) saidGo = true
       await sleep(250)
     }
     rested = !!(await page.waitForSelector(`${freeSel}.is-resting`, { timeout: 2500 }).catch(() => null))
