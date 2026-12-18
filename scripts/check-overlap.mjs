@@ -8,19 +8,16 @@
 //   題目的語音載入慢的時候會停在這個樣子好幾秒：這裡把題目的語音先擋住，停在這個樣子量。
 // 用法：node scripts/check-overlap.mjs [--shots DIR]（--shots：每個量過的樣子都存一張截圖）
 // 結果最後一行：「共 N 個畫面，遮擋 M 個」；不是 0 就以 1 結束（npm run verify 的「不重疊」）。
-import { spawn, spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { chromium } from '@playwright/test'
 import { measureOverlap, problemLine } from './overlap/measure.mjs'
 import { openApp } from './overlap/app.mjs'
+import { startVite } from './devserver/start.mjs'
 
-const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const args = process.argv.slice(2)
 const opt = (k) => (args.includes(k) ? args[args.indexOf(k) + 1] : null)
 const shots = opt('--shots')
-const PORT = Number(process.env.OVERLAP_PORT || 4613)
 const VIEWPORT = { width: 1200, height: 786 }
 /** 量哪幾個畫面：迷宮三種大小（3×3、4×3、4×4）、翻翻牌兩種張數；換幾篇（字不一樣、筆畫多少不一樣） */
 const SCENES = [
@@ -28,23 +25,11 @@ const SCENES = [
   ...[1, 170].flatMap((day) => [1, 2].map((level) => ({ kind: 'zh-flip', day, level }))),
 ]
 
-// 埠已經有人在用（上一次沒關掉的 vite、別的工作階段）：量到的會是別人的程式，直接停下來
-try {
-  await fetch(`http://localhost:${PORT}/`)
-  console.log(`埠 ${PORT} 已經有程式在用：換 OVERLAP_PORT 再跑。遮擋 ? 個`)
-  process.exit(1)
-} catch {
-  /* 沒人用，好 */
-}
-const vite = spawn(process.platform === 'win32' ? 'npx.cmd' : 'npx', ['vite', '--port', String(PORT), '--strictPort'], { cwd: root, stdio: 'ignore', shell: process.platform === 'win32' })
-// 結束前一定要等 taskkill 跑完（非同步的話 process.exit 先走，vite 留著佔住埠，下一次跑會連到舊的 vite、量到舊的程式）
-const kill = () => {
-  if (process.platform === 'win32') spawnSync('taskkill', ['/pid', String(vite.pid), '/T', '/F'], { stdio: 'ignore' })
-  else vite.kill()
-}
-process.on('exit', kill)
-const url = `http://localhost:${PORT}/dodo-adventure/tests/layout/overlap.html`
-const appUrl = `http://localhost:${PORT}/dodo-adventure/`
+// 自己的 vite：空的埠、自己的依賴快取，等它好了才開始（T-199，scripts/devserver/start.mjs）
+const vite = await startVite({ name: 'overlap', portEnv: 'OVERLAP_PORT', tail: '遮擋 ? 個' })
+const kill = vite.kill
+const url = `${vite.origin}/dodo-adventure/tests/layout/overlap.html`
+const appUrl = `${vite.origin}/dodo-adventure/`
 /** 英文課的根、框（英文課不用 Shell：自己的返回鍵、小石頭、豆豆；跟 overlap-audit.mjs 的 EN 一樣） */
 const EN = {
   root: '.en-lesson',
@@ -70,14 +55,6 @@ const tap = (page, sel) =>
 
 let code = 1
 try {
-  for (let i = 0; i < 120; i++) {
-    try {
-      if ((await fetch(url)).ok) break
-    } catch {
-      /* 還沒起來 */
-    }
-    await new Promise((r) => setTimeout(r, 500))
-  }
   // 英文課要真的念（字幕跟著播放走）：不用點過畫面也能放聲音
   const browser = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required'] })
   const page = await browser.newPage({ viewport: VIEWPORT })

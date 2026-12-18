@@ -6,19 +6,16 @@
 //   示範：手帶著積木走的時候，指尖要一直在積木上（不能積木先飛走、手在後面追），最後指尖對到積木放進去的位置。
 // 用法：node scripts/check-blocks-touch.mjs [--shots DIR] [--only free]
 // 結果最後一行：「共 N 項，不準 M 項」；不是 0 就以 1 結束（npm run verify 的「積木對位」）。
-import { spawn, spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { chromium } from '@playwright/test'
+import { startVite } from './devserver/start.mjs'
 
-const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const args = process.argv.slice(2)
 const opt = (k) => (args.includes(k) ? args[args.indexOf(k) + 1] : null)
 const shots = opt('--shots')
 /** --only free：只跑自由蓋（改這一段時快一點）；verify 不帶 */
 const only = opt('--only')
-const PORT = Number(process.env.BLOCKS_TOUCH_PORT || 4617)
 const VIEWPORT = { width: 1200, height: 786 }
 /** 拖的時候，抓的地方離手指多遠還算「在手指下面」（px） */
 const FOLLOW_PX = 6
@@ -28,20 +25,9 @@ const CARRY_PX = 14
 const ROUNDS = 2
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 
-try {
-  await fetch(`http://localhost:${PORT}/`)
-  console.log(`埠 ${PORT} 已經有程式在用：換 BLOCKS_TOUCH_PORT 再跑。不準 ? 項`)
-  process.exit(1)
-} catch {
-  /* 沒人用，好 */
-}
-const vite = spawn(process.platform === 'win32' ? 'npx.cmd' : 'npx', ['vite', '--port', String(PORT), '--strictPort'], { cwd: root, stdio: 'ignore', shell: process.platform === 'win32' })
-const kill = () => {
-  if (process.platform === 'win32') spawnSync('taskkill', ['/pid', String(vite.pid), '/T', '/F'], { stdio: 'ignore' })
-  else vite.kill()
-}
-process.on('exit', kill)
-const base = `http://localhost:${PORT}/dodo-adventure/`
+// 自己的 vite：空的埠、自己的依賴快取，等它好了才開始（T-199，scripts/devserver/start.mjs）
+const vite = await startVite({ name: 'blocks-touch', portEnv: 'BLOCKS_TOUCH_PORT', tail: '不準 ? 項' })
+const base = `${vite.origin}/dodo-adventure/`
 
 const results = []
 const note = (name, ok, why) => {

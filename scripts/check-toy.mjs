@@ -10,38 +10,25 @@
 //   7. 手機直式：開場、排玩具、空中畫都不超出畫面寬
 // 量遮擋用 scripts/overlap/measure.mjs（T-177 的規則）；另外量「家長入口」（measure 不量它）和示範的手。
 // 用法：node scripts/check-toy.mjs [--shots DIR]。最後一行「共 N 項，不合格 M 項」；不是 0 就以 1 結束。
-import { spawn, spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { chromium } from '@playwright/test'
 import { measureOverlap, problemLine } from './overlap/measure.mjs'
+import { startVite } from './devserver/start.mjs'
 
-const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const args = process.argv.slice(2)
 const shots = args.includes('--shots') ? args[args.indexOf('--shots') + 1] : null
 /** 只跑某幾段（除錯用）：--only 4,6 */
 const only = args.includes('--only') ? args[args.indexOf('--only') + 1].split(',').map(Number) : null
 const want = (k) => !only || only.includes(k)
-const PORT = Number(process.env.TOY_CHECK_PORT || 4631)
 const TABLET = { width: 1200, height: 786 }
 const PHONE = { width: 375, height: 812 }
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 
-try {
-  await fetch(`http://localhost:${PORT}/`)
-  console.log(`埠 ${PORT} 已經有程式在用：換 TOY_CHECK_PORT 再跑。共 0 項，不合格 1 項`)
-  process.exit(1)
-} catch {
-  /* 沒人用，好 */
-}
-const vite = spawn(process.platform === 'win32' ? 'npx.cmd' : 'npx', ['vite', '--port', String(PORT), '--strictPort'], { cwd: root, stdio: 'ignore', shell: process.platform === 'win32' })
-const kill = () => {
-  if (process.platform === 'win32') spawnSync('taskkill', ['/pid', String(vite.pid), '/T', '/F'], { stdio: 'ignore' })
-  else vite.kill()
-}
-process.on('exit', kill)
-const base = `http://localhost:${PORT}/dodo-adventure/`
+// 自己的 vite：空的埠、自己的依賴快取，等它好了才開始（T-199，scripts/devserver/start.mjs）
+const vite = await startVite({ name: 'check-toy', portEnv: 'TOY_CHECK_PORT', tail: '共 0 項，不合格 1 項' })
+const kill = vite.kill
+const base = `${vite.origin}/dodo-adventure/`
 
 /** 英文課的根、框（跟 check-overlap.mjs 的 EN 一樣） */
 const EN = {

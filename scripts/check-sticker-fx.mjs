@@ -6,35 +6,22 @@
 //   3. 不多遮擋：同一份資料拿掉 fx，每一張貼紙的位置大小一模一樣，scripts/overlap/measure.mjs 量到的問題也一樣多。
 // 用法：node scripts/check-sticker-fx.mjs [--shots DIR]
 // 結果最後一行：「共 N 項，不合格 M 項」；不是 0 就以 1 結束（npm run verify 的「特別貼紙在貼紙本裡會動、減少動態不動」）。
-import { spawn, spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { chromium } from '@playwright/test'
 import { measureOverlap } from './overlap/measure.mjs'
+import { startVite } from './devserver/start.mjs'
 
-const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const args = process.argv.slice(2)
 const opt = (k) => (args.includes(k) ? args[args.indexOf(k) + 1] : null)
 const shots = opt('--shots')
-const PORT = Number(process.env.STICKER_FX_PORT || 4627)
 const VIEWPORT = { width: 1200, height: 786 }
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 
-try {
-  await fetch(`http://localhost:${PORT}/`)
-  console.log(`埠 ${PORT} 已經有程式在用：換 STICKER_FX_PORT 再跑。共 ? 項，不合格 ? 項`)
-  process.exit(1)
-} catch {
-  /* 沒人用，好 */
-}
-const vite = spawn(process.platform === 'win32' ? 'npx.cmd' : 'npx', ['vite', '--port', String(PORT), '--strictPort'], { cwd: root, stdio: 'ignore', shell: process.platform === 'win32' })
-const kill = () => {
-  if (process.platform === 'win32') spawnSync('taskkill', ['/pid', String(vite.pid), '/T', '/F'], { stdio: 'ignore' })
-  else vite.kill()
-}
-process.on('exit', kill)
-const base = `http://localhost:${PORT}/dodo-adventure/`
+// 自己的 vite：空的埠、自己的依賴快取，等它好了才開始（T-199，scripts/devserver/start.mjs）
+const vite = await startVite({ name: 'sticker-fx', portEnv: 'STICKER_FX_PORT', tail: '共 ? 項，不合格 ? 項' })
+const kill = vite.kill
+const base = `${vite.origin}/dodo-adventure/`
 
 const results = []
 const check = (name, pass, detail = '') => {
