@@ -21,38 +21,25 @@
 //
 // 用法：node scripts/check-together.mjs [--shots DIR] [--only eyebreak,blocks]
 // 結果最後一行：「共 N 項，不合格 M 項」；不是 0 就以 1 結束（npm run verify 的「一起玩」）。
-import { spawn, spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { chromium } from '@playwright/test'
 import { measureOverlap, problemLine } from './overlap/measure.mjs'
 import { openApp } from './overlap/app.mjs'
+import { startVite } from './devserver/start.mjs'
 
-const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const args = process.argv.slice(2)
 const opt = (k) => (args.includes(k) ? args[args.indexOf(k) + 1] : null)
 const shots = opt('--shots')
 const only = opt('--only')?.split(',') ?? null
-const PORT = Number(process.env.TOGETHER_PORT || 4627)
 const TABLET = { width: 1200, height: 786 }
 const PHONE = { width: 390, height: 844 }
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 
-try {
-  await fetch(`http://localhost:${PORT}/`)
-  console.log(`埠 ${PORT} 已經有程式在用：換 TOGETHER_PORT 再跑。共 0 項，不合格 1 項`)
-  process.exit(1)
-} catch {
-  /* 沒人用，好 */
-}
-const vite = spawn(process.platform === 'win32' ? 'npx.cmd' : 'npx', ['vite', '--port', String(PORT), '--strictPort'], { cwd: root, stdio: 'ignore', shell: process.platform === 'win32' })
-const kill = () => {
-  if (process.platform === 'win32') spawnSync('taskkill', ['/pid', String(vite.pid), '/T', '/F'], { stdio: 'ignore' })
-  else vite.kill()
-}
-process.on('exit', kill)
-const appUrl = `http://localhost:${PORT}/dodo-adventure/`
+// 自己的 vite：空的埠、自己的依賴快取，等它好了才開始（T-199，scripts/devserver/start.mjs）
+const vite = await startVite({ name: 'together', portEnv: 'TOGETHER_PORT', tail: '共 0 項，不合格 1 項' })
+const kill = vite.kill
+const appUrl = `${vite.origin}/dodo-adventure/`
 
 /** 家長區的設定（kv 的 settings）：eyeBreakEvery 是分鐘 */
 const settings = (eyeBreakEvery) => ({ settings: { freePlay: 'always', eyeBreakEvery, dailyMinutes: 120, defaultsV: 5 } })

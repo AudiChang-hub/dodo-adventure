@@ -146,6 +146,7 @@ const CHECKS = [
       return { ok: !!m && m[2] === '0', key: m ? `${m[1]} 項、不合格 ${m[2]} 項` : '沒有結果' }
     },
   },
+  { id: 'test-devserver', name: '單元：畫面檢查的 vite（T-199 重現測試：同時開兩個埠不一樣、都回 200，依賴快取各自一份，關掉一個只關自己的 PID、另一個照舊回 200，不監看檔案）', cmd: ['node', 'scripts/test-devserver.mjs'], check: unit },
   {
     id: 'check-zh',
     name: '單字三明治的中文（check-zh：每個教學卡的字都有中文台詞和音檔）',

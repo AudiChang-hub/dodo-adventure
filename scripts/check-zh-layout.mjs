@@ -8,48 +8,34 @@
 // 用法：node scripts/check-zh-layout.mjs [--day 2] [--shots DIR]（--shots：把每個有問題的畫面截圖存下來）
 // 聊一聊（T-126）：每篇量一次——大圖、給大人的小字條、往下走的按鈕都在畫面裡、不互相蓋住，小字條的字不被圖蓋住。
 // 結果最後一行：「排版問題 N 個」；不是 0 就以 1 結束（npm run verify 的「中文課文排版」）。
-import { spawn } from 'node:child_process'
 import path from 'node:path'
 import fs from 'node:fs'
-import { fileURLToPath } from 'node:url'
 import { chromium } from '@playwright/test'
+import { startVite } from './devserver/start.mjs'
 
-const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const args = process.argv.slice(2)
 const opt = (k) => (args.includes(k) ? args[args.indexOf(k) + 1] : null)
 const onlyDay = opt('--day') ? Number(opt('--day')) : null
 const shots = opt('--shots')
-const PORT = Number(process.env.ZH_LAYOUT_PORT || 4611)
 const VIEWPORTS = [
   { name: '平板 1280×800', width: 1280, height: 800 },
   { name: '平板 1200×786', width: 1200, height: 786 },
   { name: '手機 390×844', width: 390, height: 844 },
 ]
 
-const vite = spawn(process.platform === 'win32' ? 'npx.cmd' : 'npx', ['vite', '--port', String(PORT), '--strictPort'], { cwd: root, stdio: 'ignore', shell: process.platform === 'win32' })
-const kill = () => {
-  if (process.platform === 'win32') spawn('taskkill', ['/pid', String(vite.pid), '/T', '/F'], { stdio: 'ignore' })
-  else vite.kill()
-}
-process.on('exit', kill)
-const url = `http://localhost:${PORT}/dodo-adventure/tests/layout/zh-layout.html`
+// 自己的 vite：空的埠、自己的依賴快取，等它好了才開始（T-199，scripts/devserver/start.mjs）
+const vite = await startVite({ name: 'zh-layout', portEnv: 'ZH_LAYOUT_PORT', tail: '排版問題 ? 個' })
+const kill = vite.kill
+const url = `${vite.origin}/dodo-adventure/tests/layout/zh-layout.html`
 
 let code = 1
 try {
-  for (let i = 0; i < 120; i++) {
-    try {
-      if ((await fetch(url)).ok) break
-    } catch {
-      /* 還沒起來 */
-    }
-    await new Promise((r) => setTimeout(r, 500))
-  }
   const browser = await chromium.launch()
   const problems = []
   let measured = 0
   for (const vp of VIEWPORTS) {
     const page = await browser.newPage({ viewport: { width: vp.width, height: vp.height } })
-    // 第一次開要等 vite 打包依賴（node_modules 跟主 repo 共用時，快取常被別的 vite 刷掉，要一分鐘以上）
+    // 第一次開要等 vite 打包依賴（T-199 起每項檢查有自己的快取，第一次跑才要打包）
     await page.goto(url, { timeout: 180_000 })
     await page.waitForFunction(() => typeof window.zhLayout === 'function', null, { timeout: 120_000 })
     // 字型（Huninn）用到才下載：先排一篇、等字型好了再量

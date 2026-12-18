@@ -18,47 +18,19 @@
 //
 // 用法：node scripts/check-multitouch.mjs [--full] [--only 畫面名,…] [--verbose]
 // 結果最後一行：「共 N 項（對照組 …，沒回去 K 項），跳出去 M 項」；M、K 有一個不是 0 就以 1 結束（npm run verify 的「多指不跳出去」）。
-import { spawn, spawnSync } from 'node:child_process'
 import { chromium } from '@playwright/test'
-import path from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { startVite } from './devserver/start.mjs'
 
-const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const args = process.argv.slice(2)
 const only = args.includes('--only') ? args[args.indexOf('--only') + 1].split(',') : null
 const verbose = args.includes('--verbose')
 const full = args.includes('--full')
-const PORT = Number(process.env.MULTITOUCH_PORT || 4623)
 const VIEWPORT = { width: 1200, height: 786 }
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 
-try {
-  await fetch(`http://localhost:${PORT}/`)
-  console.log(`埠 ${PORT} 已經有程式在用：換 MULTITOUCH_PORT 再跑。跳出去 ? 項`)
-  process.exit(1)
-} catch {
-  /* 沒人用，好 */
-}
-
-const vite = spawn(process.platform === 'win32' ? 'npx.cmd' : 'npx', ['vite', '--port', String(PORT), '--strictPort'], { cwd: root, stdio: 'ignore', shell: process.platform === 'win32' })
-const kill = () => {
-  if (process.platform === 'win32') spawnSync('taskkill', ['/pid', String(vite.pid), '/T', '/F'], { stdio: 'ignore' })
-  else vite.kill()
-}
-process.on('exit', kill)
-const base = `http://localhost:${PORT}/dodo-adventure/`
-for (let i = 0; ; i++) {
-  try {
-    await fetch(base)
-    break
-  } catch {
-    if (i > 240) {
-      console.log('vite 沒有起來。跳出去 ? 項')
-      process.exit(1)
-    }
-    await sleep(500)
-  }
-}
+// 自己的 vite：空的埠、自己的依賴快取，等它好了才開始（T-199，scripts/devserver/start.mjs）
+const vite = await startVite({ name: 'multitouch', portEnv: 'MULTITOUCH_PORT', tail: '跳出去 ? 項' })
+const base = `${vite.origin}/dodo-adventure/`
 
 // ── 畫面 ────────────────────────────────────────────────
 // route：怎麼進去；enter：進去之後還要點什麼（積木要先選自由蓋／照圖蓋）；

@@ -17,26 +17,18 @@
 //
 // 用法：node scripts/check-back-exit.mjs [--headed]
 // 結果最後一行：「共 N 項，離開 App M 項」；不是 0 就以 1 結束（npm run verify 的「返回不離開 App」）。
-import { spawn, spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { chromium } from '@playwright/test'
+import { startVite } from './devserver/start.mjs'
 
-const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const args = process.argv.slice(2)
-const PORT = Number(process.env.BACK_EXIT_PORT || 4619)
 const VIEWPORT = { width: 1200, height: 786 }
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 
-try {
-  await fetch(`http://localhost:${PORT}/`)
-  console.log(`埠 ${PORT} 已經有程式在用：換 BACK_EXIT_PORT 再跑。離開 App ? 項`)
-  process.exit(1)
-} catch {
-  /* 沒人用，好 */
-}
+// 自己的 vite：空的埠、自己的依賴快取，等它好了才開始（T-199，scripts/devserver/start.mjs）
+const vite = await startVite({ name: 'back-exit', portEnv: 'BACK_EXIT_PORT', tail: '離開 App ? 項' })
 
 // 模擬 Android 返回手勢的小擴充功能（寫在暫存資料夾，跑完刪掉）
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'dodo-back-exit-'))
@@ -48,11 +40,9 @@ fs.writeFileSync(
   "self.androidBack = async () => { const [t] = await chrome.tabs.query({ active: true, lastFocusedWindow: true }); try { await chrome.tabs.goBack(t.id); return 'ok' } catch (e) { return String(e && e.message || e) } }",
 )
 
-const vite = spawn(process.platform === 'win32' ? 'npx.cmd' : 'npx', ['vite', '--port', String(PORT), '--strictPort'], { cwd: root, stdio: 'ignore', shell: process.platform === 'win32' })
 let ctx = null
 const cleanup = () => {
-  if (process.platform === 'win32') spawnSync('taskkill', ['/pid', String(vite.pid), '/T', '/F'], { stdio: 'ignore' })
-  else vite.kill()
+  vite.kill()
   try {
     fs.rmSync(tmp, { recursive: true, force: true })
   } catch {
@@ -60,26 +50,12 @@ const cleanup = () => {
   }
 }
 process.on('exit', cleanup)
-const base = `http://localhost:${PORT}/dodo-adventure/`
+const base = `${vite.origin}/dodo-adventure/`
 
 const results = []
 const note = (name, ok, why, info = false) => {
   results.push({ name, ok, why, info })
   console.log(`${info ? '說明' : ok ? '留住' : '離開'}  ${name}${why ? '：' + why : ''}`)
-}
-
-// 等 vite 起來
-for (let i = 0; ; i++) {
-  try {
-    await fetch(base)
-    break
-  } catch {
-    if (i > 240) {
-      console.log('vite 沒有起來。離開 App ? 項')
-      process.exit(1)
-    }
-    await sleep(500)
-  }
 }
 
 ctx = await chromium.launchPersistentContext(path.join(tmp, 'profile'), {

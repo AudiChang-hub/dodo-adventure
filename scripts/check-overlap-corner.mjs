@@ -15,18 +15,15 @@
 // 挑貼紙的豆豆（.pk-host）也當成框，規則跟課裡的主持恐龍一樣（名字開頭是「主持恐龍」：站在地上，腳本來就在畫面外）。
 // 用法：node scripts/check-overlap-corner.mjs [--shots DIR]（--shots：每個量過的樣子都存一張截圖）
 // 結果最後一行：「共 N 個畫面，遮擋 M 個」；不是 0 就以 1 結束（npm run verify 的「不重疊（遊戲角入口、敲蛋、迷宮選大小、選單）」）。
-import { spawn, spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { chromium } from '@playwright/test'
 import { measureOverlap, problemLine } from './overlap/measure.mjs'
+import { startVite } from './devserver/start.mjs'
 
-const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const args = process.argv.slice(2)
 const opt = (k) => (args.includes(k) ? args[args.indexOf(k) + 1] : null)
 const shots = opt('--shots')
-const PORT = Number(process.env.CORNER_OVERLAP_PORT || 4625)
 const VIEWPORT = { width: 1200, height: 786 }
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 /** 手、挑貼紙的豆豆當成框（見最上面的說明） */
@@ -35,22 +32,10 @@ const CHROME = [
   { name: '主持恐龍（挑貼紙的豆豆）', sel: '.pk-host > svg, .pk-host > * > svg' },
 ]
 
-// 埠已經有人在用（上一次沒關掉的 vite、別的工作階段）：量到的會是別人的程式，直接停下來
-try {
-  await fetch(`http://localhost:${PORT}/`)
-  console.log(`埠 ${PORT} 已經有程式在用：換 CORNER_OVERLAP_PORT 再跑。遮擋 ? 個`)
-  process.exit(1)
-} catch {
-  /* 沒人用，好 */
-}
-const vite = spawn(process.platform === 'win32' ? 'npx.cmd' : 'npx', ['vite', '--port', String(PORT), '--strictPort'], { cwd: root, stdio: 'ignore', shell: process.platform === 'win32' })
-// 結束前一定要等 taskkill 跑完（不然 vite 留著佔住埠，下一次會量到舊的程式）
-const kill = () => {
-  if (process.platform === 'win32') spawnSync('taskkill', ['/pid', String(vite.pid), '/T', '/F'], { stdio: 'ignore' })
-  else vite.kill()
-}
-process.on('exit', kill)
-const base = `http://localhost:${PORT}/dodo-adventure/tests/layout/corner.html`
+// 自己的 vite：空的埠、自己的依賴快取，等它好了才開始（T-199，scripts/devserver/start.mjs）
+const vite = await startVite({ name: 'overlap-corner', portEnv: 'CORNER_OVERLAP_PORT', tail: '遮擋 ? 個' })
+const kill = vite.kill
+const base = `${vite.origin}/dodo-adventure/tests/layout/corner.html`
 
 /** 手指點一下（觸控，跟孩子一樣） */
 const tap = async (page, sel) => {
@@ -159,14 +144,6 @@ const SCENES = [
 
 let code = 1
 try {
-  for (let i = 0; i < 120; i++) {
-    try {
-      if ((await fetch(base)).ok) break
-    } catch {
-      /* 還沒起來 */
-    }
-    await sleep(500)
-  }
   const browser = await chromium.launch()
   const all = []
   let measured = 0
