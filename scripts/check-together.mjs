@@ -96,21 +96,49 @@ const dodoShape = (page) =>
     }).join(' '),
   )
 
+/**
+ * 「做給他看」一開始就在頁面裡取兩次樣子：開始後 600、950 毫秒（T-200）。
+ * 以前用 Playwright 等到 show 再 sleep(600)，機器忙的時候等到、來回都會晚幾百毫秒；第一次休息固定是伸懶腰，
+ * 它在 show 開始後約 0.73～1.47 秒停在最高點（設計的「停一下」），手 0.8 秒就舉好了，晚了 200～500 毫秒兩次都取在停住的那段，
+ * 就被判成沒在動。現在在頁面裡從換段那一刻計時，取樣的時間點就是原本要的那兩個，跟機器忙不忙無關。
+ */
+const showSampler = () => {
+  const shape = () =>
+    [...document.querySelectorAll('.mv-dodo, .mv-dodo g, .mv-dodo path, .mv-dodo ellipse')].filter((el) => !el.closest('.mv-mouth')).map((el) => {
+      const r = el.getBoundingClientRect()
+      return [r.x, r.y, r.width, r.height].map((v) => Math.round(v * 10) / 10).join(',')
+    }).join(' ')
+  const out = (window.__showSamples = [])
+  let t0 = null
+  new MutationObserver(() => {
+    if (t0 !== null || document.querySelector('.screen.eyebreak')?.getAttribute('data-phase') !== 'show') return
+    t0 = performance.now()
+    for (const ms of [600, 950])
+      setTimeout(() => {
+        const on = document.querySelector('.screen.eyebreak[data-phase="show"] .mv-dodo')
+        out.push({ want: ms, at: Math.round(performance.now() - t0), shape: on ? shape() : null })
+      }, ms)
+  }).observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-phase'] })
+}
+
 async function eyebreakChecks(browser) {
   // 1. 平板：出現 → 做給他看 → 變暗 → 亮回來結束；量遮擋；字幕、家長入口在上面；記紀錄；第二次換動作
   await check('恐龍動一動：平板 1200×786 從出現到結束（間隔設 3 秒、做給他看、變暗、亮回來、回首頁、記一筆、下一次換動作、不遮擋）', async () => {
     const bad = []
-    const { ctx, page } = await openApp(browser, { base: appUrl, viewport: TABLET, kv: settings(0.05) })
+    // 取樣的程式在頁面打開前就放好（openApp 的 route 會在開頁面前拿到 context），休息一出現就在
+    const { ctx, page } = await openApp(browser, { base: appUrl, viewport: TABLET, kv: settings(0.05), route: (c) => c.addInitScript(showSampler) })
     try {
       await page.waitForSelector('.screen.eyebreak', { timeout: 20_000 })
       const move = await page.getAttribute('.screen.eyebreak', 'data-move')
       await page.waitForSelector('.screen.eyebreak[data-phase="show"]', { timeout: 5000 })
       await page.waitForSelector('.subtitle .sub-pill', { timeout: 5000 }).catch(() => bad.push('做給他看的時候沒有字幕'))
-      await sleep(600)
-      const a = await dodoShape(page)
-      await sleep(350)
-      const b = await dodoShape(page)
-      if (a === b) bad.push('做給他看的時候豆豆沒有在動')
+      await page.waitForFunction(() => window.__showSamples?.length === 2, null, { timeout: 5000 })
+      const [a, b] = await page.evaluate(() => window.__showSamples)
+      // 晚超過 100 毫秒就不算數（伸懶腰 0.73 秒停住，第一次要取在還在動的時候），也要還在做給他看
+      const late = [a, b].filter((s) => s.at - s.want > 100)
+      if (late.length) bad.push(`做給他看的取樣太慢（${late.map((s) => `${s.want}→${s.at} 毫秒`).join('、')}），不算數`)
+      else if (a.shape === null || b.shape === null) bad.push('取樣的時候已經不是做給他看')
+      else if (a.shape === b.shape) bad.push('做給他看的時候豆豆沒有在動')
       bad.push(...(await overlapAt(page, `恐龍動一動-${move}-做給他看`, EB)))
       // 字幕、家長入口不被休息蓋住
       const z = await page.evaluate(() => {
