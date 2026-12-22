@@ -39,7 +39,8 @@ try {
     await tapSel(page, '.sb-slot:nth-child(2) .sb-item')
     await wait(600)
     check('點朋友第一下是純玩（留在首頁）', (await route(page)).name === 'home')
-    check('點了冒出「一起玩」小拼圖', (await page.locator('.fh-play-tab').count()) === 1)
+    check('點了冒出「一起玩」小拼圖', (await page.locator('.fh-play-tab[data-play-tab]').count()) === 1)
+    check('旁邊還有「跟我來」小背包（T-206）', (await page.locator('.fh-play-tab[data-come-tab]').count()) === 1)
     await shot(page, '02-平板-首頁-點朋友')
     // 點鎖住的遊戲角：不進去
     await tapSel(page, '.fh-door[data-door="logic"]')
@@ -170,7 +171,7 @@ try {
     await wait(1200)
     check('再點一次去睡覺畫面', (await route(page)).name === 'bedtime')
     await wait(2600)
-    await shot(page, '13-平板-睡覺-朋友們一起睡')
+    await shot(page, '13-平板-睡覺-從首頁去睡')
     check('沒有錯誤', errors.length === 0, errors.slice(0, 3).join(' | '))
     await ctx.close()
   }

@@ -209,7 +209,7 @@ async function tablet(browser) {
   check('點一張貼紙：會動、有波紋、停在首頁', !!tapped.move && tapped.ring && (await route(p)) === 'home', `動作 ${tapped.move}`)
   await sleep(1500)
   const tab = await p.evaluate((TOP) => {
-    const all = [...eval(TOP).querySelectorAll('.fh-play-tab')]
+    const all = [...eval(TOP).querySelectorAll('.fh-play-tab[data-play-tab]')]
     const r = all[0]?.getBoundingClientRect()
     return { n: all.length, slot: all[0]?.closest('.sb-slot')?.querySelector('.sb-item')?.dataset.sticker, w: r?.width ?? 0, h: r?.height ?? 0 }
   }, TOP)
@@ -241,8 +241,8 @@ async function tablet(browser) {
   check('點亮的那一張：星星盒多一顆星', g >= 0 && m.trayOn > before, `第 ${g + 1} 張，${before} → ${m.trayOn}`)
   if (shots) await p.screenshot({ path: path.join(shots, '02-平板-點了幾張.png') })
   // 點小拼圖：進那一位的朋友卡；返回一步回首頁，新拿到的不再亮
-  const who = await p.evaluate((TOP) => eval(TOP).querySelector('.fh-play-tab')?.closest('.sb-slot')?.querySelector('.sb-item')?.dataset.sticker, TOP)
-  await tapEl(p, '.fh-play-tab')
+  const who = await p.evaluate((TOP) => eval(TOP).querySelector('.fh-play-tab[data-play-tab]')?.closest('.sb-slot')?.querySelector('.sb-item')?.dataset.sticker, TOP)
+  await tapEl(p, '.fh-play-tab[data-play-tab]')
   const inCard = await waitRoute(p, 'friend-card')
   const key = await p.evaluate(async () => (await import('/dodo-adventure/src/lib/nav.ts')).currentRoute().key)
   check('點小拼圖：進那一位的朋友卡', inCard && !!who && key === who, `${key}`)

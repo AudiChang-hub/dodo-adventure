@@ -141,7 +141,8 @@ const blankPoint = (page) =>
     const busy = 'button, [role="button"], [data-pick], [data-press], [data-next], a, input, canvas, [data-paper], .bk-piece, .bk-play, .bk-cell'
     for (const y of [560, 480, 640, 400, 720, 320])
       for (const x of [700, 600, 820, 500, 940, 1080, 380])
-        if (!document.elementFromPoint(x, y)?.closest(busy)) return { x, y }
+        // 手指有寬度（半徑 10）：四周也要是空的，不然會算成按到旁邊的按鈕
+        if (![[0, 0], [-16, 0], [16, 0], [0, -16], [0, 16]].some(([a, b]) => document.elementFromPoint(x + a, y + b)?.closest(busy))) return { x, y }
     return { x: 700, y: 520 }
   })
 
@@ -463,7 +464,7 @@ const MID_OPS = [
 ]
 
 const ancestors = (name) =>
-  ({ lesson: ['friend-card', 'home'], logic: ['home'], 'logic-play': ['logic', 'home'], draw: ['home'], play: ['draw', 'coloring', 'home'], coloring: ['draw', 'home'], friend: ['home'], 'friend-card': ['home'], 'friend-play': ['friend-card', 'home'] })[name] ?? []
+  ({ lesson: ['friend-card', 'home'], logic: ['home'], 'logic-play': ['logic', 'home'], draw: ['home'], play: ['draw', 'coloring', 'home'], coloring: ['draw', 'home'], friend: ['home'], 'friend-card': ['home'], 'friend-play': ['friend-card', 'home'], 'friend-care': ['friend-card', 'home'] })[name] ?? []
 
 /** 往上跳了嗎：離開 App、回到上一層（路由的祖先）、積木回到選玩法 */
 function jumped(before, after, s) {
