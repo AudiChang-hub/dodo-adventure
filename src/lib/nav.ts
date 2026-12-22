@@ -15,7 +15,15 @@ export type Route =
   /** 著色本：幾張圖的縮圖，點一張開始塗（T-138） */
   | { name: 'coloring' }
   /** 學校的一堂課（src/lessons/）：首頁的三個大門 */
-  | { name: 'lesson'; subject: Subject }
+  | { name: 'lesson'; subject: Subject; /** 從朋友卡進來的和大人一起讀（T-203）：上完回朋友卡、不出下課畫面和貼紙 */ via?: string }
+  /**
+   * 恐龍朋友圖鑑（T-203）：認識今天的新朋友（英文段 → 數字段 → 蓋印章 → 要不要和大人讀），src/lessons/friend/
+   */
+  | { name: 'friend' }
+  /** 朋友卡（T-203）：key 是圖鑑裡那位朋友（achievements 的 milestone id）。背面是印章和一起玩的小遊戲 */
+  | { name: 'friend-card'; key: string }
+  /** 朋友卡的一個小遊戲（T-203 A3）：翻翻牌、分組、躲貓貓、排隊、影子、詞的組合、複習 */
+  | { name: 'friend-play'; key: string; game: FriendGame }
   | { name: 'storybook' }
   /** 首頁牆上的貼紙板點進去：貼紙本（T-132；T-187 起是貼貼樂，screens/StickerBook.tsx） */
   | { name: 'stickers' }
@@ -25,6 +33,9 @@ export type Route =
   | { name: 'logic-play'; game: LogicGame }
   | { name: 'bedtime' }
   | { name: 'parent' }
+
+/** 朋友卡上的小遊戲（T-203，家長 2026-12-22 第 7 題）；review 是舊朋友出來問的複習題、zh-word 是中班的詞的組合 */
+export type FriendGame = 'flip' | 'sort' | 'hide' | 'order' | 'shadow' | 'review' | 'zh-word'
 
 /** 更新重新載入前記下的畫面，載入後回到同一頁（只會是沒有參數的安全畫面） */
 export const RESUME_KEY = 'dodo.resume'
@@ -118,11 +129,17 @@ export function parentOf(r: Route): Route | null {
       return { name: 'draw' }
     case 'logic-play':
       return { name: 'logic' }
+    case 'friend-play':
+      return { name: 'friend-card', key: r.key }
+    case 'friend':
+    case 'friend-card':
+      return { name: 'home' }
+    case 'lesson':
+      return r.via ? { name: 'friend-card', key: r.via } : { name: 'home' }
     case 'logic':
     case 'draw':
     case 'storybook':
     case 'stickers':
-    case 'lesson':
     case 'parent':
       return { name: 'home' }
     case 'home':

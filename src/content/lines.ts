@@ -31,6 +31,8 @@ import '../lessons/english/lines'
 import '../games/draw/lines'
 // 遊戲角（T-152）：首頁鎖住、打開的兩句（lines-home-corner）；邏輯遊戲的台詞
 import './lines-home-corner'
+// 恐龍朋友圖鑑（T-203）
+import './lines-friend-dex'
 import '../games/logic/lines'
 // 遊戲角的拼圖、迷宮（T-156）
 import '../games/puzzle/lines'
