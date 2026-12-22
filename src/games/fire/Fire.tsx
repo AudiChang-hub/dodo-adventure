@@ -78,7 +78,7 @@ function FireView({ onAgain }: { onAgain: () => void }) {
   useEffect(() => {
     let on = true
     void within(loadFire(), 1500, FRESH).then((s) => {
-      if (!on) return
+      if (!on || !live.current) return
       const r = fireRound(s, !!pal)
       setRound(r)
       const list = SCENES[r.place].smokes.map((p) => ({ ...p, hp: 1 }))
@@ -87,7 +87,7 @@ function FireView({ onAgain }: { onAgain: () => void }) {
       void saveFire({ place: r.place, rounds: s.rounds + 1 }).catch(() => {})
       gameSfx.bridge()
       void say('fr.bell')
-      idle.start({ repeat: () => void say('fr.bell'), hint: () => setHand({ x: 560, y: 380 }) }, { repeat: 9000, hint: 4000 })
+      idle.start({ repeat: () => live.current && void say('fr.bell'), hint: () => setHand({ x: 560, y: 380 }) }, { repeat: 9000, hint: 4000 })
     })
     return () => {
       on = false
@@ -120,9 +120,10 @@ function FireView({ onAgain }: { onAgain: () => void }) {
     if (!sprays.current) pointAt()
     idle.start(
       {
-        repeat: () => void say('fr.spray'),
+        repeat: () => live.current && void say('fr.spray'),
         // 發呆：煙自己小一點，手再指一次（不會卡住）
         hint: () => {
+          if (!live.current) return
           const s = nextSmoke(smokesRef.current)
           if (!s) return
           hushed.current++
@@ -158,7 +159,7 @@ function FireView({ onAgain }: { onAgain: () => void }) {
     window.setTimeout(() => live.current && stopWater(), 250)
     await say('fr.clear', 'fr.ladder')
     if (!live.current || phaseRef.current !== 'ladder') return
-    idle.start({ repeat: () => void say('fr.ladder'), hint: () => setHand({ x: 170, y: 300 }) }, { repeat: 9000, hint: 4000 })
+    idle.start({ repeat: () => live.current && void say('fr.ladder'), hint: () => setHand({ x: 170, y: 300 }) }, { repeat: 9000, hint: 4000 })
   }
   const climb = async () => {
     if (phaseRef.current !== 'ladder' || !round) return
@@ -187,6 +188,8 @@ function FireView({ onAgain }: { onAgain: () => void }) {
     if (!aim) return
     let last = performance.now()
     const id = window.setInterval(() => {
+      // 手還按著就離開：淡出的時候不再噴
+      if (!live.current) return
       const now = performance.now()
       const p = aimRef.current
       if (p) {

@@ -84,7 +84,7 @@ function DriveRoundView({ onAgain }: { onAgain: () => void }) {
   useEffect(() => {
     let on = true
     void within(loadDrive(), 1500, FRESH).then((s) => {
-      if (!on) return
+      if (!on || !live.current) return
       state.current = s
       setRound(driveRound(s))
       void say('drv.pick')
@@ -131,7 +131,7 @@ function DriveRoundView({ onAgain }: { onAgain: () => void }) {
       window.setTimeout(() => live.current && setHand(null), 2900)
     }
     window.setTimeout(() => live.current && !roadRef.current.length && phaseRef.current === 'draw' && show(), 900)
-    idle.start({ repeat: () => void say(roadLength(roadRef.current) >= MIN_ROAD ? 'drv.go.ask' : 'drv.draw'), hint: show }, { repeat: 12_000 })
+    idle.start({ repeat: () => live.current && void say(roadLength(roadRef.current) >= MIN_ROAD ? 'drv.go.ask' : 'drv.draw'), hint: () => live.current && show() }, { repeat: 12_000 })
   }
 
   const put = (r: Pt[]) => {
@@ -237,7 +237,8 @@ function DriveRoundView({ onAgain }: { onAgain: () => void }) {
           setGuestAt('busy')
           await say(g.kind === 'cross' ? 'drv.cross' : 'drv.ride')
           await wait(STOP_MS / 2)
-          if (live.current) setGuestAt('done')
+          if (!live.current) return
+          setGuestAt('done')
           sfx.pop()
         },
       })
@@ -253,6 +254,7 @@ function DriveRoundView({ onAgain }: { onAgain: () => void }) {
     while (f < 1) {
       if (!live.current) return
       const now = await new Promise<number>((r) => (raf.current = requestAnimationFrame(r)))
+      if (!live.current) return
       // 切到背景再回來：不要一下跳很遠
       f = Math.min(1, f + Math.min(64, now - last) / ms)
       last = now
