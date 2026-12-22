@@ -5,7 +5,8 @@
 import { useEffect, useState } from 'react'
 import { getKV, setKV, today } from './db'
 import { lessonRuns } from './lesson-log'
-import { useSettings, type Settings } from './settings'
+import { homeStyleOf, useSettings, type HomeStyle, type Settings } from './settings'
+import { FRIEND_GATE } from './friend-dex'
 import type { LessonRun } from './readiness'
 
 export type GateSubject = LessonRun['subject']
@@ -30,11 +31,11 @@ export const OPENED_KEY = 'home.cornerOpened'
  * - 一科「上過」＝今天（開始那一天，startRun 寫的 date）有一筆 done。跨過半夜才上完的，算開始的那一天。
  * - 同一科上兩次還是一科；三科都要有。
  */
-export function playGate(runs: readonly LessonRun[], unlock: { date: string } | null, freePlay: Settings['freePlay'], day: string): PlayGate {
+export function playGate(runs: readonly LessonRun[], unlock: { date: string } | null, freePlay: Settings['freePlay'], day: string, style: HomeStyle = 'classic'): PlayGate {
   const lit = { english: false, chinese: false, math: false }
   for (const r of runs) if (r.date === day && r.done && r.subject in lit) lit[r.subject] = true
   const why: PlayGate['why'] =
-    freePlay === 'always' ? 'always' : unlock?.date === day ? 'today' : GATE_ORDER.every((s) => lit[s]) ? 'done' : undefined
+    freePlay === 'always' ? 'always' : unlock?.date === day ? 'today' : gateNeeds(style).every((s) => lit[s]) ? 'done' : undefined
   return why ? { open: true, lit, why } : { open: false, lit }
 }
 
@@ -52,6 +53,12 @@ export function endsLessons(runs: readonly LessonRun[], subject: GateSubject, da
 export function firstUnlit(g: PlayGate): GateSubject | null {
   return GATE_ORDER.find((s) => !g.lit[s]) ?? null
 }
+
+/**
+ * 要上完哪幾科才開（T-203，家長 2026-12-22 第 3 題甲）：恐龍朋友圖鑑首頁是「認識完今天的新朋友」＝英文、數學兩段各上完；
+ * 舊首頁照舊三堂課都上完。家長的「今天先打開」「一直開著」兩種首頁一樣。
+ */
+export const gateNeeds = (style: HomeStyle): readonly GateSubject[] => (style === 'friends' ? FRIEND_GATE : GATE_ORDER)
 
 /** 每一科的主持恐龍（跟 lessons/ 的 host 一樣；這裡另外寫，單元測試不用載入課程） */
 export const GATE_HOST = { english: 'dodo', chinese: 'momo', math: 'bobo' } as const satisfies Record<GateSubject, string>
@@ -93,7 +100,9 @@ export function markOpenAnnounced() {
  * 從課回到首頁時首頁會重新掛上，也就重算一次。打開 App 後第一次還沒讀到是 null。
  */
 export function usePlayGate(): HomeGate | null {
-  const { freePlay } = useSettings()
+  const settings = useSettings()
+  const { freePlay } = settings
+  const style = homeStyleOf(settings)
   const [g, setG] = useState<HomeGate | null>(lastGate)
   useEffect(() => {
     let alive = true
@@ -104,7 +113,7 @@ export function usePlayGate(): HomeGate | null {
         getKV<string | null>(OPENED_KEY, null).catch(() => null),
       ])
       const day = today()
-      const pg = playGate(runs, unlock, freePlay, day)
+      const pg = playGate(runs, unlock, freePlay, day, style)
       lastGate = { ...pg, announce: pg.why === 'done' && opened !== day }
       if (alive) setG(lastGate)
     }
@@ -117,7 +126,7 @@ export function usePlayGate(): HomeGate | null {
       alive = false
       document.removeEventListener('visibilitychange', vis)
     }
-  }, [freePlay])
+  }, [freePlay, style])
   return g
 }
 

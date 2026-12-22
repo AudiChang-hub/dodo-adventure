@@ -54,10 +54,19 @@ export interface Settings {
    * 空字串是家長全部關掉：照原本的順序一天一個新字母。只在家長改的時候才寫進設定（雲端同步不能有 undefined 的欄位）
    */
   schoolLetters?: string
+  /** 首頁樣式（T-203）：沒有就是 friends（homeStyleOf） */
+  homeStyle?: HomeStyle
 }
 
 /** 學校教到的字母預設（2026-12-14 學校教到 H） */
 export const SCHOOL_DEFAULT = 'ABCDEFGH'
+
+/**
+ * 首頁的樣子（T-203，家長 2026-12-22 第 8 題）：friends 是恐龍朋友圖鑑（新首頁，預設）；classic 是舊的三扇課門。
+ * 家長區可以切回舊首頁。舊資料沒有這個欄位，當成 friends。資料兩邊共用，切來切去不會壞。
+ */
+export type HomeStyle = 'friends' | 'classic'
+export const homeStyleOf = (s: Pick<Settings, 'homeStyle'>): HomeStyle => (s.homeStyle === 'classic' ? 'classic' : 'friends')
 
 /** 設定裡的學校字母 → 照 A～Z 排好、不重複的大寫字母（沒設：預設 A～H；壞資料的字元略過） */
 export function schoolLettersOf(s: Pick<Settings, 'schoolLetters'>): string[] {

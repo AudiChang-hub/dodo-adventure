@@ -393,6 +393,27 @@ export const pickOptions = (seen: Set<string>, feature?: Stk): Stk[] => recommen
 /** 敲開恐龍蛋的 3 張（T-184 S2，sticker-pick.ts 的 eggOptions） */
 export const eggPick = (feature?: Stk): Stk[] => eggOptions(history(), feature)
 
+/**
+ * 恐龍朋友圖鑑（T-203）：今天的蛋孵出來，朋友直接進圖鑑（跟收下的貼紙同一種紀錄，T-201 的格子照樣畫得出來）。
+ * 不用待選的貼紙（picks）、不動貼紙卡：每天的蛋不看表現（lib/friend-dex.ts）。還沒點過，所以在圖鑑裡會輕輕發光。
+ */
+export function hatchFriend(stk: Stk): Milestone {
+  const m = stickerMilestone(stk, noWhy())
+  store.log = [...store.log, m]
+  save()
+  return m
+}
+
+/** 圖鑑裡的一位朋友（貼紙）：key 是 milestone 的 id；找不到是 null */
+export const friendByKey = (key: string): OwnedSticker | null => album().find((s) => s.key === key) ?? null
+
+/** 圖鑑裡每位朋友拿到的日子（key → date），複習的間隔用 */
+export function friendDates(): Record<string, string> {
+  const out: Record<string, string> = {}
+  for (const m of store.log) if (m.kind === 'sticker') out[m.id] = m.date
+  return out
+}
+
 /** 收下的那一筆：特別貼紙（fx === 1）才多記 fx，一般的跟 T-191 以前一模一樣 */
 export const stickerMilestone = ({ art, seed, fx }: Stk, why: Why, at = stamp()): Milestone => ({ ...at, kind: 'sticker', art, seed, why, ...(fx === 1 ? { fx: 1 as const } : {}) })
 
