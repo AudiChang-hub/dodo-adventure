@@ -43,8 +43,20 @@ export async function linesOf(w: string): Promise<string[]> {
  * 搶點（T-108，games/barge.ts）：三個字還沒念完就點圖：停掉介紹，直接念他點的那一個，念完照常停一下就往下走。
  * 正在念他點的那一個時又點：圖跳一下、有聲音，不重念。
  */
-export function Words({ letter, onDone, onLit }: { letter: LessonLetter; onDone: () => void; /** 正在念第幾個字（陪玩小字跟著換，T-149 E3） */ onLit?: (i: number) => void }) {
-  const words = taughtWords(letter)
+export function Words({
+  letter,
+  only,
+  onDone,
+  onLit,
+}: {
+  letter: LessonLetter
+  /** 恐龍朋友圖鑑（T-203）：代表字只念這一個（今天的朋友）；不是這個字母的字就照原本的第一個 */
+  only?: string
+  onDone: () => void
+  /** 正在念第幾個字（陪玩小字跟著換，T-149 E3） */
+  onLit?: (i: number) => void
+}) {
+  const words = only ? [letter.words.find((w) => w.w === only) ?? letter.words[0]] : taughtWords(letter)
   const [lit, setLit] = useState(-1)
   useEffect(() => {
     if (lit >= 0) onLit?.(lit)

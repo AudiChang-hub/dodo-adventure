@@ -61,8 +61,9 @@ const WORD_TIP: Record<string, { tip: string; home?: true }> = {
 }
 
 /** E3：單字那一段，正在念（亮著）的那個字的陪玩小字；沒有這個字的資料就用通用的一句 */
-export function wordTip(letter: LessonLetter, i: number): string {
-  const w = taughtWords(letter)[Math.max(0, Math.min(i, 1))]
+export function wordTip(letter: LessonLetter, i: number, only?: string): string {
+  // 朋友圖鑑（T-203）：代表字只有今天的朋友那一個
+  const w = (only && letter.words.find((x) => x.w === only)) || taughtWords(letter)[Math.max(0, Math.min(i, 1))]
   return WORD_TIP[wordId(w.w)]?.tip ?? `跟他一起說：${w.w}`
 }
 

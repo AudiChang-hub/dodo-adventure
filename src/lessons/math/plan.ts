@@ -506,3 +506,9 @@ export const skipStar = (from: number, star: boolean) => (!star && PARTS[from] =
 
 /** 挑戰題的 skill：stretch: 開頭，只用來決定什麼時候加深（不算新熟練、不算 countReady） */
 export const starSkill = (q: StarQ) => (q.kind === 'find4' ? `stretch:num:${q.n}` : `stretch:count:${q.n}`)
+
+/** 今天上的數字（恐龍朋友圖鑑的數字印章用，T-203）：今天還沒開過數學課是 null */
+export async function todayNumber(d = today()): Promise<number | null> {
+  const p = await getKV<Progress | null>(KV_KEY, null).catch(() => null)
+  return p && p.day === d && typeof p.n === 'number' ? p.n : null
+}

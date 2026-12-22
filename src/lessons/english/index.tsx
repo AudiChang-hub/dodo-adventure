@@ -217,7 +217,7 @@ function StarPart({ q, onDone }: { q: Question; onDone: () => void }) {
   )
 }
 
-export function EnglishLesson({ onDone }: LessonProps) {
+export function EnglishLesson({ onDone, friend }: LessonProps) {
   const [plan, setPlan] = useState<TodayPlan | null>(null)
   const [stage, setStage] = useState<Stage>('meet')
   /** 描字從第幾輪開始（同一天回來接著上） */
@@ -267,6 +267,11 @@ export function EnglishLesson({ onDone }: LessonProps) {
       const d = today()
       // 今天的字母：學校的字母還有沒熟練的先輪流（./today-plan.ts），都熟練了照原本的順序
       let pl = chooseToday(planFor(p, d), p, ctx, d)
+      if (friend && pl.review) {
+        // 恐龍朋友圖鑑（T-203）：今天英文已經上完了（舊首頁上過、或認識朋友時上完了）：這一段直接算做完，不進字母遊戲時間
+        if (live.current) onDone()
+        return
+      }
       if (pl.review && pl.resume?.stage !== 'end') {
         // 今天上完了又進來（T-147）：字母遊戲時間。不寫 lesson.english（不影響隔天重不重上），進度另外記在 lesson.english.play
         setStage('abc')
@@ -287,7 +292,8 @@ export function EnglishLesson({ onDone }: LessonProps) {
       const tp = await openToy('english', !pl.resume && !pl.review)
       // T-197：玩一玩 2 題、星星挑戰題隔天一次（../star-day.ts），描字不縮
       const { qs, cards } = playQs(L, reviews, pool, learned, style, undefined, playCount(PLAY_N, tp.active))
-      const starOn = await pickStarDay('english', d)
+      // 朋友圖鑑（T-203，家長 2026-12-22 第 6 題）：不出星星挑戰題（不算熟練），也不動星星日的輪替
+      const starOn = friend ? false : await pickStarDay('english', d)
       day.current = {
         letter: letterOf(L),
         look,
@@ -425,7 +431,9 @@ export function EnglishLesson({ onDone }: LessonProps) {
   const look = t?.look ?? 'bubbles'
   const qs = t?.qs ?? []
   /** 小驚喜、派對算在最後一顆石頭後面（石頭全亮） */
-  const at = stage === 'know' || stage === 'party' ? STEPS.length : (STEPS as readonly string[]).indexOf(stage)
+  /** 今天看得到的石頭：朋友圖鑑（T-203）沒有星星挑戰題，那一顆不畫（舊首頁照舊七顆） */
+  const shown = friend ? STEPS.filter((s) => s !== 'star') : STEPS
+  const at = stage === 'know' || stage === 'party' ? shown.length : (shown as readonly string[]).indexOf(stage)
   /** 小石頭上今天的玩法（設計稿 2-4：玩一玩、做出來那兩顆畫今天的玩法；挑戰題一顆星） */
   const stoneOf = (s: Step): StoneKind | null =>
     s === 'play' ? (look === 'flip' ? 'flip' : look === 'feed' ? 'feed' : look === 'cards' ? 'cards' : 'bubbles') : s === 'make' ? (t?.make === 'frame' ? 'frame' : 'maze') : s === 'star' ? 'star' : null
@@ -484,7 +492,7 @@ export function EnglishLesson({ onDone }: LessonProps) {
               ))}
           </>
         ) : (
-          STEPS.map((s, i) => {
+          shown.map((s, i) => {
             if (s === 'play' && stage === 'play')
               return (
                 <span key={s} className="is-now is-quiz" data-done={quizDone} data-total={qs.length} data-stone={stoneOf(s)}>
@@ -514,7 +522,7 @@ export function EnglishLesson({ onDone }: LessonProps) {
               : toyNow
                 ? drawTip(letter.L, toyChoice)
                 : stage === 'words'
-                  ? wordTip(letter, wordAt)
+                  ? wordTip(letter, wordAt, friend ? (friend.word ?? letter.words[0].w) : undefined)
                   : hintOf(stage, letter, hintQ, look, pv, { flipped, make: t?.make })}
         </p>
       )}
@@ -558,7 +566,7 @@ export function EnglishLesson({ onDone }: LessonProps) {
               )}
               {stage === 'meet' && !asked && <Meet letter={letter} review={plan!.review} repeat={plan!.repeat} preview={t?.preview} onDone={() => void next('trace')} />}
               {stage === 'trace' && <Trace letter={letter} from={traceFrom} retry={retry.current} onRound={(i) => i > 0 && void markStage(plan!, 'trace', i)} onDone={() => void next('words')} />}
-              {stage === 'words' && <Words letter={letter} onLit={setWordAt} onDone={() => void next('play')} />}
+              {stage === 'words' && <Words letter={letter} only={friend ? (friend.word ?? letter.words[0].w) : undefined} onLit={setWordAt} onDone={() => void next('play')} />}
               {toyNow && toy && <ToyDraw kind={toy.kind} letter={letter.L} choice={toyChoice} onDone={toyDrawn} />}
               {stage === 'play' && t && !toyNow && look === 'flip' && !flipped && <FlipMatch letters={t.cards} onDone={() => live.current && setFlipped(true)} />}
               {stage === 'play' && t && !toyNow && (look !== 'flip' || flipped) && (

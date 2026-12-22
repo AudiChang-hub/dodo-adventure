@@ -125,7 +125,7 @@ function Dots({ n }: { n: number }) {
  * 進度（一天一個新數字、同一天再進來複習、錯很多隔天重上）在 ./plan.ts。
  * 每一段原地淡入淡出（不縮放、沒有整頁的段落卡片）；右上角一直掛著「今天的數字」。中途離開，同一天再進來從下一段接著上。
  */
-export function MathLesson({ onDone }: LessonProps) {
+export function MathLesson({ onDone, friend }: LessonProps) {
   const [lesson, setLesson] = useState<Lesson | null>(null)
   const [play, setPlay] = useState<GivePlay>('give')
   const [warm, setWarm] = useState<WarmPlay>('hop')
@@ -177,7 +177,8 @@ export function MathLesson({ onDone }: LessonProps) {
       const ask = await pickCompareAsk()
       const tq = await pickTopic(ask).catch(() => null)
       known.current = await masteredNow('math', ['qty:', 'num:'])
-      star.current = hasStar(l, await pickStarDay('math'))
+      // 朋友圖鑑（T-203，家長 2026-12-22 第 6 題）：不出星星挑戰題（不算熟練），也不動星星日的輪替
+      star.current = friend ? false : hasStar(l, await pickStarDay('math'))
       const tp = await openToy('math', l.part === 0)
       if (!live.current) return
       setToy(tp)
@@ -332,7 +333,12 @@ export function MathLesson({ onDone }: LessonProps) {
     <Shell
       station="math"
       mood={mood}
-      progress={{ total: PARTS.length, done: Math.max(0, Math.min(part, PARTS.length)) }}
+      progress={
+        // 朋友圖鑑（T-203）沒有星星挑戰題：那一顆點點不畫（舊首頁照舊）
+        friend
+          ? { total: PARTS.length - 1, done: Math.max(0, Math.min(part > PARTS.indexOf('star') ? part - 1 : part, PARTS.length - 1)) }
+          : { total: PARTS.length, done: Math.max(0, Math.min(part, PARTS.length)) }
+      }
       onExit={leaveLesson}
       onHost={() => host.current?.()}
       demo={demo}
