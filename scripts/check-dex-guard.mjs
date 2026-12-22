@@ -1,6 +1,6 @@
 // 朋友圖鑑、朋友會長大的「重複、離開、時鐘」實機檢查（T-203 獨立驗收 B1～B5）：node scripts/check-dex-guard.mjs
 // 每一項都是驗收抓到的情境：長大連跳兩階、複習題連點、玩完馬上離開、晚安出得來、時鐘調來調去、離開後舊畫面又講話。
-// ONLY=grow,review,leave,bed,clock,stale 只跑幾段
+// ONLY=grow,review,leave,bed,clock,stale,cut,mimic 只跑幾段
 import { chromium } from '@playwright/test'
 import { startVite } from './devserver/start.mjs'
 import { baseKv, center, dragTo, getKv, go, open as openAt, overlap, pages, putKv, route, tapSel, todayStr, wait } from './devserver/dex-kit.mjs'
@@ -320,8 +320,74 @@ const staleAt = async (ms) => {
   await done(o, '換畫面')
 }
 
+/** N7：朋友進了圖鑑、今天的蛋還沒記下來 App 就關掉：再打開還是同一位，不會多孵一位 */
+const cut = async () => {
+  const kv = kvOf()
+  delete kv['friend.today']
+  const o = await open(kv, ['lesson.log', 'friend.today', 'friend.days'])
+  const { page } = o
+  await page.waitForSelector('.fh')
+  await wait(500)
+  const count = () => getKv(page, 'achieve').then((a) => a.log.length)
+  const n0 = await count()
+  await page.evaluate(async () => {
+    const t = await import('/dodo-adventure/src/lessons/friend/today.ts')
+    const egg = await t.ensureToday()
+    // 從這裡開始，今天的蛋和養成都寫不進去（像 App 剛好被關掉）
+    const put = IDBObjectStore.prototype.put
+    IDBObjectStore.prototype.put = function (v, k) {
+      if (['friend.today', 'friend.days', 'pals'].includes(v?.key)) throw new DOMException('cut', 'AbortError')
+      return put.call(this, v, k)
+    }
+    await t.hatch(egg).catch(() => {})
+  })
+  await wait(600)
+  check('N7 孵到一半關掉：朋友已經在圖鑑、今天的蛋還沒記', (await count()) === n0 + 1 && !(await getKv(page, 'friend.today'))?.id, `${n0} → ${await count()}`)
+  // 寫不進去是故意的：這一段的錯誤不算
+  o.errors.length = 0
+  await page.reload()
+  await page.waitForSelector('.fh')
+  await wait(800)
+  await page.evaluate(() => import('/dodo-adventure/src/lessons/friend/today.ts').then(async (t) => void (await t.hatch(await t.ensureToday()))))
+  await wait(600)
+  const t = await getKv(page, 'friend.today')
+  const last = (await getKv(page, 'achieve')).log
+  check('N7 再打開：還是同一位，沒有多孵', last.length === n0 + 1 && t?.id === last[last.length - 1].id, `${n0} → ${last.length}`)
+  check('N7 再打開：從寶寶開始的紀錄補上了', (await palOf(page, t?.id))?.shownStage === 0)
+  await done(o, '孵到一半')
+}
+
+/** N6：點 5 下，它跟著跳到一半就離開：跳的聲音要停 */
+const mimic = async () => {
+  const o = await open(kvOf())
+  const { page } = o
+  await page.evaluate(() =>
+    import('/dodo-adventure/src/lib/audio.ts').then((m) => {
+      const b = m.sfx.boing
+      window.__boing = 0
+      m.sfx.boing = () => (window.__boing++, b())
+    }),
+  )
+  await go(page, { name: 'friend-card', key: PAL })
+  await page.waitForSelector('.fc-friend')
+  await wait(1500)
+  const [x, y] = await center(page, '.fc-friend')
+  for (let i = 0; i < 5; i++) {
+    await page.touchscreen.tap(x, y)
+    await wait(120)
+  }
+  await page.waitForSelector('.fc-friend[data-acts]')
+  await wait(100)
+  await go(page, { name: 'home' })
+  const at = await page.evaluate(() => window.__boing)
+  await wait(2500)
+  const end = await page.evaluate(() => window.__boing)
+  check('N6 學他做：跳到一半離開，聲音就停', at >= 1 && end === at, `離開時 ${at} 聲、之後 ${end} 聲`)
+  await done(o, '學他做')
+}
+
 const only = process.env.ONLY?.split(',')
-const parts = { grow, review, leave, bed, clock, stale }
+const parts = { grow, review, leave, bed, clock, stale, cut, mimic }
 for (const [k, f] of Object.entries(parts)) if (!only || only.includes(k)) await f().catch((e) => check(`${k} 跑完`, false, String(e).slice(0, 300)))
 await browser.close()
 vite.kill()
