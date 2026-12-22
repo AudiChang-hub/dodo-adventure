@@ -223,13 +223,13 @@ export const setKV = (key: string, value: unknown) => db.kv.put({ key, value })
 
 /**
  * 讀平板上最新的那一份、改、寫回去，三步在同一個交易裡（T-207）：兩個分頁同時存，後寫的看得到先寫的。
- * 整份存的資料（achieve、pals）用這個，不要用 setKV 蓋過去。fn 只收得到最新的值，不能等別的東西（沒有存過是 undefined）
+ * 整份存的資料（achieve、pals）用這個（lib/tab-keep.ts），不要用 setKV 蓋過去。fn 只收得到最新的值，不能等別的東西（沒有存過是 undefined）
  */
 export async function updateKV(key: string, fn: (disk: unknown) => unknown) {
-  const n = await db.kv.where('key').equals(key).modify((row) => {
-    row.value = fn(row.value)
+  await db.transaction('rw', db.kv, async () => {
+    const row = await db.kv.get(key)
+    await db.kv.put({ key, value: fn(row?.value) })
   })
-  if (!n) await setKV(key, fn(undefined))
 }
 
 export const uid = () => (crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(36).slice(2) + Date.now().toString(36))
