@@ -26,6 +26,8 @@ const LIGHT_BIG = 300
 const HELP_MS = 30_000
 /** 光圈中心離朋友這麼近就算找到 */
 const FOUND_PX = 120
+/** 時間用完、停在睡著的樣子：多久看一次是不是新的一天了 */
+const DAY_CHECK_MS = 10_000
 /** 今天的晚安做過了（平板本機）：再進來直接是大家睡著的樣子，不重玩 */
 const DONE_KEY = 'dodo.bed.done'
 const doneToday = () => {
@@ -89,6 +91,12 @@ export function Bedtime() {
     document.addEventListener('visibilitychange', vis)
     return () => document.removeEventListener('visibilitychange', vis)
   }, [])
+  // 螢幕一直亮著過了午夜（不會有 visibilitychange）：房子、小字、家長選單也要換（T-207）
+  useEffect(() => {
+    if (!up) return
+    const id = window.setInterval(() => setUp(isTimeUp()), DAY_CHECK_MS)
+    return () => clearInterval(id)
+  }, [up])
   useBack(() => {
     if (isTimeUp()) return false
     go({ name: 'home' }, { back: true })
