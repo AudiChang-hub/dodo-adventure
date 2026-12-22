@@ -5,7 +5,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { chromium } from '@playwright/test'
 import { startVite } from './devserver/start.mjs'
-import { baseKv, center, dragTo, getKv, go, noHScroll, open as openAt, overlap, pages, route, tapSel, todayStr, wait } from './devserver/dex-kit.mjs'
+import { armed, baseKv, center, dragTo, getKv, go, noHScroll, open as openAt, overlap, pages, route, tapSel, todayStr, wait } from './devserver/dex-kit.mjs'
 
 const OUT = path.resolve(process.argv[2] ?? 'test-results/check-polish')
 fs.mkdirSync(OUT, { recursive: true })
@@ -92,7 +92,7 @@ const memory = async () => {
     const { page } = o
     await go(page, { name: 'logic-play', game: 'memory' })
     await page.waitForSelector('.mm-card', { timeout: 20_000 })
-    await wait(1500)
+    await armed(page)
     await flipAll(page)
     await page.waitForSelector('[data-next="home"]', { timeout: 20_000 })
     await wait(1400)
@@ -523,7 +523,11 @@ const maze = async () => {
 
 const only = process.env.ONLY?.split(',')
 const parts = { memory, choices, tabs, midnight, late, hold, first, phone, close, maze }
-for (const [k, f] of Object.entries(parts)) if (!only || only.includes(k)) await f().catch((e) => check(`${k} 跑完`, false, String(e).slice(0, 300)))
+const run = (k) => (!only || only.includes(k)) && parts[k]().catch((e) => check(`${k} 跑完`, false, String(e).slice(0, 300)))
+// 跟時間點無關的同時跑；照時間點離開、按住、聽第一句的一個一個跑（電腦忙的時候不準）
+const together = ['memory', 'tabs', 'midnight', 'phone', 'close', 'maze']
+await Promise.all(together.map(run))
+for (const k of Object.keys(parts)) if (!together.includes(k)) await run(k)
 let k = 0
 for (const p of pages) await p.screenshot({ path: path.join(OUT, `沒跑完-${++k}.png`) }).catch(() => {})
 await browser.close()
