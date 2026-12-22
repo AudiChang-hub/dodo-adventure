@@ -51,6 +51,7 @@ const CHECKS = [
   { id: 'test-play-gate', name: '單元：遊戲角的鎖（認識完今天的新朋友：英文、數學兩段今天都上完、今天先打開、一直開著、跨日）', cmd: ['npx', 'tsx', 'scripts/test-play-gate.ts'], check: unit },
   { id: 'test-logic', name: '單元：邏輯遊戲（出題、升降級、答案在選項裡、規律正確、不給貼紙）', cmd: ['npx', 'tsx', 'scripts/test-logic.ts'], check: unit },
   { id: 'test-tab-merge', name: '單元：兩個分頁同時開的存檔合併（貼紙、朋友、陪伴只增不減、一天 3 次不變、格式不變）', cmd: ['npx', 'tsx', 'scripts/test-tab-merge.ts'], check: unit },
+  { id: 'test-tab-keep', name: '單元：重置後舊分頁不會把舊資料寫回來、寫入失敗再試不重複加、連著存不重複加', cmd: ['npx', 'tsx', 'scripts/test-tab-keep.ts'], check: unit },
   { id: 'test-puzzle-maze', name: '單元：拼圖、迷宮（圖庫、不跟最近幾張一樣、迷宮走得到、岔路上限、不穿牆、升降級、數字小路、字母迷宮、三種輪流）', cmd: ['npx', 'tsx', 'scripts/test-puzzle-maze.ts'], check: unit },
   { id: 'test-picnic-drum', name: '單元：小熊野餐、鼓聲停（內容量、不跟最近幾次重複、數量範圍、給多給少、停住了沒、升降級、版面、台詞和音檔）、選玩法排法', cmd: ['npx', 'tsx', 'scripts/test-picnic-drum.ts'], check: unit },
   { id: 'test-match', name: '單元：翻翻牌、影子配對（圖庫 ≥ 150、牌背、場景、不跟最近幾局一樣、輪廓很像的、升降級、台詞音檔）', cmd: ['npx', 'tsx', 'scripts/test-match.ts'], check: unit },

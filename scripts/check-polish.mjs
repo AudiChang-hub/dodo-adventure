@@ -1,5 +1,5 @@
 // T-207 大改版驗收後的小問題：每一項的實機重現檢查。node scripts/check-polish.mjs [輸出資料夾]
-// ONLY=memory,choices,tabs,midnight,late,hold,first,phone,close,maze 只跑幾段
+// ONLY=memory,choices,tabs,midnight,late,hold,first,phone,close,maze,mazeEnd 只跑幾段
 // 照時間點離開、點擊的都在頁面裡計時（不受 Playwright 來回快慢影響）。
 import fs from 'node:fs'
 import path from 'node:path'
@@ -219,7 +219,71 @@ const tabs = async () => {
   a = await getKv(A, 'achieve')
   const plus = keys.map((k) => p[k].together - (was[k]?.together ?? 3))
   check('一個分頁連著存：陪伴不多不少、朋友都在', plus.join() === '2,2,2,2,2' && a.log.length === 19 && (await mod(A, 'lib/achievements.ts', '(m) => m.album().length')) === 19, `${plus.join()}、${a.log.length} 位`)
+  // 玩、星星、修好次數一天可以算好幾次，重複加就看得出來
+  const stars = (s) => s.picks.length * 5 + s.card.stars
+  const [s0, f0, p0] = [stars(a), a.fixes, p['stk-test-7']?.together ?? 3]
+  await A.evaluate(async () => {
+    const [m, q] = await Promise.all(['achievements', 'pals-store'].map((f) => import(`/dodo-adventure/src/lib/${f}.ts`)))
+    for (let i = 0; i < 3; i++) {
+      m.beginRound('ph-start')
+      m.noteAttempt({ game: 'ph-start', itemId: 'x', skill: 'x', answer: 'x', level: 1, phase: 'quiz', firstTryCorrect: false, attempts: 2, hintUsed: false, metrics: { fixed: 1 } }, false)
+      m.endRound('ph-start')
+      q.together('stk-test-7', 'play')
+    }
+  })
+  await wait(600)
+  a = await getKv(A, 'achieve')
+  p = await getKv(A, 'pals')
+  check('一個分頁連著玩 3 次：星星、修好次數、玩都剛好', stars(a) - s0 === 6 && a.fixes - f0 === 3 && p['stk-test-7'].together - p0 === 3, `星星 +${stars(a) - s0}、修好 +${a.fixes - f0}、玩 +${p['stk-test-7'].together - p0}`)
+  // 重置學習進度（清本機那一步）：另一個還開著的分頁不會把舊的寫回來
+  const C = await o.ctx.newPage()
+  C.on('pageerror', (e) => o.errors.push(String(e)))
+  await C.goto(URL)
+  await C.waitForSelector('.fh')
+  await wait(900)
+  await mod(A, 'lib/reset.ts', '(m) => m.wipeLocal({ keepDrawings: true })')
+  await A.reload()
+  await A.waitForSelector('.fh')
+  await wait(900)
+  const now = await mod(A, 'lessons/friend/today.ts', 'async (m) => (await m.hatch(await m.ensureToday())).id')
+  await wait(400)
+  // 舊分頁：真的用手點一隻以前的朋友，再陪牠玩
+  const slot = await C.locator('.sb-slot').nth(2).boundingBox()
+  await C.touchscreen.tap(slot.x + slot.width / 2, slot.y + slot.height / 2)
+  await mod(C, 'lib/pals-store.ts', '(m, k) => { m.together(k, "play"); m.together(k, "feed") }', PAL).catch(() => {})
+  await mod(C, 'lib/achievements.ts', '(m) => m.hatchFriend({ art: "lion", seed: 77 }, "old-tab")').catch(() => {})
+  await wait(1500)
+  await C.waitForSelector('.fh')
+  await mod(A, 'lib/pals-store.ts', '(m, k) => m.together(k, "play")', now)
+  await wait(500)
+  a = await getKv(A, 'achieve')
+  p = await getKv(A, 'pals')
+  check('重置後：舊分頁不會把舊貼紙、舊陪伴寫回來，新的朋友還在', a.log.map((m) => m.id).join() === now && Object.keys(p).join() === now && p[now].together === 1, `${a.log.length} 位、養成 ${Object.keys(p).length} 位`)
+  check('重置後：舊分頁自己換成新的，不卡住', (await C.locator('.sb-slot').count()) === 1, `${await C.locator('.sb-slot').count()} 位`)
   await done(o, '兩個分頁')
+}
+
+/** 迷宮走完，正在說 A bigger maze? 就離開：不再說 Another maze? */
+const mazeEnd = async () => {
+  const o = await open(kvOf({ 'maze.progress': { level: 2, recent: [], taught: [1, 2, 3, 4], sigs: [], theme: 'fish', goal: 'apple' } }))
+  const { page } = o
+  await go(page, { name: 'logic-play', game: 'maze' })
+  await page.waitForSelector('.mz .mz-cell', { timeout: 20_000 })
+  await armed(page)
+  await spy(page, 'logic-play')
+  await leaveAt(page, 'mz.harder', 300, { name: 'home' })
+  for (let i = 0; i < 80; i++) {
+    const nx = await page.locator('.mz').getAttribute('data-next')
+    if (nx === '-1') break
+    await tapSel(page, `.mz-cell[data-cell="${nx}"]`)
+    await wait(260)
+  }
+  await gone(page, 'home')
+  await wait(2500)
+  const l = await log(page)
+  check('迷宮走完：A bigger maze? 真的說到一半', l.some((x) => x.k === 'mz.harder' && !x.left) && !l.some((x) => x.k === 'end:mz.harder'))
+  check('迷宮走完說到一半離開：不再多說一句', !l.some((x) => x.left && /^mz\./.test(x.k)) && !l.some((x) => x.left && x.k === 'd.next.home'), l.filter((x) => x.left).map((x) => x.k).join())
+  await done(o, '迷宮走完離開')
 }
 
 /** 4. 時間用完停在睡著畫面，螢幕亮著過午夜 */
@@ -522,7 +586,7 @@ const maze = async () => {
 }
 
 const only = process.env.ONLY?.split(',')
-const parts = { memory, choices, tabs, midnight, late, hold, first, phone, close, maze }
+const parts = { memory, choices, tabs, midnight, late, hold, first, phone, close, maze, mazeEnd }
 const run = (k) => (!only || only.includes(k)) && parts[k]().catch((e) => check(`${k} 跑完`, false, String(e).slice(0, 300)))
 // 跟時間點無關的同時跑；照時間點離開、按住、聽第一句的一個一個跑（電腦忙的時候不準）
 const together = ['memory', 'tabs', 'midnight', 'phone', 'close', 'maze']
