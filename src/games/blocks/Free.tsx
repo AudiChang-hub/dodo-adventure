@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type Ref } from 'react'
-import { AnimatePresence, motion } from 'motion/react'
+import { AnimatePresence } from 'motion/react'
 import { Shell } from '../Shell'
 import { Hand } from '../Demo'
 import { firstFinger, localPoint, useNotYet } from '../NotYet'
@@ -9,19 +9,17 @@ import { DoneChoices } from '../draw/DoneChoices'
 import { CheckButton, ClearButton } from '../draw/Palette'
 import { saveDrawing, svgThumb } from '../draw/save'
 import { say, sfx } from '../../lib/audio'
-import { getKV, setKV } from '../../lib/db'
 import { go } from '../../lib/nav'
 import { bedtimeIfDue } from '../../lib/session'
 import { useLive } from '../logic/kit'
 import { COLORS, FREE_COLORS, type Brick, type ColorId, type Shape } from './bricks'
 import { BrickSet, Plate, U, boxOf } from './BrickArt'
 import { BrickPiece } from './Build'
-import { FreeArt, PalmArt } from './art'
+import { FreeArt } from './art'
 import { BLOCKS_COPLAY } from './coplay'
 import { freeGeo, toPx, type FreeGeo } from './geometry'
 import { FREE_COLS, FREE_MAX, FREE_ROWS, covered, dropFree } from './plan'
 import { SnapFlash, ToppleStage } from './Topple'
-import { FIRST_SIDE, HANDS, TWO_TAUGHT_KEY, afterDrop, tapHand, turnLine, type Side } from './together'
 import '../draw/tools.css'
 import './blocks.css'
 
@@ -45,19 +43,15 @@ const DRAG_PX = 14
  * 蓋好按綠勾勾：喀嚓拍一張照存成作品（家長區的作品集看得到，跟畫畫的作品存在一起），
  * 接著恐龍走進來，他點恐龍，恐龍把塔推倒（T-185 恐龍推倒塔，./Topple.tsx），停在「再蓋一個／回首頁」。
  * 遊戲角是純玩（T-181 設計稿 G2）：蓋完不再一起數（T-172 的一起數拿掉了，./count.ts 和台詞先留著）。
- * two（T-196 你一下、我一下）：底板左右各一隻手（孩子的小手、大人的大手），輪到的那一邊亮，從托盤放一塊就換人；
- * 點到暗的那隻手輕輕一聲，不算錯、不擋（./together.ts）。蓋好恐龍說 Tap me together!，點了說 Ready... go! 推倒。
  */
-export function FreeBuild({ onExit, two = false }: { onExit: () => void; two?: boolean }) {
+export function FreeBuild({ onExit }: { onExit: () => void }) {
   const [n, setN] = useState(0)
   const [resting, setResting] = useState(false)
   const [toppling, setToppling] = useState(false)
-  const hint = resting ? BLOCKS_COPLAY.freeNow : toppling ? (two ? BLOCKS_COPLAY.twoTopple : BLOCKS_COPLAY.topple) : two ? BLOCKS_COPLAY.two : BLOCKS_COPLAY.free
   return (
-    <Shell station="logic" mood="idle" onExit={onExit} hideHost hintText={hint}>
+    <Shell station="logic" mood="idle" onExit={onExit} hideHost hintText={resting ? BLOCKS_COPLAY.freeNow : toppling ? BLOCKS_COPLAY.topple : BLOCKS_COPLAY.free}>
       <FreeView
         key={n}
-        two={two}
         resting={resting}
         onTopple={setToppling}
         onDone={() => {
@@ -85,30 +79,7 @@ function FreePic({ bricks, svgRef }: { bricks: readonly Brick[]; svgRef?: Ref<SV
   )
 }
 
-/** 你一下、我一下的一隻手：亮的是輪到的那一邊（輕輕上下浮），暗的那一邊淡淡的；點了 poke 換一次（晃一下） */
-function TurnHand({ side, cell, on, poke, onTap }: { side: Side; cell: { x: number; y: number; w: number; h: number }; on: boolean; poke: number; onTap: (e: ReactPointerEvent<HTMLDivElement>) => void }) {
-  const h = HANDS[side]
-  return (
-    <motion.div
-      className={`bk-turn${on ? ' is-on' : ''}`}
-      data-turn-side={side}
-      data-on={on ? '1' : undefined}
-      role="button"
-      aria-label={`${h.zh}的手${on ? '（輪到了）' : ''}`}
-      style={{ left: cell.x - cell.w / 2, top: cell.y - cell.h / 2, width: cell.w, height: cell.h, ['--ring' as string]: h.ring }}
-      initial={false}
-      animate={{ opacity: on ? 1 : 0.4 }}
-      transition={{ duration: 0.35 }}
-      onPointerDown={onTap}
-    >
-      <motion.svg key={poke} className="bk-turn-art" viewBox="0 0 100 100" width={`${Math.round(h.scale * 88)}%`} height={`${Math.round(h.scale * 88)}%`} aria-hidden="true" initial={false} animate={poke ? { rotate: [0, -9, 7, -4, 0] } : { rotate: 0 }} transition={{ duration: 0.45 }}>
-        <PalmArt fill={h.fill} sleeve={h.ring} />
-      </motion.svg>
-    </motion.div>
-  )
-}
-
-function FreeView({ resting, onDone, onAgain, onTopple, two }: { resting: boolean; onDone: () => void; onAgain: () => void; onTopple: (on: boolean) => void; two: boolean }) {
+function FreeView({ resting, onDone, onAgain, onTopple }: { resting: boolean; onDone: () => void; onAgain: () => void; onTopple: (on: boolean) => void }) {
   const live = useLive()
   const idle = useIdle()
   const notYet = useNotYet()
@@ -124,7 +95,7 @@ function FreeView({ resting, onDone, onAgain, onTopple, two }: { resting: boolea
     ro.observe(el)
     return () => ro.disconnect()
   }, [])
-  const geo = freeGeo(size.w, size.h, FREE_COLS, FREE_ROWS, FREE_COLORS.length, FREE_SHAPES.length, two)
+  const geo = freeGeo(size.w, size.h, FREE_COLS, FREE_ROWS, FREE_COLORS.length, FREE_SHAPES.length)
   const geoRef = useRef<FreeGeo | null>(geo)
   geoRef.current = geo
 
@@ -141,32 +112,6 @@ function FreeView({ resting, onDone, onAgain, onTopple, two }: { resting: boolea
   const [topple, setTopple] = useState<{ bricks: Brick[]; end: () => void } | null>(null)
   const [snap, setSnap] = useState(0)
   const t0 = useRef(performance.now())
-  /** 你一下、我一下：輪到誰、換了幾次（記紀錄用，不顯示、不念）、點手的回應 */
-  const [turn, setTurn] = useState<Side>(FIRST_SIDE)
-  const turnRef = useRef<Side>(FIRST_SIDE)
-  const turns = useRef(0)
-  const [handPoke, setHandPoke] = useState<Record<Side, number>>({ kid: 0, big: 0 })
-  /** 放了一塊（fresh：從托盤拿新的）之後換人，說輪到誰 */
-  const passTurn = (placed: boolean, fresh: boolean) => {
-    if (!two) return
-    const next = afterDrop(turnRef.current, placed, fresh)
-    if (next === turnRef.current) return
-    turnRef.current = next
-    turns.current++
-    setTurn(next)
-    void say(turnLine(next))
-  }
-  const tapTurn = (side: Side) => (e: ReactPointerEvent<HTMLDivElement>) => {
-    e.stopPropagation()
-    if (!firstFinger(e.nativeEvent) || ended.current) return
-    idle.poke()
-    setHand(null)
-    setHandPoke((p) => ({ ...p, [side]: p[side] + 1 }))
-    if (tapHand(turnRef.current, side) === 'mine') {
-      sfx.tap()
-      void say(turnLine(side))
-    } else sfx.gentle()
-  }
   /** off：抓的地方離積木正面中心多遠（底板的大小）；拖的時候這一點一直在手指下面（T-178，跟照圖蓋一樣） */
   const dragRef = useRef<{ pid: number; b: Brick; from: number | null; sx: number; sy: number; moved: boolean; off: { x: number; y: number } } | null>(null)
 
@@ -181,9 +126,7 @@ function FreeView({ resting, onDone, onAgain, onTopple, two }: { resting: boolea
 
   useEffect(() => {
     const t = window.setTimeout(() => {
-      void say('bk.free.intro').then(async () => {
-        if (!live.current || ended.current) return
-        if (two) await teachTurns()
+      void say('bk.free.intro').then(() => {
         if (!live.current || ended.current) return
         idle.start({
           repeat: () => void say('bk.free.intro'),
@@ -203,27 +146,6 @@ function FreeView({ resting, onDone, onAgain, onTopple, two }: { resting: boolea
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
-
-  /**
-   * 兩個人玩：說輪到孩子。第一次玩兩個人（kv blocks.twoTaught）先示範：手指著亮的小手（輪到他），
-   * 再指一塊積木（拿一塊放上去），說完就換他做（先教、再一起做）。
-   */
-  const teachTurns = async () => {
-    const taught = await within(getKV<boolean>(TWO_TAUGHT_KEY, false), 800, true).catch(() => true)
-    if (!live.current || ended.current) return
-    const g = geoRef.current
-    if (!taught && g?.turn) {
-      const k = g.turn.kid
-      setHand({ x: (k.x / g.w) * 100, y: (k.y / g.h) * 100, tap: Date.now() })
-      await say(turnLine(turnRef.current))
-      if (!live.current || ended.current) return
-      const c = g.shapes[1]
-      setHand({ x: (c.x / g.w) * 100, y: (c.y / g.h) * 100, tap: Date.now(), beckon: true })
-      void setKV(TWO_TAUGHT_KEY, true).catch(() => {})
-      return
-    }
-    await say(turnLine(turnRef.current))
-  }
 
   const at = (e: { clientX: number; clientY: number }) => (area.current ? localPoint(area.current, e.clientX, e.clientY) : { x: 0, y: 0 })
   const onBoard = (p: { x: number; y: number }) => {
@@ -301,7 +223,6 @@ function FreeView({ resting, onDone, onAgain, onTopple, two }: { resting: boolea
     const q = { x: p.x - d.off.x, y: p.y - d.off.y }
     const ok = drop(d.b, q)
     if (!ok && d.from != null && !onBoard(q)) sfx.whoosh()
-    passTurn(ok, d.from == null)
   }
   const cancel = (e: ReactPointerEvent<HTMLDivElement>) => {
     const d = dragRef.current
@@ -348,7 +269,7 @@ function FreeView({ resting, onDone, onAgain, onTopple, two }: { resting: boolea
       return
     }
     if (lifted != null) {
-      passTurn(drop(pieceOf(lifted), p), true)
+      drop(pieceOf(lifted), p)
       return
     }
   }
@@ -392,7 +313,7 @@ function FreeView({ resting, onDone, onAgain, onTopple, two }: { resting: boolea
   const g = geo
   const handSize = g ? `${Math.round(Math.min(110, Math.max(70, g.h * 0.13)))}px` : '90px'
   return (
-    <div className={`bk bk-free${done ? ' is-done' : ''}${resting ? ' is-resting' : ''}`} data-logic-game="blocks-free" data-bricks={bricks.length} data-done={done ? '1' : undefined} data-toppling={topple ? '1' : undefined} data-two={two ? '1' : undefined} data-turn={two ? turn : undefined}>
+    <div className={`bk bk-free${done ? ' is-done' : ''}${resting ? ' is-resting' : ''}`} data-logic-game="blocks-free" data-bricks={bricks.length} data-done={done ? '1' : undefined} data-toppling={topple ? '1' : undefined}>
       <div className="bk-play" ref={area} onPointerDown={downBoard} onPointerMove={move} onPointerUp={up} onPointerCancel={cancel}>
         {g && (
           <>
@@ -457,12 +378,6 @@ function FreeView({ resting, onDone, onAgain, onTopple, two }: { resting: boolea
                 </div>
               </>
             )}
-            {!done && g.turn && (
-              <>
-                <TurnHand side="kid" cell={g.turn.kid} on={turn === 'kid'} poke={handPoke.kid} onTap={tapTurn('kid')} />
-                <TurnHand side="big" cell={g.turn.big} on={turn === 'big'} poke={handPoke.big} onTap={tapTurn('big')} />
-              </>
-            )}
             {drag && (
               <div className="bk-piece is-drag" style={{ transform: `translate(${drag.x}px, ${drag.y}px)` }}>
                 <BrickPiece b={drag.b} v="flat" unit={g.u} />
@@ -470,7 +385,7 @@ function FreeView({ resting, onDone, onAgain, onTopple, two }: { resting: boolea
             )}
           </>
         )}
-        {g && topple && <ToppleStage geo={g} bricks={topple.bricks} buildMs={performance.now() - t0.current} two={two ? { turns: turns.current } : undefined} onEnd={topple.end} />}
+        {g && topple && <ToppleStage geo={g} bricks={topple.bricks} buildMs={performance.now() - t0.current} onEnd={topple.end} />}
         <SnapFlash at={snap} />
         <AnimatePresence>{hand && <Hand key="hand" x={hand.x} y={hand.y} tap={hand.tap} beckon={hand.beckon} size={handSize} cuff="#F1D27C" />}</AnimatePresence>
         {notYet.view}

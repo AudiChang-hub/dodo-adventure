@@ -94,8 +94,8 @@ export const LOGIC_SKILLS: { skill: string; zh: string }[] = [
   { skill: 'fossil:dig', zh: '挖恐龍化石（自己玩）' },
   // T-185 恐龍推倒塔：純玩、沒有對錯（phase: explore），一輪記一筆；只給作答紀錄顯示名稱，不算「會了」（logicSummary 只看 quiz）
   { skill: 'topple:play', zh: '恐龍推倒塔（自己蓋、恐龍推倒，沒有對錯）' },
-  // T-196 你一下、我一下：跟大人輪流蓋（metrics.players 2、turns 換了幾次），一樣是 explore、不算熟練
-  { skill: 'topple:two', zh: '恐龍推倒塔：你一下、我一下（跟大人輪流蓋）' },
+  // 跟大人輪流蓋（T-196）2026-12-22 拿掉（T-203）；以前玩過的作答紀錄還在，留著名稱
+  { skill: 'topple:two', zh: '恐龍推倒塔：你一下、我一下（已拿掉）' },
   // T-195 恐龍動一動（護眼休息）：跟大人一起站起來動，一次休息記一筆（phase: explore，itemId 是哪個動作），不算熟練
   { skill: 'move:break', zh: '恐龍動一動（休息時跟大人一起動）' },
 ]
