@@ -208,6 +208,17 @@ const tabs = async () => {
   await A.waitForSelector('.fh')
   await wait(900)
   check('重新整理：剛孵的朋友在圖鑑裡', (await A.locator('.sb-slot').count()) === 15, `${await A.locator('.sb-slot').count()} 位`)
+  await B.close()
+  // 一個分頁連著存好幾次（不等寫完）：一次都不多、一次都不少
+  const keys = Array.from({ length: 5 }, (_, i) => `stk-test-${i + 8}`)
+  const was = await getKv(A, 'pals')
+  await mod(A, 'lib/pals-store.ts', '(m, ks) => { for (const k of ks) { m.together(k, "bed"); m.together(k, "wash"); m.setAcc(k, "crown") } }', keys)
+  await mod(A, 'lib/achievements.ts', '(m) => { for (let i = 0; i < 4; i++) m.hatchFriend({ art: "lion", seed: 40 + i }, `many-${i}`) }')
+  await wait(500)
+  p = await getKv(A, 'pals')
+  a = await getKv(A, 'achieve')
+  const plus = keys.map((k) => p[k].together - (was[k]?.together ?? 3))
+  check('一個分頁連著存：陪伴不多不少、朋友都在', plus.join() === '2,2,2,2,2' && a.log.length === 19 && (await mod(A, 'lib/achievements.ts', '(m) => m.album().length')) === 19, `${plus.join()}、${a.log.length} 位`)
   await done(o, '兩個分頁')
 }
 
