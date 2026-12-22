@@ -175,7 +175,8 @@ ok('v1 的舊存檔照舊升到 v2（T-191 沒有改這一段）', () => {
 
 ok('一般貼紙的 SVG 跟 T-191 以前一模一樣（72 個主角 × 5 個種子，一般和蓋著的）', () => {
   const all = createHash('sha256')
-  for (const a of STICKER_ART) for (const sd of [1, 5, 77, 123456, 4294967295]) all.update(stickerSvg(a.id, sd)).update(stickerSvg(a.id, sd, true))
+  // T-203 在圖庫後面加了朋友圖鑑的主角：這一項只比 T-191 那時候的 72 個（新的主角沒有「以前的樣子」可以比）
+  for (const a of STICKER_ART.slice(0, 72)) for (const sd of [1, 5, 77, 123456, 4294967295]) all.update(stickerSvg(a.id, sd)).update(stickerSvg(a.id, sd, true))
   // 改之前（main 86cd86bb 的 sticker-look.ts）算出來的
   assert.equal(all.digest('hex').slice(0, 32), '9fde7604a6131068265e74878e54c120')
 })
