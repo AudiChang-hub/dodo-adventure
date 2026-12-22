@@ -77,15 +77,14 @@ export function FriendMeet() {
     else run.current = null
   }, [t?.seg])
 
-  // 陪伴（T-206）：這一段上完、或待了一會兒才離開都算一次（答對答錯都一樣；同一段一天只算一次）
+  // 陪伴（T-206）：這一段待滿一會兒就算一次（答對答錯、上完沒有都一樣；同一段一天只算一次）。
+  // 待滿的當下就記，不等離開（T-207）：上到一半直接關 App，來不及跑離開的程式
   useEffect(() => {
     const id = t?.id
     const seg = t?.seg
     if (!id || (seg !== 'en' && seg !== 'math')) return
-    const at = performance.now()
-    return () => {
-      if (performance.now() - at > STAY_MS) together(id, seg)
-    }
+    const timer = window.setTimeout(() => together(id, seg), STAY_MS)
+    return () => clearTimeout(timer)
   }, [t?.id, t?.seg])
 
   const closeRun = async () => {
