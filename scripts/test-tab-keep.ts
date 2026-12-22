@@ -3,6 +3,11 @@
 // 執行：npx tsx scripts/test-tab-keep.ts
 import assert from 'node:assert/strict'
 import { AsyncLocalStorage } from 'node:async_hooks'
+import { spawnSync } from 'node:child_process'
+import { fileURLToPath } from 'node:url'
+
+/** 舊分頁發現重置過就不再存東西：要從頭來的那一段（舊分頁敲蛋）另外開一個自己跑 */
+const PART = process.env.PART ?? 'main'
 
 let reloads = 0
 Object.assign(globalThis, {
@@ -63,6 +68,8 @@ const settle = async () => {
 const ach = await import('../src/lib/achievements')
 const pals = await import('../src/lib/pals-store')
 const { wipeLocal } = await import('../src/lib/reset')
+const egg = await import('../src/lessons/friend/today')
+type FriendToday = import('../src/lib/friend-dex').FriendToday
 type Store = import('../src/lib/achievements').Store
 type Pals = import('../src/lib/pals').Pals
 const saved = () => rows.get('achieve') as Store
@@ -70,7 +77,8 @@ const savedPals = () => rows.get('pals') as Pals
 
 let n = 0
 const bad: string[] = []
-const t = async (name: string, fn: () => Promise<void>) => {
+const t = async (name: string, fn: () => Promise<void>, part = 'main') => {
+  if (part !== PART) return
   n++
   try {
     await fn()
@@ -162,6 +170,107 @@ for (const k of [1, 2]) {
   })
 }
 
+// ── 今天的蛋（friend.today）跟圖鑑對不起來（T-207 複驗退回）──
+const todays = () => rows.get('friend.today') as FriendToday
+const inDex = (id: string) => saved().log.filter((m) => m.id === id)
+
+await t('平常孵蛋：一顆一位、從寶寶開始；再打開、再孵都是同一位', async () => {
+  const x = await egg.hatch(await egg.ensureToday())
+  await settle()
+  assert.equal(x.id, x.hid)
+  assert.equal(inDex(x.id!).length, 1)
+  assert.deepEqual(savedPals()[x.id!], { together: 0, shownStage: 0 })
+  const all = structuredClone([...rows])
+  assert.deepEqual(await egg.ensureToday(), x)
+  assert.deepEqual(await egg.hatch(await egg.ensureToday()), x)
+  await settle()
+  assert.deepEqual([...rows], all, '再打開什麼都不改')
+})
+
+await t('孵到一半關掉（圖鑑有、今天的蛋還沒記）：補完，還是同一位', async () => {
+  const { id, ...half } = todays()
+  rows.set('friend.today', { ...half, seg: 'egg' })
+  const x = await egg.ensureToday()
+  await settle()
+  assert.equal(x.id, id)
+  assert.equal(inDex(id!).length, 1)
+})
+
+for (const [name, seg, pal] of [
+  ['認識到一半', 'math', { together: 2, shownStage: 0, togetherDay: { d: day, n: 2, k: ['en', 'feed'] } }],
+  ['認識完了', 'done', { together: 3, shownStage: 0 }],
+  ['連養成也沒有', 'en', null],
+] as const) {
+  await t(`今天的朋友記了「已孵」、圖鑑卻沒有（${name}）：同一顆蛋補回來，不多孵、不重複給陪伴、印章還在`, async () => {
+    const id = `lost-${seg}`
+    const was = { date: day, art: 'lion', seed: 4321, L: 'C', word: 'lion', hid: id, id, seg }
+    const stamps = { [id]: { L: ['C'], n: [3], g: [] } }
+    rows.set('friend.today', was)
+    rows.set('friend.stamps', stamps)
+    if (pal) rows.set('pals', { ...savedPals(), [id]: structuredClone(pal) })
+    await pals.loadPals()
+    const before = saved().log.length
+    const [x] = await Promise.all([egg.ensureToday(), egg.ensureToday()])
+    await settle()
+    assert.deepEqual(x, was)
+    assert.deepEqual(await egg.ensureToday(), was)
+    await settle()
+    assert.equal(saved().log.length, before + 1)
+    const [m] = inDex(id)
+    assert.deepEqual([m.kind, m.date, (m as { art: string }).art, (m as { seed: number }).seed], ['sticker', day, 'lion', 4321])
+    assert.ok(ach.friendByKey(id), '點得進去：朋友卡找得到牠')
+    assert.deepEqual(savedPals()[id], pal ?? { together: 0, shownStage: 0 })
+    assert.deepEqual(rows.get('friend.stamps'), stamps)
+    assert.deepEqual(todays(), was)
+    assert.equal(pals.babyToday(), id)
+  })
+}
+
+await t('另一個分頁孵的、這個分頁還不知道：打開今天的蛋，還是那一筆，陪伴不多不少', async () => {
+  const id = 'other-tab'
+  const was = { date: day, art: 'lion', seed: 99, L: 'C', word: 'lion', hid: id, id, seg: 'en' }
+  const m = { kind: 'sticker', id, ts: Date.now() - 1000, date: day, art: 'lion', seed: 99, why }
+  const pal = { together: 2, shownStage: 0, days: { [day]: { n: 2, k: ['en', 'feed'] } } }
+  rows.set('achieve', { ...saved(), log: [...saved().log, m] })
+  rows.set('pals', { ...savedPals(), [id]: pal })
+  rows.set('friend.today', was)
+  assert.deepEqual(await egg.ensureToday(), was)
+  await settle()
+  assert.deepEqual(inDex(id), [m])
+  assert.deepEqual(savedPals()[id], pal)
+  assert.deepEqual(pals.getPal(id), pal)
+})
+
+await t('隔天換一顆新的蛋；昨天不見的不會補到今天', async () => {
+  const old = { ...todays(), date: '2026-01-01', id: 'lost-old', hid: 'lost-old' }
+  rows.set('friend.today', old)
+  rows.set('friend.days', { '2026-01-01': old })
+  const x = await egg.ensureToday()
+  await settle()
+  assert.equal(x.id, undefined)
+  assert.equal(x.seg, 'egg')
+  assert.notEqual(x.hid, 'lost-old')
+  assert.equal(inDex('lost-old').length, 0)
+})
+
+await t(
+  '重置後，舊分頁敲蛋：今天的蛋不寫成「已孵」，新的一份原封不動，重新載入',
+  async () => {
+    const mine = await egg.ensureToday()
+    await wipeLocal({ keepDrawings: true })
+    const theirs = { date: day, art: 'bus', seed: 7, L: 'B', word: 'bus', hid: 'their-egg', seg: 'egg' }
+    rows.set('achieve', { v: 2, log: [], best: {}, fixes: 0, seen: [], card: { stars: 0, why, feature: { art: 'bus', seed: 2 } }, picks: [], since: 5 })
+    rows.set('friend.today', theirs)
+    rows.set('friend.days', { [day]: theirs })
+    const before = structuredClone([...rows])
+    await egg.hatch(mine)
+    await settle()
+    assert.deepEqual([...rows], before)
+    assert.ok(reloads > 0, '重新載入')
+  },
+  'hatch',
+)
+
 await t('重置：學習資料清掉、換一個新的記號；家長設定留著', async () => {
   rows.set('settings', { a: 1 })
   await wipeLocal({ keepDrawings: true })
@@ -195,6 +304,14 @@ await t('重置後，舊分頁點貼紙、陪朋友：舊貼紙、舊陪伴不�
   assert.ok(reloads > 0, '重新載入')
 })
 
+if (PART === 'main') {
+  const r = spawnSync(process.execPath, [...process.execArgv, fileURLToPath(import.meta.url)], { env: { ...process.env, PART: 'hatch' }, encoding: 'utf8' })
+  const out = r.stdout.split('\n').filter((l) => !l.startsWith('ALL PASS'))
+  process.stdout.write(out.join('\n').replace(/^(not ok|ok) 1/m, (_x, a) => `${a} ${n + 1}`))
+  n++
+  if (r.status !== 0) bad.push('舊分頁敲蛋')
+  if (r.status !== 0) console.log(r.stderr)
+}
 if (bad.length) {
   console.log(`\n${bad.length} 項不合格`)
   process.exit(1)
