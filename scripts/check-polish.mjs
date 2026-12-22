@@ -1,5 +1,5 @@
 // T-207 大改版驗收後的小問題：每一項的實機重現檢查。node scripts/check-polish.mjs [輸出資料夾]
-// ONLY=memory,choices,tabs,midnight,late,hold,first,phone,close,maze,mazeEnd 只跑幾段
+// ONLY=memory,choices,tabs,midnight,late,hold,first,phone,close,maze,mazeEnd,eggReset,lostFriend 只跑幾段
 // 照時間點離開、點擊的都在頁面裡計時（不受 Playwright 來回快慢影響）。
 import fs from 'node:fs'
 import path from 'node:path'
@@ -268,6 +268,68 @@ const tabs = async () => {
   check('重置後：舊分頁不會把舊貼紙、舊陪伴寫回來，新的朋友還在', a.log.map((m) => m.id).join() === now && Object.keys(p).join() === now && p[now].together === 1, `${a.log.length} 位、養成 ${Object.keys(p).length} 位`)
   check('重置後：舊分頁自己換成新的，不卡住', (await C.locator('.sb-slot').count()) === 1, `${await C.locator('.sb-slot').count()} 位`)
   await done(o, '兩個分頁')
+}
+
+/** 重置之後，另一個還沒孵蛋的舊分頁用手敲蛋：重新載入後今天那一格不是空白、孵得出來、點得進去 */
+const eggReset = async () => {
+  const kv = kvOf()
+  delete kv['friend.today']
+  const o = await open(kv, TAB, ['lesson.log', 'friend.today', 'friend.days'])
+  const A = o.page
+  const B = await o.ctx.newPage()
+  B.on('pageerror', (e) => o.errors.push(String(e)))
+  await B.goto(URL)
+  await B.waitForSelector('.fh-egg')
+  await wait(900)
+  await mod(A, 'lib/reset.ts', '(m) => m.wipeLocal({ keepDrawings: true })')
+  let loads = 0
+  B.on('load', () => loads++)
+  // 平板重新載入比較慢：舊的這一頁還會再活一下，寫到一半的都存得進去（太快的話，修之前也量不到空白格）
+  await B.route(URL, async (r) => {
+    await wait(800)
+    await r.continue()
+  })
+  const knock = async (n) => {
+    for (let i = 0; i < n && (await B.locator('.fh-egg').count()); i++) {
+      await tapSel(B, '.fh-egg')
+      await wait(700)
+    }
+  }
+  await knock(3)
+  for (let i = 0; i < 100 && !loads; i++) await wait(50)
+  await B.waitForSelector('.fh-egg, .fh-new')
+  await wait(900)
+  const filled = async () => (await B.locator('.fh-egg, .fh-new-art > *').count()) > 0
+  await shot(B, 'egg-reset')
+  check('重置後舊分頁敲蛋：重新載入，今天那一格不是空白', loads === 1 && (await filled()), `載入 ${loads} 次`)
+  await knock(3)
+  await B.waitForSelector('.fh-new', { timeout: 10_000 })
+  await wait(1200)
+  const t = await getKv(B, 'friend.today')
+  const ids = (await getKv(B, 'achieve'))?.log.map((m) => m.id) ?? []
+  check('重置後舊分頁敲蛋：今天的朋友在圖鑑裡，只有一位', !!t?.id && ids.join() === t.id && (await filled()), `${ids.length} 位`)
+  await tapSel(B, '.fh-new')
+  await gone(B, 'friend')
+  check('重置後舊分頁敲蛋：今天的朋友點得進去', true)
+  await done(o, '重置後舊分頁敲蛋')
+}
+
+/** 今天的蛋記了「已孵」、圖鑑卻沒有這一位：打開首頁自己補回來，點得進朋友卡 */
+const lostFriend = async () => {
+  const lost = { date: D, art: 'lion', seed: 77, L: 'C', word: 'lion', hid: 'lost-1', id: 'lost-1', seg: 'done' }
+  const o = await open(kvOf({ 'friend.today': lost, 'friend.stamps': { 'lost-1': { L: ['C'], n: [3], g: [] } } }))
+  const { page } = o
+  await page.waitForSelector('.fh-new')
+  await wait(900)
+  const a = await getKv(page, 'achieve')
+  check('今天的朋友不在圖鑑：補回來，不是空白格', (await page.locator('.fh-new-art > *').count()) > 0 && a.log.length === 15 && a.log.filter((m) => m.id === 'lost-1').length === 1, `${a.log.length} 位`)
+  check('今天的朋友不在圖鑑：印章還在', (await page.locator('.fh-new-marks').innerText()).replace(/\s/g, '') === 'C3')
+  await tapSel(page, '.fh-new')
+  await gone(page, 'friend-card')
+  await wait(900)
+  await shot(page, 'lost-friend-card')
+  check('今天的朋友不在圖鑑：朋友卡有東西', (await page.locator('.fc[data-key="lost-1"] .fc-card').count()) === 1)
+  await done(o, '今天的朋友不在圖鑑')
 }
 
 /** 迷宮走完，正在說 A bigger maze? 就離開：不再說 Another maze? */
@@ -593,10 +655,10 @@ const maze = async () => {
 }
 
 const only = process.env.ONLY?.split(',')
-const parts = { memory, choices, tabs, midnight, late, hold, first, phone, close, maze, mazeEnd }
+const parts = { memory, choices, tabs, midnight, late, hold, first, phone, close, maze, mazeEnd, eggReset, lostFriend }
 const run = (k) => (!only || only.includes(k)) && parts[k]().catch((e) => check(`${k} 跑完`, false, String(e).slice(0, 300)))
 // 跟時間點無關的同時跑；照時間點離開、按住、聽第一句的一個一個跑（電腦忙的時候不準）
-const together = ['memory', 'tabs', 'midnight', 'phone', 'close', 'maze']
+const together = ['memory', 'tabs', 'midnight', 'phone', 'close', 'maze', 'eggReset', 'lostFriend']
 await Promise.all(together.map(run))
 for (const k of Object.keys(parts)) if (!together.includes(k)) await run(k)
 let k = 0

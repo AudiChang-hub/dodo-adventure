@@ -1,7 +1,8 @@
 // 今天的蛋（T-203）：讀或建立今天的那一顆、孵出來、往下一段、蓋印章。規則在 lib/friend-dex.ts（純函式）。
 import { today, uid } from '../../lib/db'
 import { friendByKey, hatchFriend } from '../../lib/achievements'
-import { bornPal, noteBaby } from '../../lib/pals-store'
+import { bornPal } from '../../lib/pals-store'
+import { sameReset } from '../../lib/tab-keep'
 import { EGG_FX, FAV_CATS } from '../../lib/sticker-pick'
 import { advance, eggFor, favFriend, friendWord, loadDays, loadToday, saveToday, stamp, stkOf, type FriendToday, type Seg } from '../../lib/friend-dex'
 import { artOf } from '../../content/sticker-art'
@@ -42,7 +43,12 @@ async function readToday(d: string): Promise<FriendToday> {
     if (same !== saved) await saveToday(same).catch(() => {})
     // 上次孵到一半就關掉了：朋友已經在圖鑑裡，把剩下的補完
     if (!same.id && same.hid && friendByKey(same.hid)) return hatch(same)
-    if (same.id) noteBaby(same.id)
+    if (same.id) {
+      // 記了「已孵」、圖鑑卻沒有（T-207）：用同一顆蛋補回來，今天才不會是空白格。同一個 id：在圖鑑裡就不動，不會多一位；
+      // 已經有的陪伴、印章、上到哪一段都照舊
+      hatchFriend(stkOf(same), same.id)
+      bornPal(same.id)
+    }
     return same
   }
   const L = await todayLetter(d)
@@ -62,6 +68,8 @@ async function readToday(d: string): Promise<FriendToday> {
  */
 export async function hatch(egg: FriendToday): Promise<FriendToday> {
   if (egg.id) return egg
+  // 別的分頁重置過了（正在重新載入）：這一下不算，也不要把今天的蛋記成「已孵」（T-207）
+  if (!(await sameReset().catch(() => true))) return egg
   const t = egg.hid ? egg : { ...egg, hid: uid() }
   if (t !== egg) await saveToday(t).catch(() => {})
   const m = hatchFriend(stkOf(t), t.hid!)

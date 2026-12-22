@@ -226,6 +226,21 @@ for (const [name, seg, pal] of [
   })
 }
 
+await t('另一個分頁孵的、這個分頁還不知道：打開今天的蛋，還是那一筆，陪伴不多不少', async () => {
+  const id = 'other-tab'
+  const was = { date: day, art: 'lion', seed: 99, L: 'C', word: 'lion', hid: id, id, seg: 'en' }
+  const m = { kind: 'sticker', id, ts: Date.now() - 1000, date: day, art: 'lion', seed: 99, why }
+  const pal = { together: 2, shownStage: 0, days: { [day]: { n: 2, k: ['en', 'feed'] } } }
+  rows.set('achieve', { ...saved(), log: [...saved().log, m] })
+  rows.set('pals', { ...savedPals(), [id]: pal })
+  rows.set('friend.today', was)
+  assert.deepEqual(await egg.ensureToday(), was)
+  await settle()
+  assert.deepEqual(inDex(id), [m])
+  assert.deepEqual(savedPals()[id], pal)
+  assert.deepEqual(pals.getPal(id), pal)
+})
+
 await t('隔天換一顆新的蛋；昨天不見的不會補到今天', async () => {
   const old = { ...todays(), date: '2026-01-01', id: 'lost-old', hid: 'lost-old' }
   rows.set('friend.today', old)

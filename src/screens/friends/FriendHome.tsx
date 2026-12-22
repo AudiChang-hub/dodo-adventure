@@ -164,7 +164,8 @@ function Home({ day }: { day: string }) {
     sfx.pop()
     sfx.chime(4)
     const x = await hatch(t)
-    if (!live.current) return
+    // 沒有孵出來：別的分頁重置過，這一頁正在重新載入
+    if (!live.current || !x.id) return
     setT(x)
     setBorn(true)
     arm()
