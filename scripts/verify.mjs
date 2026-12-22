@@ -60,12 +60,12 @@ const CHECKS = [
   { id: 'test-race-hide', name: '單元：恐龍賽跑棋、躲起來了幾隻（內容量、同一天不重複、骰子點數、走的格子、選項含答案、分與合、升降級、台詞 ≤ 6 個字、音檔）', cmd: ['npx', 'tsx', 'scripts/test-race-hide.ts'], check: unit },
   { id: 'test-order-listen', name: '單元：故事排順序、聽兩步驟指令、心情臉「為什麼」（內容量、同一天不重複、順序看得出來、答案唯一、選項數、升降級、熟練了才開、台詞 ≤ 6 個字、音檔）', cmd: ['npx', 'tsx', 'scripts/test-order-listen.ts'], check: unit },
   { id: 'test-sort-seesaw', name: '單元：豆豆收拾換規則（同一堆換規則、衝突題、兩個一起看、組合 ≥ 300、同一天不重複、原本 1～5 級不變）、蹺蹺板（東西 ≥ 40、重的明顯比較重、大的不一定比較重、排輕重、一天不重複、升降級、台詞音檔）', cmd: ['npx', 'tsx', 'scripts/test-sort-seesaw.ts'], check: unit },
-  { id: 'test-logic-pick', name: '單元：遊戲角選單（孩子端只有迷宮、翻翻牌、積木三張、平板排一排（T-179 拿掉賽跑棋）；16 張分類排法留著：每張剛好一類、平板一頁放下、卡片 ≥ 2.5 公分）', cmd: ['npx', 'tsx', 'scripts/test-logic-pick.ts'], check: unit },
+  { id: 'test-logic-pick', name: '單元：遊戲角選單（孩子端一次四張、照今天的輪替（T-205）、平板排一排、賽跑棋不參加；16 張分類排法留著：每張剛好一類、平板一頁放下、卡片 ≥ 2.5 公分）', cmd: ['npx', 'tsx', 'scripts/test-logic-pick.ts'], check: unit },
   { id: 'test-fossil', name: '單元：挖恐龍化石（骨頭拼得起來、埋的位置、每次都挖得完不會卡住、拼好的位置、不跟最近幾隻一樣、地點輪流、驚喜偶爾、紀錄 explore 不算熟練、選單不留空格、台詞）', cmd: ['npx', 'tsx', 'scripts/test-fossil.ts'], check: unit },
   { id: 'test-corner-t184', name: '單元：遊戲角入口與純玩、敲恐龍蛋（T-184：認識完今天的新朋友就開、遊戲角不出數字字母、選單每天換樣子、迷宮先選大小不動等級、蛋裡 3 張至少 2 張最愛、收下直接收起來）', cmd: ['npx', 'tsx', 'scripts/test-corner-t184.ts'], check: unit },
-  { id: 'test-corner-new', name: '單元：遊戲角新遊戲和輪替（T-205：路一定接得到車庫、煙只會變小、地點天氣不連兩次、溫和的台詞、兩週換一張、釘住、輪回來不說新的）', cmd: ['npx', 'tsx', 'scripts/test-corner-new.ts'], check: unit },
-  { id: 'test-pals', name: '單元：朋友會長大（T-206：陪伴次數、每天上限、睡一覺才長大、一天一位、夥伴、個性、菜單、舊資料、跟課程分開）', cmd: ['npx', 'tsx', 'scripts/test-pals.ts'], check: unit },
-  { id: 'test-friend-dex', name: '單元：恐龍朋友圖鑑（T-203：一天一顆蛋不累積、朋友是今天的代表字、印章、遊戲角認識完就開、首頁樣式開關、複習間隔、朋友卡小遊戲出題、台詞）', cmd: ['npx', 'tsx', 'scripts/test-friend-dex.ts'], check: unit },
+  { id: 'test-corner-new', name: '單元：遊戲角新遊戲和輪替（T-205：路一定接得到車庫、煙只會變小、地點天氣不連兩次、溫和的台詞、兩週換一張、釘住、亂畫的路有上限、輪回來不說新的）', cmd: ['npx', 'tsx', 'scripts/test-corner-new.ts'], check: unit },
+  { id: 'test-pals', name: '單元：朋友會長大（T-206：陪伴次數、每天上限、睡一覺才長大、一天一位、平板日期調來調去不重複給也不卡住、夥伴、個性、菜單、舊資料、跟課程分開）', cmd: ['npx', 'tsx', 'scripts/test-pals.ts'], check: unit },
+  { id: 'test-friend-dex', name: '單元：恐龍朋友圖鑑（T-203：一天一顆蛋不累積、朋友是今天的代表字、印章、遊戲角認識完就開、只有一個首頁、平板日期調來調去不多孵、複習間隔、朋友卡小遊戲出題、台詞）', cmd: ['npx', 'tsx', 'scripts/test-friend-dex.ts'], check: unit },
   { id: 'test-stage4-registry', name: '單元：家長區 4 歲內容（三科的門、暫停的 kv、尚未提供、每堂出多少）', cmd: ['npx', 'tsx', 'scripts/test-stage4-registry.ts'], check: unit },
   {
     id: 'zh-layout',
@@ -94,6 +94,21 @@ const CHECKS = [
       return { ok: !!m && m[2] === '0', key: m ? `${m[1]} 個畫面、遮擋 ${m[2]} 個` : '沒有結果' }
     },
   },
+  ...[
+    ['check-dex-guard', '朋友圖鑑的重複、離開、時鐘（T-203 驗收 B1～B5：長大不連跳、連點只算一次、玩完馬上離開、晚安回得來、平板日期調前調後）'],
+    ['check-pals', '朋友會長大（T-206：長大、夥伴、餵、洗、小角落、學他做、晚安、認識時寶寶跟著描、手機不跑版）'],
+    ['check-corner-new', '遊戲角新遊戲和輪替（T-205：選單四張、畫路開車、消防車、發呆提示、夥伴、釘住、手機不跑版）'],
+  ].map(([id, name]) => ({
+    id,
+    name: `實機：${name}`,
+    alone: true,
+    // 截圖放 test-results/（不進 git），不蓋掉 docs/ 裡的
+    cmd: ['node', `scripts/${id}.mjs`, `test-results/${id}`],
+    check: (s) => {
+      const m = /共 (\d+) 項，不合格 (\d+) 項/.exec(s)
+      return { ok: !!m && m[2] === '0', key: m ? `${m[1]} 項、不合格 ${m[2]} 項` : '沒有結果' }
+    },
+  })),
   {
     id: 'sticker-fx',
     name: '特別貼紙在首頁的朋友格子裡會動（T-191：平板 1200×786，格子裡的特別貼紙在動、舊的不動、減少動態一個動畫都沒有、位置大小跟一般的一樣、不多遮擋）',
@@ -255,12 +270,14 @@ const todo = CHECKS.filter((c) => !only || only.includes(c.id))
 const limit = Math.max(4, Math.floor((os.availableParallelism?.() ?? os.cpus().length) * 0.75))
 console.log(`驗收：${todo.length} 項，最多 ${limit} 項同時跑…\n`)
 const results = []
-const queue = [...todo]
+const queue = todo.filter((c) => !c.alone)
 await Promise.all(
   Array.from({ length: Math.min(limit, queue.length) }, async () => {
     while (queue.length) results.push(await runOne(queue.shift()))
   }),
 )
+// 照真的時間點、等的實機檢查：電腦很忙時點擊會慢半秒、不準，等別的跑完再一個一個跑
+for (const c of todo) if (c.alone) results.push(await runOne(c))
 results.sort((a, b) => todo.findIndex((c) => c.id === a.id) - todo.findIndex((c) => c.id === b.id))
 const checkSec = Math.round((Date.now() - t0) / 1000)
 

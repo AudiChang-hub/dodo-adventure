@@ -131,8 +131,8 @@ const SCENES = [
   // 推倒塔的時候積木交給 ToppleStage 畫（.tp-brick），倒下來疊在一起、疊在底板上本來就會疊
   {
     name: '遊戲-積木自由蓋-恐龍推倒塔',
-    kv: { achieve: '@stickers' }, go: { name: 'logic-play', game: 'blocks' },
-    kv: { 'blocks.topple': { recent: [], lastSurprise: true, rounds: 3 } },
+    go: { name: 'logic-play', game: 'blocks' },
+    kv: { achieve: '@stickers', 'blocks.topple': { recent: [], lastSurprise: true, rounds: 3 } },
     mode: 'topple',
     m: { together: [['.tp-brick', '.tp-brick'], ['.bk-brick', '.bk-brick']] },
     ms: 150_000,
