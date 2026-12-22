@@ -3,7 +3,7 @@
    觸控 ≥ 90px（--touch-min），看到的比較小的（一起玩的小拼圖）外面多一圈可點範圍（TOUCH-1）。 */
 
 /* ── 首頁 ─────────────────────────────────────────── */
-.fh {
+.screen.fh {
   display: grid;
   grid-template-columns: 300px minmax(0, 1fr);
   gap: 0 28px;

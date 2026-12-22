@@ -131,7 +131,7 @@ export function FriendHome() {
   const st = t?.id ? stampOf(stamps, t.id) : null
 
   return (
-    <div className="screen fh" data-egg={hatched ? t?.seg : 'egg'} data-corner={shut ? 'locked' : 'open'}>
+    <div className="screen home fh" data-egg={hatched ? t?.seg : 'egg'} data-corner={shut ? 'locked' : 'open'}>
       <aside className="fh-side">
         {/* 今天的蛋／今天的朋友 */}
         <div className="fh-today" data-glow={glow || undefined}>

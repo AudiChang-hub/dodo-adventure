@@ -18,6 +18,8 @@ import { letterOf } from '../src/lessons/english/abc'
 import { EMOJI } from '../src/art/emoji.generated'
 import { TONES } from '../src/content/sticker-tones.generated'
 import type { LessonRun } from '../src/lib/readiness'
+import { friendRows } from '../src/screens/parent/friend-dex-rows'
+import type { ConceptView } from '../src/lib/concept'
 import '../src/content/lines'
 import { hasLine, line } from '../src/content/registry'
 
@@ -260,6 +262,26 @@ t('台詞全部有登記、英文、一句 ≤ 6 個字、不念名字（叫 bud
 })
 t('不說集滿、還差幾個、明天見不到、不要走（規劃界線、準則 FB-6）', () => {
   for (const k of KEYS) assert.ok(!/collect|more to go|left|miss you|don't go|tomorrow|all of/i.test(line(k).text), `${k}：${line(k).text}`)
+})
+
+// ── 家長區的朋友圖鑑頁 ───────────────────────────────────
+t('家長區朋友圖鑑：每位朋友帶的字母、數字照新的熟練規則；今天剛孵還沒蓋章的也列；最新的在上面', () => {
+  const v = (concept: string, state: ConceptView['state']) => ({ concept, state }) as ConceptView
+  const rows = friendRows(
+    { a: { L: ['C'], n: [3], g: ['flip'] }, b: { L: ['A'], n: [], g: [] } },
+    { a: '2026-12-21', b: '2026-12-20', c: D },
+    [v('letter:C', 'mastered'), v('qty:3', 'almost'), v('num:3', 'practice')],
+    { b: 2 },
+    'c',
+  )
+  assert.deepEqual(rows.map((r) => r.key), ['c', 'a', 'b'])
+  assert.deepEqual(rows[0], { key: 'c', date: D, letters: [], nums: [], games: 0, asks: 0 })
+  assert.deepEqual(rows[1].letters, [{ L: 'C', state: 'mastered' }])
+  assert.deepEqual(rows[1].nums, [{ n: 3, qty: 'almost', num: 'practice' }])
+  assert.equal(rows[1].games, 1)
+  assert.deepEqual(rows[2].letters, [{ L: 'A', state: 'none' }])
+  assert.equal(rows[2].asks, 2)
+  assert.deepEqual(friendRows({}, {}, [], {}), [])
 })
 
 console.log(`\n${n} 項全部通過 ALL PASS`)

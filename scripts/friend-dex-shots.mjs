@@ -265,6 +265,31 @@ try {
     await b.ctx.close()
   }
 
+  // ── 家長區：朋友圖鑑頁（平板、手機） ─────────────────────────
+  {
+    const d = todayStr()
+    const kv = {
+      ...baseKv(14),
+      'friend.today': { date: d, art: 'automobile', seed: 77, L: 'C', word: 'car', id: 'stk-test-13', seg: 'done' },
+      'friend.stamps': { 'stk-test-13': { L: ['C'], n: [3], g: ['flip', 'hide'] }, 'stk-test-12': { L: ['B'], n: [2], g: [] }, 'stk-test-2': { L: ['A'], n: [1], g: ['sort'] } },
+      'friend.asks': { 'stk-test-2': 1 },
+    }
+    for (const [vp, tag] of [[TAB, '平板'], [PHONE, '手機']]) {
+      const { ctx, page, errors } = await open(browser, vp, kv, ['lesson.log'])
+      await go(page, { name: 'parent' })
+      await page.getByRole('button', { name: '朋友圖鑑' }).first().click()
+      await page.waitForSelector('.fdx-row', { timeout: 20_000 })
+      await wait(400)
+      const n = await page.locator('.fdx-row').count()
+      check(`家長區朋友圖鑑（${tag}）：有印章的 3 位朋友都列出來`, n === 3, `${n} 列`)
+      check(`家長區朋友圖鑑（${tag}）：字母、數字各自有狀態`, (await page.locator('.fdx-chip').count()) === 6)
+      check(`家長區朋友圖鑑（${tag}）：沒有水平捲動`, await noHScroll(page))
+      await shot(page, `${tag === '平板' ? '15' : '24'}-${tag}-家長區-朋友圖鑑`)
+      check(`家長區朋友圖鑑（${tag}）：沒有錯誤`, errors.length === 0, errors.slice(0, 3).join(' | '))
+      await ctx.close()
+    }
+  }
+
   // ── 5. 手機直式（只看不跑版） ───────────────────────────────
   {
     const d = todayStr()

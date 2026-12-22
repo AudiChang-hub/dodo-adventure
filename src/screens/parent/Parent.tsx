@@ -10,6 +10,7 @@ import { Outing } from './Outing'
 import { SettingsPanel } from './SettingsPanel'
 import { WordList } from './WordList'
 import { StoryReview } from './StoryReview'
+import { FriendDex } from './FriendDex'
 import { RESET_DONE_KEY } from '../../lib/reset'
 import { DEFAULT_ZH, useChildName } from '../../lib/child-name'
 import { ChildNameCard } from './ChildNameCard'
@@ -22,6 +23,7 @@ const TABS = [
   ['overview', '總覽'],
   ['outing', '出門任務卡'],
   ['zh', '中文課文'],
+  ['friends', '朋友圖鑑'],
   ['progress', '學習進度'],
   ['records', '作答紀錄'],
   ['words', '單字清單'],
@@ -68,6 +70,7 @@ export function Parent() {
       gallery: (d) => <Gallery d={d} />,
       outing: (d) => <Outing d={d} />,
       words: (d) => <WordList d={d} />,
+      friends: (d) => <FriendDex d={d} />,
     }
     return views[tab](data)
   }, [tab, data, error])

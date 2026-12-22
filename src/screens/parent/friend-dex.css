@@ -1,0 +1,114 @@
+/* ── 家長區：朋友圖鑑（FriendDex.tsx，T-203 A4）─────────────────── */
+.parent .fdx {
+  border-left: 5px solid #9fcfb1;
+}
+.parent .fdx-note {
+  color: #6a4510;
+}
+.parent .fdx-legend {
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  margin: 10px 0 12px;
+  padding: 0;
+  font-size: 13px;
+  color: var(--ink-soft);
+}
+.parent .fdx-legend li {
+  display: inline-flex;
+  gap: 5px;
+}
+.parent .fdx-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.parent .fdx-row {
+  display: grid;
+  grid-template-columns: 64px minmax(96px, 150px) 1fr auto;
+  align-items: center;
+  gap: 8px 14px;
+  padding: 12px 0;
+  border-top: 1px dashed var(--paper-edge);
+}
+.parent .fdx-pic {
+  width: 64px;
+  height: 64px;
+  display: grid;
+  place-items: center;
+}
+.parent .fdx-pic > * {
+  width: 100%;
+  height: 100%;
+}
+.parent .fdx-who {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.parent .fdx-date,
+.parent .fdx-extra,
+.parent .fdx-none {
+  font-size: 13px;
+  color: var(--ink-soft);
+}
+.parent .fdx-marks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.parent .fdx-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--paper-edge);
+  background: var(--paper);
+  font-size: 13px;
+}
+.parent .fdx-big {
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 1;
+}
+.parent .fdx-chip.is-practice {
+  background: #fbefe2;
+  border-color: #e9c9a6;
+  color: #6e3f17;
+}
+.parent .fdx-chip.is-almost {
+  background: #f8e7c4;
+  border-color: #e3c27f;
+  color: #6a4510;
+}
+.parent .fdx-chip.is-mastered {
+  background: #dcefe3;
+  border-color: #9fcfb1;
+  color: #22603f;
+}
+.parent .fdx-extra {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  text-align: right;
+}
+@media (max-width: 760px) {
+  .parent .fdx-row {
+    grid-template-columns: 52px 1fr;
+  }
+  .parent .fdx-pic {
+    width: 52px;
+    height: 52px;
+  }
+  .parent .fdx-marks,
+  .parent .fdx-extra {
+    grid-column: 1 / -1;
+  }
+  .parent .fdx-extra {
+    flex-direction: row;
+    gap: 12px;
+    text-align: left;
+  }
+}
