@@ -60,17 +60,18 @@ export function FriendHome() {
     }
   }, [])
 
-  // 第一次打開：招呼一句（音效解鎖了才說）
+  // 第一次打開：招呼一句（音效解鎖了才說）；今天的蛋還沒孵就說有新蛋
+  const egg = !!t && !t.id
   useEffect(() => {
-    if (greeted) return
+    if (greeted || !t) return
     const hello = () => {
       if (greeted) return
       greeted = true
-      void say('fd.home.hello')
+      void say(egg ? 'fd.egg.hi' : 'fd.home.hello')
     }
     if (audioReady()) hello()
     else return onUnlock(hello)
-  }, [])
+  }, [t, egg])
 
   // 遊戲角剛打開（認識完今天的新朋友、回到首頁）：說一次 Play corner is open!（每天一次）
   useEffect(() => {
