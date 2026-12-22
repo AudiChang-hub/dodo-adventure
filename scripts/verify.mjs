@@ -50,6 +50,7 @@ const CHECKS = [
   { id: 'test-zh-stage4', name: '單元：中文 4 歲內容（門的開、退級、暫停、加長版、找字 4 選 1）', cmd: ['npx', 'tsx', 'scripts/test-zh-stage4.ts'], check: unit },
   { id: 'test-play-gate', name: '單元：遊戲角的鎖（認識完今天的新朋友：英文、數學兩段今天都上完、今天先打開、一直開著、跨日）', cmd: ['npx', 'tsx', 'scripts/test-play-gate.ts'], check: unit },
   { id: 'test-logic', name: '單元：邏輯遊戲（出題、升降級、答案在選項裡、規律正確、不給貼紙）', cmd: ['npx', 'tsx', 'scripts/test-logic.ts'], check: unit },
+  { id: 'test-tab-merge', name: '單元：兩個分頁同時開的存檔合併（貼紙、朋友、陪伴只增不減、一天 3 次不變、格式不變）', cmd: ['npx', 'tsx', 'scripts/test-tab-merge.ts'], check: unit },
   { id: 'test-puzzle-maze', name: '單元：拼圖、迷宮（圖庫、不跟最近幾張一樣、迷宮走得到、岔路上限、不穿牆、升降級、數字小路、字母迷宮、三種輪流）', cmd: ['npx', 'tsx', 'scripts/test-puzzle-maze.ts'], check: unit },
   { id: 'test-picnic-drum', name: '單元：小熊野餐、鼓聲停（內容量、不跟最近幾次重複、數量範圍、給多給少、停住了沒、升降級、版面、台詞和音檔）、選玩法排法', cmd: ['npx', 'tsx', 'scripts/test-picnic-drum.ts'], check: unit },
   { id: 'test-match', name: '單元：翻翻牌、影子配對（圖庫 ≥ 150、牌背、場景、不跟最近幾局一樣、輪廓很像的、升降級、台詞音檔）', cmd: ['npx', 'tsx', 'scripts/test-match.ts'], check: unit },
@@ -98,6 +99,8 @@ const CHECKS = [
     ['check-dex-guard', '朋友圖鑑的重複、離開、時鐘（T-203 驗收 B1～B5：長大不連跳、連點只算一次、玩完馬上離開、晚安回得來、平板日期調前調後）'],
     ['check-pals', '朋友會長大（T-206：長大、夥伴、餵、洗、小角落、學他做、晚安、認識時寶寶跟著描、手機不跑版）'],
     ['check-corner-new', '遊戲角新遊戲和輪替（T-205：選單四張、畫路開車、消防車、發呆提示、夥伴、釘住、手機不跑版）'],
+    ['check-polish', '大改版驗收後的小問題（T-207：翻翻牌玩完不蓋牌、離開後不多一句、兩個分頁不互蓋、過午夜、按著離開、第一句不被切、直式字幕、關 App 的陪伴、字母迷宮）'],
+    ['friend-dex-shots', '恐龍朋友圖鑑全流程（T-203：孵蛋、認識、朋友卡、小遊戲、首頁、手機，存截圖）'],
   ].map(([id, name]) => ({
     id,
     name: `實機：${name}`,

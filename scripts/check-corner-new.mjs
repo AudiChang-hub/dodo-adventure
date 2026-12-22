@@ -4,7 +4,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { chromium } from '@playwright/test'
 import { startVite } from './devserver/start.mjs'
-import { baseKv, dragTo, getKv, go, noHScroll, open as openAt, overlap, pages, route, tapSel, todayStr, wait } from './devserver/dex-kit.mjs'
+import { armed, baseKv, dragTo, getKv, go, noHScroll, open as openAt, overlap, pages, route, tapSel, todayStr, wait } from './devserver/dex-kit.mjs'
 
 const OUT = path.resolve(process.argv[2] ?? path.join(process.cwd().replace(/[\\/]\.claude[\\/]worktrees[\\/][^\\/]+$/, ''), 'docs', 'T-203', '截圖'))
 fs.mkdirSync(OUT, { recursive: true })
@@ -238,7 +238,7 @@ const idle = async () => {
   const { page } = o
   await go(page, { name: 'logic-play', game: 'fire' })
   await page.waitForSelector('.fr-truck-btn')
-  await wait(800)
+  await armed(page)
   await tapSel(page, '.fr-truck-btn')
   await page.waitForSelector('.fr-view[data-phase="spray"]')
   const hp = () => page.evaluate(() => [...document.querySelectorAll('[data-smoke] > g')].map((g) => g.getAttribute('transform')).join())

@@ -76,6 +76,17 @@ export const tapSel = async (page, sel) => {
   if (!b) throw new Error(`找不到 ${sel}`)
   await page.touchscreen.tap(b.x + b.width / 2, b.y + b.height / 2)
 }
+/**
+ * 等到剛換上來的畫面真的開始收點擊（T-207）：用 App 自己的算法（lib/shown.ts，一格一格算，卡住的那一段不算），
+ * 比畫面晚開始算，所以算滿的時候畫面一定已經收了。固定等幾毫秒在電腦忙的時候會太早，那一下照規定被擋掉。
+ */
+export const armed = (page) =>
+  page.evaluate(async () => {
+    const [{ shownFor }, { PAGE_ARM_MS }] = await Promise.all([import('/dodo-adventure/src/lib/shown.ts'), import('/dodo-adventure/src/ui/motion.ts')])
+    const s = shownFor(PAGE_ARM_MS)
+    while (s.at === Infinity) await new Promise((r) => requestAnimationFrame(r))
+    await new Promise((r) => requestAnimationFrame(r))
+  })
 export const route = (page) => page.evaluate(() => import('/dodo-adventure/src/lib/nav.ts').then((m) => m.currentRoute()))
 export const go = (page, r) => page.evaluate((r) => window.__go(r), r)
 export const noHScroll = (page) => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)
