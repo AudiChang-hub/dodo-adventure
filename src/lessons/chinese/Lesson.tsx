@@ -3,7 +3,7 @@ import { motion, useReducedMotion } from 'motion/react'
 import { Shell } from '../../games/Shell'
 import { Swap } from '../../ui/Scenes'
 import { EASE } from '../../ui/motion'
-import { sfx, stopSpeech } from '../../lib/audio'
+import { sfx } from '../../lib/audio'
 import { getKV, setKV } from '../../lib/db'
 import { logTeach } from '../../lib/record'
 import type { Mood } from '../../art/Dino'
@@ -137,9 +137,9 @@ export function ChineseLessonBody({ onDone }: LessonProps) {
       setSteps(stepsOf({ ...p, old: o }, done, g, Math.random, s4, { play, seen: played, book: bookUsable(getSettings().zhBook) }))
       setAt(seen ? 0 : 'intro')
     })
+    // 中文課不出聲，離開不用停語音：這裡比新畫面晚 0.4 秒，會切掉朋友卡的第一句（T-207）
     return () => {
       off = true
-      stopSpeech()
     }
   }, [])
 

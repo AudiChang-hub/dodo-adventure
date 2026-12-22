@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNod
 import { motion } from 'motion/react'
 import { Shell } from '../Shell'
 import { go } from '../../lib/nav'
-import { say, sfx, stopSpeech } from '../../lib/audio'
+import { say, sfx } from '../../lib/audio'
 import { bedtimeIfDue } from '../../lib/session'
 import { useTaps } from '../../ui/tap'
 import { LOGIC_PICK_HINT } from './coplay'
@@ -37,6 +37,7 @@ import { loadDrive } from '../drive/progress'
 import { Fire } from '../fire/Fire'
 import { FirePickArt } from '../fire/art'
 import { GameBuddy } from './GameBuddy'
+import { useLive } from './kit'
 import { loadCorner } from './corner-rota'
 import { cornerLook } from './day-look'
 import type { LogicGame } from '../../lib/nav'
@@ -61,6 +62,7 @@ import './logic.css'
  */
 export function LogicPick() {
   const tap = useTaps()
+  const live = useLive()
   const gone = useRef(false)
   /** 今天的四張（每兩週自動換一張，./corner-rota.ts）；讀好才畫，不會先畫舊的再換 */
   const [games, setGames] = useState<readonly CornerGame[]>([])
@@ -80,16 +82,16 @@ export function LogicPick() {
       await say('lg.pick.intro')
       const id = newCornerGame(await seen, await now)
       void setKV(CORNER_SEEN_KEY, [...new Set([...((await seen) ?? []), ...(await now)])]).catch(() => {})
-      if (!on || !id || gone.current) return
+      if (!on || !live.current || !id || gone.current) return
       setFresh({ id, tap: 0 })
       void say('lg.pick.new')
       window.setTimeout(() => on && setFresh((f) => f && { ...f, tap: 1 }), 700)
       window.setTimeout(() => on && setFresh(null), 2200)
     }, 0)
     return () => {
+      // 不在這裡停語音：換頁當下 App 已經停過了，這裡比新畫面晚 0.4 秒，會切掉新畫面的第一句（T-207）
       on = false
       clearTimeout(t)
-      stopSpeech()
     }
   }, [])
   // 卡片今天的樣子（T-184 G3）：迷宮的顏色、翻翻牌的牌背、露出哪一隻恐龍；積木是他上次自由蓋的作品
