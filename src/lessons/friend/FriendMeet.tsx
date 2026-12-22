@@ -12,13 +12,14 @@ import { BackButton } from '../../ui/Back'
 import { HomeIcon } from '../../games/Shell'
 import { Emoji } from '../../art/Emoji'
 import { go, useBack } from '../../lib/nav'
-import { say, sfx, stopSpeech } from '../../lib/audio'
+import { say, sfx } from '../../lib/audio'
 import { today } from '../../lib/db'
 import { finishRun, lessonRuns, startRun } from '../../lib/lesson-log'
 import { holdBedtime } from '../../lib/session'
 import { markOpenAnnounced } from '../../lib/play-gate'
 import { loadStamps, stampOf, type FriendToday, type Stamp } from '../../lib/friend-dex'
 import { useTaps } from '../../ui/tap'
+import { useLive } from '../../games/logic/kit'
 import { ensureToday, hatch, moveTo, stampLetter, stampNumber } from './today'
 import '../../games/coplay.css'
 import './friend.css'
@@ -179,36 +180,36 @@ function StampPart({ t, stamp, onShown }: { t: FriendToday; stamp: Stamp; onShow
   /** 印章一個一個蓋上去：0 還沒、1 字母、2 數字、3 都蓋完（問要不要讀） */
   const [at, setAt] = useState(0)
   const tap = useTaps()
-  const live = useRef(true)
+  const live = useLive()
   const L = stamp.L.includes(t.L) ? t.L : stamp.L[stamp.L.length - 1]
   const n = stamp.n[stamp.n.length - 1]
 
   useEffect(() => {
-    live.current = true
+    let on = true
+    const here = () => on && live.current
     void (async () => {
       sfx.pop()
       await new Promise((r) => setTimeout(r, 700))
-      if (!live.current) return
+      if (!here()) return
       if (L) {
         setAt(1)
         sfx.chime(3)
         await say(`fd.stamp.L.${L}`).catch(() => {})
       }
-      if (!live.current) return
+      if (!here()) return
       if (n) {
         setAt(2)
         sfx.chime(4)
         await say(`fd.stamp.n.${n}`).catch(() => {})
       }
-      if (!live.current) return
+      if (!here()) return
       setAt(3)
       onShown()
       await new Promise((r) => setTimeout(r, 500))
-      if (live.current) void say('fd.read')
+      if (here()) void say('fd.read')
     })()
     return () => {
-      live.current = false
-      stopSpeech()
+      on = false
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])

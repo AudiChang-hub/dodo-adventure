@@ -8,7 +8,7 @@ import { Emoji } from '../../art/Emoji'
 import { Sparkles } from '../../ui/Sparkles'
 import { ANSWER_TAP, useTaps } from '../../ui/tap'
 import { go, type FriendGame } from '../../lib/nav'
-import { say, sfx, stopSpeech } from '../../lib/audio'
+import { say, sfx } from '../../lib/audio'
 import { getKV, setKV, today } from '../../lib/db'
 import { logAttempt } from '../../lib/record'
 import { holdBedtime } from '../../lib/session'
@@ -30,6 +30,7 @@ import {
   zhRound,
   type SortItem,
 } from '../../lib/friend-games'
+import { useLive } from '../../games/logic/kit'
 import { friendStage4 } from '../../lessons/friend/stage4'
 import type { ArtCat } from '../../content/sticker-art'
 import '../../games/coplay.css'
@@ -72,7 +73,9 @@ export function FriendPlay({ k, game }: { k: string; game: FriendGame }) {
   const [round, setRound] = useState(0)
   const [over, setOver] = useState(false)
   const started = useRef(performance.now())
+  /** 這一局結算過了：作答、陪伴一局只記一次 */
   const logged = useRef(false)
+  const live = useLive()
   const tap = useTaps()
   const me = s?.def.art ?? 't-rex'
   const pool = useMemo(() => friendPool(album().map((x) => x.def.art ?? '').filter(Boolean), 8), [])
@@ -80,7 +83,6 @@ export function FriendPlay({ k, game }: { k: string; game: FriendGame }) {
   useEffect(() => holdBedtime(), [])
   useEffect(() => {
     void friendStage4().then((x) => setS4(x.any))
-    return () => stopSpeech()
   }, [])
 
   const back = () => go({ name: 'friend-card', key: k }, { back: true })
@@ -106,18 +108,21 @@ export function FriendPlay({ k, game }: { k: string; game: FriendGame }) {
     }).catch(() => {})
   }
   // 中途離開也記一筆（done 0）
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    // 開發模式會多掛載一次：重新開始算
+    logged.current = false
+    return () => {
       if (logged.current) return
       record({ misses: 0 }, false)
       // 做到一半離開、待了一會兒：一樣算陪伴（答對答錯、做完沒做完都一樣）
       if (performance.now() - started.current > STAY_MS) together(k, 'play')
-    },
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [],
-  )
+  }, [])
 
   const done = (o: Out) => {
+    // 這一局算過了、或已經離開（離開的時候會自己記一筆）：不再算、不出聲
+    if (logged.current || !live.current) return
     record(o, true)
     together(k, 'play')
     void stamp(k, 'g', game).catch(() => {})
@@ -197,6 +202,7 @@ function Flip({ me, pool, s4, onDone }: GameProps) {
   const [deck] = useState(() => flipDeck(me, pool, flipPairs(s4)))
   const [up, setUp] = useState<number[]>([])
   const [got, setGot] = useState<Set<string>>(new Set())
+  const live = useLive()
   const misses = useRef(0)
   const busy = useRef(false)
   const tap = useTaps()
@@ -211,6 +217,7 @@ function Flip({ me, pool, s4, onDone }: GameProps) {
     const [a, b] = next
     if (deck[a] === deck[b]) {
       await wait(350)
+      if (!live.current) return
       const g = new Set(got).add(deck[a])
       setGot(g)
       setUp([])
@@ -225,6 +232,7 @@ function Flip({ me, pool, s4, onDone }: GameProps) {
     }
     misses.current++
     await wait(1000)
+    if (!live.current) return
     setUp([])
     busy.current = false
   }
@@ -250,6 +258,7 @@ function Sort({ pool, s4, onDone }: GameProps) {
   const [placed, setPlaced] = useState<Record<number, string>>({})
   const [sel, setSel] = useState<number | null>(null)
   const [shake, setShake] = useState<{ i: number; n: number } | null>(null)
+  const live = useLive()
   const misses = useRef(0)
   const tap = useTaps()
   useEffect(() => void say('fd.sort.hi'), [])
@@ -270,6 +279,7 @@ function Sort({ pool, s4, onDone }: GameProps) {
     sfx.correct()
     if (Object.keys(next).length < r.items.length) return
     await wait(900)
+    if (!live.current) return
     if (rule === 'cat' && r.then === 'color') {
       // 中班：規則換了，同一批照顏色再分一次（哈佛 3～5 歲 EF 活動：先用一個規則分，再換規則）
       setPlaced({})
@@ -324,6 +334,8 @@ function Sort({ pool, s4, onDone }: GameProps) {
 // ── 選項列（躲貓貓、排隊、影子共用） ──────────────────────
 function Options({ opts, right, onRight, onWrong, label }: { opts: string[]; right: string; onRight: () => void; onWrong: () => void; label?: (a: string) => ReactNode }) {
   const [shake, setShake] = useState<{ a: string; n: number } | null>(null)
+  /** 答對了就鎖住：這一題的選項不再收點擊 */
+  const solved = useRef(false)
   const tap = useTaps()
   return (
     <div className="fp-opts" data-n={opts.length}>
@@ -338,7 +350,11 @@ function Options({ opts, right, onRight, onWrong, label }: { opts: string[]; rig
           animate={shake?.a === a ? { x: [0, -8, 8, -5, 0] } : {}}
           transition={{ duration: 0.35 }}
           {...tap(`o:${a}`, () => {
-            if (a === right) return onRight()
+            if (solved.current) return
+            if (a === right) {
+              solved.current = true
+              return onRight()
+            }
             setShake((s) => ({ a, n: (s?.n ?? 0) + 1 }))
             onWrong()
           }, ANSWER_TAP)}
@@ -356,24 +372,26 @@ function Hide({ me, pool, s4, onDone }: GameProps) {
   /** look：一起看有誰；cover：樹擋起來；ask：一個不見了，問是誰；found：找到了 */
   const [phase, setPhase] = useState<'look' | 'cover' | 'ask' | 'found'>('look')
   const misses = useRef(0)
-  const live = useRef(true)
+  const live = useLive()
   useEffect(() => {
-    live.current = true
+    let on = true
+    const here = () => on && live.current
     void (async () => {
       await wait(2600)
-      if (!live.current) return
+      if (!here()) return
       await say('fd.hide.eyes')
-      if (!live.current) return
+      if (!here()) return
       setPhase('cover')
       sfx.whoosh()
       await wait(1400)
-      if (!live.current) return
+      if (!here()) return
       setPhase('ask')
       void say('fd.hide.who')
     })()
     return () => {
-      live.current = false
+      on = false
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
   return (
     <div className="fp-hide" data-phase={phase}>
@@ -403,7 +421,9 @@ function Hide({ me, pool, s4, onDone }: GameProps) {
             setPhase('found')
             sfx.correct()
             await say('fd.hide.yes')
+            if (!live.current) return
             await wait(500)
+            if (!live.current) return
             onDone({ misses: misses.current })
           }}
           onWrong={() => {
@@ -422,6 +442,7 @@ function Order({ me, pool, s4, onDone }: GameProps) {
   const [rounds] = useState(() => [orderRound(me, pool, s4), orderRound(me, pool, s4)])
   const [at, setAt] = useState(0)
   const [fill, setFill] = useState(false)
+  const live = useLive()
   const misses = useRef(0)
   const r = rounds[at]
   useEffect(() => void say('fd.order.hi'), [at])
@@ -446,7 +467,9 @@ function Order({ me, pool, s4, onDone }: GameProps) {
             setFill(true)
             sfx.correct()
             await say('fd.order.yes')
+            if (!live.current) return
             await wait(500)
+            if (!live.current) return
             if (at + 1 < rounds.length) {
               setFill(false)
               setAt(at + 1)
@@ -473,6 +496,7 @@ function Shadow({ me, pool, s4, onDone }: GameProps) {
   })
   const [at, setAt] = useState(0)
   const [lit, setLit] = useState(false)
+  const live = useLive()
   const misses = useRef(0)
   const r = rounds[at]
   useEffect(() => void say('fd.shadow.hi'), [at])
@@ -490,7 +514,9 @@ function Shadow({ me, pool, s4, onDone }: GameProps) {
             setLit(true)
             sfx.correct()
             await say('fd.shadow.yes', `stk.art.${r.answer}`)
+            if (!live.current) return
             await wait(400)
+            if (!live.current) return
             if (at + 1 < rounds.length) {
               setLit(false)
               setAt(at + 1)
@@ -513,6 +539,7 @@ function Shadow({ me, pool, s4, onDone }: GameProps) {
 function Review({ k, me, seed, onDone }: GameProps & { k: string }) {
   const [q, setQ] = useState<{ L: string; opts: string[] } | null>(null)
   const [hint, setHint] = useState(false)
+  const live = useLive()
   const miss = useRef(0)
   const start = useRef(performance.now())
   useEffect(() => {
@@ -521,7 +548,7 @@ function Review({ k, me, seed, onDone }: GameProps & { k: string }) {
       const st = stampOf(all, k)
       const learned = [...new Set(Object.keys(all).flatMap((id) => stampOf(all, id).L))]
       const L = st.L[Math.floor(Math.random() * st.L.length)] ?? 'A'
-      if (!on) return
+      if (!on || !live.current) return
       setQ({ L, opts: reviewOptions(L, learned) })
       start.current = performance.now()
       void say(`fd.review.${L}`)
@@ -529,6 +556,7 @@ function Review({ k, me, seed, onDone }: GameProps & { k: string }) {
     return () => {
       on = false
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [k])
   const answer = async (right: boolean, pick: string) => {
     if (!q) return
@@ -567,7 +595,9 @@ function Review({ k, me, seed, onDone }: GameProps & { k: string }) {
     } catch {
       /* 記不下來就算了，明天可能再問一次 */
     }
+    if (!live.current) return
     await say('fd.review.yes')
+    if (!live.current) return
     onDone({ misses: miss.current })
   }
   return (
@@ -595,6 +625,7 @@ function ZhWord({ onDone }: GameProps) {
   const [sel, setSel] = useState<number[]>([])
   const [ok, setOk] = useState(false)
   const [shake, setShake] = useState(0)
+  const live = useLive()
   const misses = useRef(0)
   const tap = useTaps()
   const still = useReducedMotion()
@@ -611,6 +642,7 @@ function ZhWord({ onDone }: GameProps) {
       sfx.notYet()
       setShake((n) => n + 1)
       await wait(700)
+      if (!live.current) return
       setSel([])
       return
     }
@@ -618,6 +650,7 @@ function ZhWord({ onDone }: GameProps) {
     sfx.correct()
     sfx.chime(4)
     await wait(1800)
+    if (!live.current) return
     if (at + 1 < rounds.length) {
       setOk(false)
       setSel([])

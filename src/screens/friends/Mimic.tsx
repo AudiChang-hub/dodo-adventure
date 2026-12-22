@@ -3,6 +3,7 @@ import { motion, useReducedMotion, type TargetAndTransition } from 'motion/react
 import { say, sfx } from '../../lib/audio'
 import { gestureOf, type Pt } from '../../lib/gesture'
 import type { Stage } from '../../lib/pals'
+import { useLive } from '../../games/logic/kit'
 import { firstFinger } from '../../games/NotYet'
 
 /** 點完停這麼久，朋友照著做一樣多下 */
@@ -33,8 +34,17 @@ export function Mimic({ stage, onName, onAct, label, children }: { stage: Stage;
   const n = useRef(0)
   const acts = useRef(0)
   const timer = useRef(0)
+  /** 跟著跳的一聲一聲：離開就停 */
+  const sounds = useRef<number[]>([])
+  const live = useLive()
   const told = useRef(false)
-  useEffect(() => () => clearTimeout(timer.current), [])
+  useEffect(
+    () => () => {
+      clearTimeout(timer.current)
+      sounds.current.forEach(clearTimeout)
+    },
+    [],
+  )
 
   const run = (x: Omit<Act, 'k'>) => {
     const next = { ...x, k: ++acts.current }
@@ -54,10 +64,11 @@ export function Mimic({ stage, onName, onAct, label, children }: { stage: Stage;
       if (n.current === 1) onName()
       clearTimeout(timer.current)
       timer.current = window.setTimeout(() => {
+        if (!live.current) return
         const c = Math.min(COPY_MAX, n.current)
         n.current = 0
         run(hops(c))
-        for (let i = 0; i < c; i++) window.setTimeout(() => sfx.boing(), i * 420)
+        sounds.current = Array.from({ length: c }, (_, i) => window.setTimeout(() => live.current && sfx.boing(), i * 420))
         if (c > 1 && !told.current) {
           told.current = true
           void say('pal.copy')

@@ -7,7 +7,8 @@ import { Sparkles } from '../../ui/Sparkles'
 import { ANSWER_TAP, useTaps } from '../../ui/tap'
 import { firstFinger } from '../../games/NotYet'
 import { go, type Care } from '../../lib/nav'
-import { say, sfx, stopSpeech } from '../../lib/audio'
+import { say, sfx } from '../../lib/audio'
+import { useLive } from '../../games/logic/kit'
 import { logExplore } from '../../lib/explore'
 import { holdBedtime } from '../../lib/session'
 import { friendByKey, type OwnedSticker } from '../../lib/achievements'
@@ -42,7 +43,6 @@ export function FriendCare({ k, care }: { k: string; care: Care }) {
   useEffect(() => holdBedtime(), [])
   useEffect(
     () => () => {
-      stopSpeech()
       if (care === 'corner') return
       logExplore({ game: `friend-${care}`, skill: `friend:${care}`, itemId: k, answer: last.current || care, ms: performance.now() - started.current, metrics: { n: count.current } })
     },
@@ -104,7 +104,9 @@ function Feed({ s, me, onAte }: { s: OwnedSticker; me: Persona; onAte: (f: FoodI
     const ts = timers.current
     return () => ts.forEach(clearTimeout)
   }, [])
-  const later = (ms: number, fn: () => void) => timers.current.push(window.setTimeout(fn, ms))
+  const live = useLive()
+  // 剛餵就離開：不在下一個畫面接著說
+  const later = (ms: number, fn: () => void) => timers.current.push(window.setTimeout(() => live.current && fn(), ms))
 
   const bite = (i: number) => {
     const f = menu[i]
@@ -271,6 +273,7 @@ function Wash({ s, me, onClean }: { s: OwnedSticker; me: Persona; onClean: () =>
     void say('pal.wash.rinse')
   }, [bubs.length])
 
+  const live = useLive()
   const shower = () => {
     if (wet.current) return
     wet.current = true
@@ -279,6 +282,7 @@ function Wash({ s, me, onClean }: { s: OwnedSticker; me: Persona; onClean: () =>
     const had = bubs.length
     timers.current.push(
       window.setTimeout(() => {
+        if (!live.current) return
         setBubs([])
         if (had) {
           setShiny((n) => n + 1)

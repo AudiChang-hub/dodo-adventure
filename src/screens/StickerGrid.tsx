@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react'
 import { AnimatePresence, motion, type TargetAndTransition } from 'motion/react'
 import { Hand } from '../games/Demo'
+import { useLive } from '../games/logic/kit'
 import { PalSticker } from '../ui/PalSticker'
 import { useTaps } from '../ui/tap'
 import { album, onAchieve, type OwnedSticker } from '../lib/achievements'
@@ -138,10 +139,13 @@ export function StickerGrid({ list, lead, demo: showDemo = false, onPoke, corner
   const leadRef = useRef(lead)
   leadRef.current = lead
 
-  const later = (ms: number, fn: () => void) => timers.current.push(window.setTimeout(fn, ms))
+  // 離開首頁的那一刻就停：畫面還在淡出的時候，示範、歡呼不能在下一個畫面出聲
+  const live = useLive()
+  const at = (ms: number, fn: () => void) => window.setTimeout(() => live.current && fn(), ms)
+  const later = (ms: number, fn: () => void) => timers.current.push(at(ms, fn))
   // 點貼紙的回饋（星星飛、歡呼、叮叮）：他碰格子也不收，離開畫面才收
   const fxTimers = useRef<number[]>([])
-  const fx = (ms: number, fn: () => void) => fxTimers.current.push(window.setTimeout(fn, ms))
+  const fx = (ms: number, fn: () => void) => fxTimers.current.push(at(ms, fn))
   const clearTimers = () => {
     timers.current.forEach(clearTimeout)
     timers.current = []
