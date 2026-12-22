@@ -56,7 +56,18 @@
 .mm.is-done .mm-card {
   cursor: default;
 }
+/* 玩完：牌往左收，讓出「再一局、回首頁」的位置（T-207） */
+.mm.is-resting .mm-card {
+  transition:
+    left 0.45s ease-in-out,
+    top 0.45s ease-in-out,
+    width 0.45s ease-in-out,
+    height 0.45s ease-in-out;
+}
 @media (prefers-reduced-motion: reduce) {
+  .mm.is-resting .mm-card {
+    transition: none;
+  }
   .mm-face {
     transition: none !important;
   }

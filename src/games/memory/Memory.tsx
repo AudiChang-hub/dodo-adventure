@@ -32,6 +32,8 @@ const ARM_MS = 300
 const SHOW_MS = 1300
 /** 蓋回去的淡出多久（慢慢蓋回去） */
 const COVER_MS = 450
+/** 玩完時右邊「再一局、回首頁」那一欄的寬度（.draw-home-col 218px＋右邊 14px＋按鈕的光圈）：牌讓出來，不被蓋到（T-207） */
+const DONE_COL = 246
 /** 剛配成一對：輕輕放大一下（≤ 5%，一次就停，MOTION-1） */
 const POP = { scale: [1, 1.04, 1] }
 const REST = { scale: 1 }
@@ -184,9 +186,15 @@ function MemoryView({ round, prog, onDone, onAgain, resting }: { round: MemoryRo
   // 牌外面有一圈白框（7 px）：間隔至少 20 px，兩張的框不會黏在一起
   const gap = Math.max(20, Math.min(30, size.w * 0.022))
   const ratio = 0.78
-  const cw = Math.max(0, Math.min((size.w - gap * (cols + 1)) / cols, ((size.h - gap * (rows + 1)) / rows) * ratio))
+  /** 寬度剩 w 的時候，一張牌多寬 */
+  const cwIn = (w: number) => Math.max(0, Math.min((w - gap * (cols + 1)) / cols, ((size.h - gap * (rows + 1)) / rows) * ratio))
+  const gridW = (cw: number) => cols * cw + (cols - 1) * gap
+  // 玩完：排得太寬、會碰到右邊那一欄的（8 張以上），全部往左收一點；放得下的（4、6 張）留在原地
+  const full = cwIn(size.w)
+  const room = resting && !tall && (size.w + gridW(full)) / 2 > size.w - DONE_COL ? size.w - DONE_COL : size.w
+  const cw = cwIn(room)
   const ch = cw / ratio
-  const gx = (size.w - (cols * cw + (cols - 1) * gap)) / 2
+  const gx = (room - gridW(cw)) / 2
   const gy = (size.h - (rows * ch + (rows - 1) * gap)) / 2
   const geo = useRef({ cw, ch, gx, gy, gap, w: size.w, h: size.h })
   geo.current = { cw, ch, gx, gy, gap, w: size.w, h: size.h }
