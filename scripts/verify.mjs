@@ -95,8 +95,17 @@ const CHECKS = [
   },
   {
     id: 'sticker-fx',
-    name: '特別貼紙在貼紙本裡會動（T-191：平板 1200×786，口袋和場景上的特別貼紙在動、舊的不動、減少動態一個動畫都沒有、位置大小跟一般的一樣）',
+    name: '特別貼紙在貼紙本裡會動（T-191：平板 1200×786，貼紙本的格子（T-201）裡的特別貼紙在動、舊的不動、減少動態一個動畫都沒有、位置大小跟一般的一樣、不多遮擋）',
     cmd: ['node', 'scripts/check-sticker-fx.mjs'],
+    check: (s) => {
+      const m = /共 (\d+) 項，不合格 (\d+) 項/.exec(s)
+      return { ok: !!m && m[2] === '0', key: m ? `${m[1]} 項、不合格 ${m[2]} 項` : '沒有結果' }
+    },
+  },
+  {
+    id: 'sticker-book',
+    name: '貼紙本格子（T-201：平板 1200×786、手機直式，從首頁點貼紙板第一個畫面就是全部貼紙的格子、新拿到的排前面亮一下只亮一次、示範點最新那張、點了會動、星星盒；貼紙 ≥ 2 公分、沒有左右捲、星星盒不被擠出去；返回一步回首頁；舊的貼貼樂資料還在不會出錯、重置學習進度後是空的貼紙本；手機直式不跑版；空的貼紙本照舊）',
+    cmd: ['node', 'scripts/check-sticker-book.mjs'],
     check: (s) => {
       const m = /共 (\d+) 項，不合格 (\d+) 項/.exec(s)
       return { ok: !!m && m[2] === '0', key: m ? `${m[1]} 項、不合格 ${m[2]} 項` : '沒有結果' }
@@ -131,7 +140,7 @@ const CHECKS = [
   },
   {
     id: 'multitouch',
-    name: '多指不跳出去（T-192：平板 1200×786 用真的觸控，三堂課、遊戲角四張、推倒塔、畫畫、著色本、貼貼樂、首頁：3～5 指同按、手掌、多指一起滑、捏合、系統接走（touchcancel）、從返回鍵滑走，返回鍵和回首頁的小房子都不算；單指點、另一指按著時點返回鍵照舊回上一層）',
+    name: '多指不跳出去（T-192：平板 1200×786 用真的觸控，三堂課、遊戲角四張、推倒塔、畫畫、著色本、貼紙本、首頁：3～5 指同按、手掌、多指一起滑、捏合、系統接走（touchcancel）、從返回鍵滑走，返回鍵和回首頁的小房子都不算；單指點、另一指按著時點返回鍵照舊回上一層）',
     cmd: ['node', 'scripts/check-multitouch.mjs'],
     check: (s) => {
       const m = /共 (\d+) 項（對照組 (\d+) 項：照舊要回上一層，沒回去 (\d+) 項），跳出去 (\d+) 項/.exec(s)
@@ -171,9 +180,8 @@ const CHECKS = [
   { id: 'test-story-en', name: '單元：故事時間英文版課文（180 篇 4 句短句、三明治、每頁有圖、故事題、認角色、找一樣的英文字）', cmd: ['npx', 'tsx', 'scripts/test-story-en.ts'], check: unit },
   { id: 'test-story-live', name: '單元：每週新故事直接上線（不用家長通過、撤下不播、重寫過再上線）', cmd: ['npx', 'tsx', 'scripts/test-story-live.ts'], check: unit },
   { id: 'test-lesson-sticker', name: '單元：上完一堂不定時挑貼紙（40 堂 8～14 次、間隔 ≤ 6）', cmd: ['npx', 'tsx', 'scripts/test-lesson-sticker.ts'], check: unit },
-  { id: 'test-sticker-book', name: '單元：貼紙本（最新的在最前面、每張固定歪一點、點了換反應、三明治只用現有中文音檔）', cmd: ['npx', 'tsx', 'scripts/test-sticker-book.ts'], check: unit },
+  { id: 'test-sticker-book', name: '單元：貼紙本（最新的在最前面、每張固定歪一點、點了換反應、三明治只用現有中文音檔；T-201 一進來是格子、亮光跟著走、星星盒、新拿到的亮一下、貼貼樂拿掉了）', cmd: ['npx', 'tsx', 'scripts/test-sticker-book.ts'], check: unit },
   { id: 'test-sticker-fx', name: '單元：會動的特別貼紙（T-191：每顆蛋約 1/8、一顆最多一張、存檔 fx 不升版、舊存檔一張不少不會動、壞值當一般、一般貼紙畫法不變、煙在格子裡、減少動態不動）', cmd: ['npx', 'tsx', 'scripts/test-sticker-fx.ts'], check: unit },
-  { id: 'test-sticker-play', name: '單元：貼貼樂（舊資料貼紙一張不少、位置存起來讀回來一樣、壞資料、拖曳落點 < 0.5 px、放開的地方、亂點 3000 步、場景全開、台詞英文、紀錄不算熟練）', cmd: ['npx', 'tsx', 'scripts/test-sticker-play.ts'], check: unit },
   {
     id: 'lessons-teach',
     name: '三堂課不教不考（check-lessons-teach）',

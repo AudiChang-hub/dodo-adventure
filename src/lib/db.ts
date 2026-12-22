@@ -1,7 +1,7 @@
 import Dexie, { type Table } from 'dexie'
 import type { Band } from '../content/growth'
 
-/** logic：遊戲角的邏輯遊戲（T-152）；sticker：貼紙本的貼貼樂（T-187）。只是多一個值，IndexedDB 不用升版 */
+/** logic：遊戲角的邏輯遊戲（T-152）；sticker：貼紙本的貼貼樂（T-187；T-201 取消，留著讓舊的作答紀錄照常顯示）。只是多一個值，IndexedDB 不用升版 */
 export type StationId = 'english' | 'math' | 'mandarin' | 'draw' | 'park' | 'code' | 'logic' | 'sticker'
 
 /**

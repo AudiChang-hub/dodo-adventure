@@ -25,7 +25,7 @@ export type Route =
   /** 朋友卡的一個小遊戲（T-203 A3）：翻翻牌、分組、躲貓貓、排隊、影子、詞的組合、複習 */
   | { name: 'friend-play'; key: string; game: FriendGame }
   | { name: 'storybook' }
-  /** 首頁牆上的貼紙板點進去：貼紙本（T-132；T-187 起是貼貼樂，screens/StickerBook.tsx） */
+  /** 首頁牆上的貼紙板點進去：貼紙本，全部貼紙的格子（T-132；T-201 改回格子、貼貼樂取消，screens/StickerBook.tsx） */
   | { name: 'stickers' }
   /** 遊戲角的「邏輯遊戲」進去：選豆豆收拾還是串珠珠（T-152，games/logic/index.tsx） */
   | { name: 'logic' }
