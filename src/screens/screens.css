@@ -19,19 +19,106 @@
 }
 
 
-/* 睡覺畫面：最新的幾位朋友跟豆豆一起睡（T-203）。整個靜止、低亮度（不搶月亮和豆豆） */
-.bedtime .bed-friends {
+/* 晚安（T-206）：朋友睡在自己的地方，手電筒找到它、蓋被子 */
+.bedtime {
+  touch-action: none;
+}
+.bed-dodo {
   position: absolute;
   left: 50%;
-  bottom: 8vh;
-  transform: translateX(-50%);
-  display: flex;
-  gap: 2.4vmin;
+  top: 14%;
+  width: 24vmin;
+  margin-left: -12vmin;
   pointer-events: none;
 }
-.bedtime .bed-friend {
-  width: 11vmin;
-  height: 11vmin;
-  container-type: size;
-  filter: brightness(0.62) saturate(0.7);
+.bed-cloud {
+  position: absolute;
+  left: -16%;
+  bottom: -9%;
+  width: 132%;
+}
+.bed-row {
+  position: absolute;
+  left: 60px;
+  right: 60px;
+  bottom: 96px;
+  display: flex;
+  justify-content: center;
+  align-items: flex-end;
+  gap: 74px;
+}
+.bed-spot {
+  position: relative;
+  width: 286px;
+}
+.bed-spot .nap {
+  width: 100%;
+}
+.bed-pal {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.bed-spot[data-tucked] .bed-pal {
+  filter: brightness(0.8) saturate(0.85);
+}
+.bed-quilt {
+  appearance: none;
+  border: 0;
+  background: none;
+  position: absolute;
+  left: 50%;
+  bottom: -64px;
+  width: 168px;
+  height: 104px;
+  margin-left: -84px;
+  padding: 8px;
+  z-index: 3;
+  cursor: grab;
+  touch-action: none;
+}
+.bed-quilt-art {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 20px;
+  overflow: hidden;
+  box-shadow: 0 0 0 5px rgba(255, 253, 248, 0.9);
+}
+.bed-dark {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  --x: 50%;
+  --y: 26%;
+  background: radial-gradient(circle var(--r) at var(--x) var(--y), rgba(246, 222, 149, 0.16) 0 55%, rgba(20, 24, 38, 0.9) 100%);
+}
+.bed-dark[data-phase='tuck'] {
+  background: rgba(20, 24, 38, 0.18);
+}
+.bed-dark[data-phase='night'] {
+  background: rgba(20, 24, 38, 0.46);
+}
+.bedtime .note,
+.bedtime .gate-backdrop {
+  z-index: 4;
+}
+@media (max-width: 760px) {
+  .bed-row {
+    left: 10px;
+    right: 10px;
+    bottom: 110px;
+    flex-wrap: wrap;
+    gap: 60px 34px;
+  }
+  .bed-spot {
+    width: 146px;
+  }
+  .bed-quilt {
+    width: 120px;
+    height: 92px;
+    margin-left: -60px;
+    bottom: -58px;
+  }
 }

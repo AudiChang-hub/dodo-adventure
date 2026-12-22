@@ -6,6 +6,7 @@ import { DAY_MAX, GROW_AT, PAL_COLORS, addTogether, grown, menuFor, newborn, pal
 import { FOODS } from '../src/content/pal-foods'
 import { STICKER_ART } from '../src/content/sticker-art'
 import { EMOJI } from '../src/art/emoji.generated'
+import { gestureOf } from '../src/lib/gesture'
 
 let n = 0
 const t = (name: string, fn: () => void) => {
@@ -154,6 +155,17 @@ t('長大跟課程分開：課程的進度、難度、熟練都不讀 pals，pal
   const files = ['src/lib/concept.ts', ...['english', 'math', 'chinese', 'friend'].flatMap((d) => readdirSync(`src/lessons/${d}`).filter((f) => /plan\.ts$|stage4\.ts$/.test(f)).map((f) => `src/lessons/${d}/${f}`))]
   assert.ok(files.length >= 5)
   for (const f of files) if (existsSync(f)) assert.ok(!/lib\/pals/.test(readFileSync(f, 'utf8')), f)
+})
+
+t('學他做：點（手滑一點也算）、來回摸、畫圈（大小、方向、沒收尾都認得）', () => {
+  assert.equal(gestureOf([]), 'none')
+  assert.equal(gestureOf([{ x: 0, y: 0 }]), 'tap')
+  assert.equal(gestureOf([{ x: 0, y: 0 }, { x: 20, y: 18 }]), 'tap')
+  const line = Array.from({ length: 40 }, (_, i) => ({ x: Math.abs((i % 20) - 10) * 20, y: i % 3 }))
+  assert.equal(gestureOf(line), 'pet')
+  assert.equal(gestureOf([{ x: 0, y: 0 }, { x: 200, y: 0 }]), 'pet')
+  for (const [r, dir, part] of [[60, 1, 1], [140, -1, 1], [90, 1, 0.85]] as const)
+    assert.equal(gestureOf(Array.from({ length: 41 }, (_, i) => ({ x: r * Math.cos((dir * part * i * Math.PI) / 20), y: r * Math.sin((dir * part * i * Math.PI) / 20) }))), 'circle', `${r} ${dir} ${part}`)
 })
 
 console.log(`ALL PASS（${n} 項）`)

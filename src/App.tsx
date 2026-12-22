@@ -4,6 +4,7 @@ import { useRoute, go, isChildPlay, lastHow, parentOf, type Route } from './lib/
 import { FriendHome } from './screens/friends/FriendHome'
 import { FriendCard } from './screens/friends/FriendCard'
 import { FriendPlay } from './screens/friends/FriendPlay'
+import { FriendCare } from './screens/friends/FriendCare'
 import { FriendMeet } from './lessons/friend/FriendMeet'
 import { StoryBook } from './screens/StoryBook'
 import { Bedtime } from './screens/Bedtime'
@@ -28,7 +29,7 @@ const isNight = () => {
 }
 
 /** 畫面的層級：往深的地方走是「往前」（新畫面蓋上來淡入），往淺的地方是「往回」（上面的畫面淡出） */
-const DEPTH: Record<Route['name'], number> = { home: 0, parent: 1, bedtime: 1, lesson: 1, storybook: 1, draw: 1, coloring: 2, play: 2, logic: 1, 'logic-play': 2, friend: 1, 'friend-card': 1, 'friend-play': 2 }
+const DEPTH: Record<Route['name'], number> = { home: 0, parent: 1, bedtime: 1, lesson: 1, storybook: 1, draw: 1, coloring: 2, play: 2, logic: 1, 'logic-play': 2, friend: 1, 'friend-card': 1, 'friend-play': 2, 'friend-care': 2 }
 /** 畫畫裡一層一層往下（T-138）：選白紙還是著色本 → 著色本 → 塗一張圖 */
 const depthOf = (r: Route) => (r.name === 'play' && r.game === 'd-color' ? 3 : r.name === 'lesson' && r.via ? 2 : DEPTH[r.name])
 
@@ -43,7 +44,9 @@ const keyOf = (r: Route) =>
           ? `friend-card-${r.key}`
           : r.name === 'friend-play'
             ? `friend-play-${r.key}-${r.game}`
-            : r.name
+            : r.name === 'friend-care'
+              ? `friend-care-${r.key}-${r.care}`
+              : r.name
 
 /** 每一層畫面拿到的是它自己的路由：轉場時舊畫面還留在下面，不會讀到新路由變成新畫面 */
 function Screen({ r }: { r: Route }) {
@@ -56,6 +59,8 @@ function Screen({ r }: { r: Route }) {
       return <FriendCard k={r.key} />
     case 'friend-play':
       return <FriendPlay k={r.key} game={r.game} />
+    case 'friend-care':
+      return <FriendCare k={r.key} care={r.care} />
     case 'play': {
       // 玩完、離開都回上一層（自由畫畫：回選白紙還是著色本；塗一張圖：回著色本）
       const up = parentOf(r)!

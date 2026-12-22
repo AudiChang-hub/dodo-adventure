@@ -157,6 +157,48 @@
     0 0 0 6px var(--butter),
     0 6px 0 #252b3c;
 }
+/* 今天的夥伴：月亮左邊的位子，右下角一個小背包 */
+.fh-pal {
+  appearance: none;
+  border: 0;
+  padding: 0;
+  background: none;
+  position: relative;
+  width: 112px;
+  height: 104px;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.fh-pal-art {
+  position: absolute;
+  inset: -4px 0 0;
+  display: block;
+}
+.fh-pal-bag {
+  position: absolute;
+  right: -4px;
+  bottom: -6px;
+  width: 42px;
+  height: 42px;
+  padding: 6px;
+  border-radius: 50%;
+  background: var(--card);
+  box-shadow: 0 0 0 3px var(--dodo-deep);
+}
+.fh-pal[data-talk]::after {
+  content: '';
+  position: absolute;
+  right: -2px;
+  top: -8px;
+  width: 26px;
+  height: 20px;
+  border-radius: 50% 50% 50% 4px;
+  background: #fbf8f2;
+  box-shadow: 0 0 0 3px var(--dodo-deep);
+}
+.fh-pal ~ .fh-door.is-moon {
+  grid-column: auto;
+}
 .fh-door-art {
   position: absolute;
   inset: 16px;
@@ -242,6 +284,18 @@
   inset: -16px;
   border-radius: 50%;
 }
+.fh-play-tab.is-come {
+  right: auto;
+  left: -10px;
+}
+/* 兩個都在的時候往下移，不擋住朋友的臉 */
+.fh-play-tab.is-come,
+.fh-play-tab.is-come ~ .fh-play-tab {
+  bottom: -34px;
+}
+.fh-play-tab.is-come ~ .fh-play-tab {
+  right: -10px;
+}
 .fh-empty {
   display: grid;
   place-items: center;
@@ -299,8 +353,8 @@
     height: 48px;
   }
   .fh-doors {
-    grid-template-columns: repeat(3, 92px);
-    gap: 10px;
+    grid-template-columns: repeat(2, 92px);
+    gap: 12px;
     align-content: center;
   }
   .fh-door {
@@ -309,6 +363,10 @@
   }
   .fh-door.is-moon {
     grid-column: auto;
+    width: 92px;
+    height: 92px;
+  }
+  .fh-pal {
     width: 92px;
     height: 92px;
   }
@@ -326,10 +384,11 @@
 }
 @media (max-width: 420px) {
   .fh-side {
-    flex-wrap: wrap;
+    gap: 12px;
   }
-  .fh-doors {
-    grid-template-columns: repeat(3, 90px);
+  .fh-today {
+    width: 136px;
+    height: 150px;
   }
 }
 
@@ -351,7 +410,7 @@
   container-type: size;
 }
 .fc-coplay {
-  max-width: min(440px, 40vw);
+  max-width: min(270px, 40vw);
 }
 .fc-card {
   position: absolute;
@@ -377,6 +436,65 @@
   cursor: pointer;
   touch-action: manipulation;
 }
+.fc-left {
+  position: relative;
+  width: min(100%, 440px);
+  justify-self: center;
+}
+.fc-left .fc-friend {
+  width: 100%;
+  touch-action: none;
+}
+.fc-press {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.fc-baby {
+  position: absolute;
+  left: -34px;
+  bottom: 74px;
+  width: 132px;
+  height: 132px;
+  pointer-events: none;
+}
+.fc-mini {
+  appearance: none;
+  border: 0;
+  position: absolute;
+  bottom: -44px;
+  width: 94px;
+  height: 94px;
+  padding: 18px;
+  border-radius: 30px;
+  background: var(--card);
+  box-shadow:
+    0 0 0 4px var(--butter),
+    0 6px 0 var(--paper-edge);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.fc-mini.is-acc {
+  right: 128px;
+}
+.fc-mini.is-corner {
+  right: 14px;
+}
+.fc-care {
+  display: flex;
+  gap: 26px;
+}
+.fc-game.is-care,
+.fc-game.is-come {
+  box-shadow:
+    0 0 0 4px var(--butter),
+    0 8px 0 var(--paper-edge);
+}
+.fc-game[data-asked] {
+  box-shadow:
+    0 0 0 8px var(--butter),
+    0 8px 0 var(--paper-edge);
+}
 .fc-friend-art {
   display: block;
   width: 100%;
@@ -397,7 +515,7 @@
 .fc-back-side {
   display: flex;
   flex-direction: column;
-  gap: 34px;
+  gap: 26px;
 }
 .fc-marks {
   display: flex;
@@ -412,7 +530,7 @@
 .fc-games {
   display: grid;
   grid-template-columns: repeat(auto-fill, 128px);
-  gap: 26px;
+  gap: 22px 26px;
 }
 .fc-game {
   appearance: none;
@@ -494,9 +612,27 @@
     align-content: start;
     overflow-y: auto;
   }
-  .fc-friend {
+  .fc-left {
     width: min(70vw, 260px);
+  }
+  .fc-friend {
     padding: 22px;
+  }
+  .fc-mini {
+    width: 80px;
+    height: 80px;
+    bottom: -20px;
+  }
+  .fc-mini.is-acc {
+    right: 92px;
+  }
+  .fc-mini.is-corner {
+    right: -8px;
+  }
+  .fc-care {
+    justify-content: center;
+    gap: 18px;
+    padding-bottom: 20px;
   }
   .fc-games {
     grid-template-columns: repeat(auto-fill, 100px);

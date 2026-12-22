@@ -2,7 +2,9 @@
 import { useSyncExternalStore } from 'react'
 import { getKV, setKV, today } from './db'
 import { requestSync } from './sync'
-import { addTogether, grown, newborn, palOf, type Buddy, type Corner, type Pal, type Pals, type Together } from './pals'
+import { album } from './achievements'
+import { todayFriend } from './friend-dex'
+import { addTogether, grown, newborn, palOf, pickBuddy, type Buddy, type Corner, type Pal, type Pals, type Together } from './pals'
 
 export const PALS_KEY = 'pals'
 export const BUDDY_KEY = 'buddy'
@@ -12,6 +14,8 @@ export const GREW_KEY = 'pals.grew'
 let pals: Pals = {}
 let buddy: Buddy | null = null
 let grew: string | null = null
+/** 今天孵的寶寶（friend.today 的那一位） */
+let baby: { date: string; id: string } | null = null
 const subs = new Set<() => void>()
 
 export function onPals(fn: () => void) {
@@ -20,14 +24,24 @@ export function onPals(fn: () => void) {
     subs.delete(fn)
   }
 }
-const tell = () => subs.forEach((f) => f())
+let ver = 0
+const tell = () => {
+  ver++
+  subs.forEach((f) => f())
+}
 
 /** 開機時載入（main.tsx，在 loadAchievements 之後） */
 export async function loadPals() {
-  const [p, b, g] = await Promise.all([getKV<Pals | null>(PALS_KEY, null), getKV<Buddy | null>(BUDDY_KEY, null), getKV<string | null>(GREW_KEY, null)])
+  const [p, b, g, t] = await Promise.all([
+    getKV<Pals | null>(PALS_KEY, null),
+    getKV<Buddy | null>(BUDDY_KEY, null),
+    getKV<string | null>(GREW_KEY, null),
+    todayFriend(),
+  ])
   pals = p && typeof p === 'object' && !Array.isArray(p) ? p : {}
   buddy = b && typeof b.id === 'string' && typeof b.date === 'string' ? b : null
   grew = typeof g === 'string' ? g : null
+  baby = t?.id ? { date: t.date, id: t.id } : null
   tell()
 }
 
@@ -47,7 +61,18 @@ function put(key: string, p: Pal) {
 
 /** 今天的蛋孵出來：從寶寶開始（已經有紀錄的不動） */
 export function bornPal(key: string) {
+  baby = { date: today(), id: key }
   if (!pals[key]) put(key, newborn())
+}
+/** 今天孵的寶寶（還沒孵是 null） */
+export const babyToday = () => (baby && baby.date === today() ? baby.id : null)
+
+/** 今天的夥伴是哪一位（圖鑑的 key；一位朋友都沒有是 null） */
+export function currentBuddy(): string | null {
+  const keys = album()
+    .sort((a, b) => b.ts - a.ts)
+    .map((s) => s.key)
+  return pickBuddy(buddy, today(), babyToday() ?? undefined, keys)
 }
 
 /** 一起做了一件事（答對答錯、做一半都算） */
@@ -72,5 +97,8 @@ export function setBuddy(id: string) {
   tell()
 }
 
-/** 畫面用：全部朋友的養成紀錄（有變動就重畫） */
-export const usePals = () => useSyncExternalStore(onPals, allPals)
+/** 畫面用：養成紀錄或今天的夥伴有變動就重畫 */
+export function usePals(): Pals {
+  useSyncExternalStore(onPals, () => ver)
+  return pals
+}

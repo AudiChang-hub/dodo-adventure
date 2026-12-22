@@ -8,107 +8,19 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { chromium } from '@playwright/test'
 import { startVite } from './devserver/start.mjs'
+import { baseKv, getKv, go, noHScroll, open as openAt, overlap, pages, putKv, route, tapSel, todayStr, wait } from './devserver/dex-kit.mjs'
 
 const OUT = path.resolve(process.argv[2] ?? path.join(process.cwd().replace(/[\\/]\.claude[\\/]worktrees[\\/][^\\/]+$/, ''), 'docs', 'T-203', '截圖'))
 fs.mkdirSync(OUT, { recursive: true })
 const vite = await startVite({ name: 'friend-dex', portEnv: 'FRIEND_DEX_PORT', tail: '不合格 ? 項' })
 const URL = `${vite.origin}/dodo-adventure/`
-const wait = (ms) => new Promise((r) => setTimeout(r, ms))
 const results = []
 const check = (name, pass, detail = '') => {
   results.push({ name, pass, detail })
   console.log(`${pass ? '✓' : '✗'} ${name}${detail ? `：${detail}` : ''}`)
 }
-const ARTS = ['t-rex', 'rocket', 'lion', 'strawberry', 'rainbow', 'dolphin', 'fire-engine', 'teddy-bear', 'butterfly', 'bus', 'sauropod', 'police-car', 'penguin', 'tractor']
-const todayStr = () => {
-  const d = new Date()
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
-}
-
-async function putKv(page, entries, del = []) {
-  await page.evaluate(
-    async ({ entries, del }) => {
-      await new Promise((res, rej) => {
-        const rq = indexedDB.open('dodo-adventure')
-        rq.onerror = () => rej(rq.error)
-        rq.onsuccess = () => {
-          const db = rq.result
-          const tx = db.transaction('kv', 'readwrite')
-          const st = tx.objectStore('kv')
-          for (const [key, value] of Object.entries(entries)) st.put({ key, value })
-          for (const key of del) st.delete(key)
-          tx.oncomplete = () => (db.close(), res())
-          tx.onerror = () => rej(tx.error)
-        }
-      })
-    },
-    { entries, del },
-  )
-}
-const getKv = (page, key) =>
-  page.evaluate(
-    (key) =>
-      new Promise((res) => {
-        const rq = indexedDB.open('dodo-adventure')
-        rq.onsuccess = () => {
-          const g = rq.result.transaction('kv').objectStore('kv').get(key)
-          g.onsuccess = () => (rq.result.close(), res(g.result?.value ?? null))
-        }
-      }),
-    key,
-  )
-
-/** n 位舊朋友（舊的貼紙）、首頁設定；extra 是另外要寫的 kv */
-function baseKv(n, settings = {}) {
-  const t0 = Date.now() - n * 3_600_000
-  const log = Array.from({ length: n }, (_, i) => ({ id: `stk-test-${i}`, ts: t0 + i * 3_600_000, date: '2026-11-01', kind: 'sticker', art: ARTS[i % ARTS.length], seed: 500 + i * 13, why: { round: 1, learn: 0, fix: 0, level: 0 } }))
-  return {
-    settings: { freePlay: 'after', eyeBreakEvery: 60, dailyMinutes: 240, defaultsV: 5, ...settings },
-    achieve: { v: 2, best: {}, fixes: 0, picks: [], card: { stars: 0, why: { round: 0, learn: 0, fix: 0, level: 0 }, feature: { art: 't-rex', seed: 1 } }, log, seen: log.map((m) => m.id), since: 0 },
-  }
-}
-
-/** 開著的分頁：哪一段等不到東西時，存一張當下的畫面好查 */
-const pages = new Set()
-async function open(browser, viewport, kv, del = ['friend.today', 'friend.stamps', 'lesson.log']) {
-  const ctx = await browser.newContext({ viewport, hasTouch: true, deviceScaleFactor: 1 })
-  const page = await ctx.newPage()
-  pages.add(page)
-  page.on('close', () => pages.delete(page))
-  const errors = []
-  page.on('pageerror', (e) => errors.push(String(e)))
-  page.on('console', (m) => m.type() === 'error' && !/status of 403|Failed to load resource/.test(m.text()) && errors.push(m.text()))
-  await page.goto(URL, { timeout: 180_000 })
-  await page.waitForSelector('.screen', { timeout: 120_000 })
-  await putKv(page, kv, del)
-  await page.reload()
-  await page.waitForSelector('.screen', { timeout: 60_000 })
-  // 音效解鎖（點一下空白處：左欄和格子中間的上面，不會點到朋友）
-  await page.touchscreen.tap(330, 20)
-  await wait(900)
-  return { ctx, page, errors }
-}
-
-const tapSel = async (page, sel) => {
-  const b = await page.locator(sel).first().boundingBox()
-  if (!b) throw new Error(`找不到 ${sel}`)
-  await page.touchscreen.tap(b.x + b.width / 2, b.y + b.height / 2)
-}
-const route = (page) => page.evaluate(() => import('/dodo-adventure/src/lib/nav.ts').then((m) => m.currentRoute()))
-const go = (page, r) => page.evaluate((r) => window.__go(r), r)
+const open = (b, vp, kv, del) => openAt(URL, b, vp, kv, del)
 const shot = (page, name) => page.screenshot({ path: path.join(OUT, `${name}.png`) })
-const noHScroll = (page) => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)
-/** 兩個元素的框疊在一起了沒 */
-const overlap = (page, a, b) =>
-  page.evaluate(
-    ([a, b]) => {
-      const A = document.querySelector(a)?.getBoundingClientRect()
-      const B = document.querySelector(b)?.getBoundingClientRect()
-      if (!A || !B) return null
-      return !(A.right <= B.left || B.right <= A.left || A.bottom <= B.top || B.bottom <= A.top)
-    },
-    [a, b],
-  )
 
 const browser = await chromium.launch()
 const TAB = { width: 1200, height: 786 }

@@ -24,6 +24,8 @@ export type Route =
   | { name: 'friend-card'; key: string }
   /** 朋友卡的一個小遊戲（T-203 A3）：翻翻牌、分組、躲貓貓、排隊、影子、詞的組合、複習 */
   | { name: 'friend-play'; key: string; game: FriendGame }
+  /** 照顧朋友（T-206）：餵、洗、床邊小角落（大朋友） */
+  | { name: 'friend-care'; key: string; care: Care }
   | { name: 'storybook' }
   /** 遊戲角的「邏輯遊戲」進去：選豆豆收拾還是串珠珠（T-152，games/logic/index.tsx） */
   | { name: 'logic' }
@@ -34,6 +36,8 @@ export type Route =
 
 /** 朋友卡上的小遊戲（T-203，家長 2026-12-22 第 7 題）；review 是舊朋友出來問的複習題、zh-word 是中班的詞的組合 */
 export type FriendGame = 'flip' | 'sort' | 'hide' | 'order' | 'shadow' | 'review' | 'zh-word'
+
+export type Care = 'feed' | 'wash' | 'corner'
 
 /** 更新重新載入前記下的畫面，載入後回到同一頁（只會是沒有參數的安全畫面） */
 export const RESUME_KEY = 'dodo.resume'
@@ -115,7 +119,7 @@ export function useRoute(): Route {
 // 不跳出 App 交給 Android 的螢幕固定；App 裡的返回只回上一層，最上層（首頁）就停住。
 
 /**
- * 上一層：認識新朋友、朋友卡、畫畫（選白紙還是著色本）、故事書、家長區 → 首頁；朋友卡的小遊戲、和大人一起讀 → 那張朋友卡。首頁和睡覺畫面沒有上一層。
+ * 上一層：認識新朋友、朋友卡、畫畫（選白紙還是著色本）、故事書、家長區 → 首頁；朋友卡的小遊戲、照顧、和大人一起讀 → 那張朋友卡。首頁和睡覺畫面沒有上一層。
  * 畫畫裡（T-138）：自由畫畫、著色本 → 選白紙還是著色本；塗一張圖 → 著色本。
  * 邏輯遊戲裡（T-152）：玩到一半 → 選玩法 → 首頁。
  */
@@ -128,6 +132,7 @@ export function parentOf(r: Route): Route | null {
     case 'logic-play':
       return { name: 'logic' }
     case 'friend-play':
+    case 'friend-care':
       return { name: 'friend-card', key: r.key }
     case 'friend':
     case 'friend-card':

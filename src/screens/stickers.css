@@ -182,9 +182,13 @@
   filter: drop-shadow(0 6px 6px rgba(46, 42, 37, 0.1));
 }
 /* v1 的圓形舊貼紙：圖畫滿整格，縮成跟隨機貼紙（外框只佔 viewBox 約 8 成）看起來一樣大 */
-.sb-sticker > .sticker {
+.sb-sticker .pal-round > .sticker {
   width: 78%;
   margin: 11%;
+}
+.sb-event {
+  display: block;
+  width: 100%;
 }
 /* 點了：一圈淡淡的暖光波紋 */
 .sb-ring {

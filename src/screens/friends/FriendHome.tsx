@@ -2,8 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { Emoji } from '../../art/Emoji'
 import { MazePickArt } from '../../games/maze/art'
-import { ArtSticker } from '../../ui/StickerArt'
-import { EggArt } from '../../ui/StickerPicker'
+import { PalSticker } from '../../ui/PalSticker'
 import { Sparkles } from '../../ui/Sparkles'
 import { ANSWER_TAP, useTaps } from '../../ui/tap'
 import { useInstall } from '../../lib/install'
@@ -13,7 +12,14 @@ import { audioReady, onUnlock } from '../../lib/boot'
 import { markOpenAnnounced, usePlayGate } from '../../lib/play-gate'
 import { loadStamps, stampOf, type FriendToday, type Stamps } from '../../lib/friend-dex'
 import { ensureToday, hatch } from '../../lessons/friend/today'
+import { album, friendByKey } from '../../lib/achievements'
+import { today } from '../../lib/db'
+import { whoGrows, yesterdayPal } from '../../lib/pals'
+import { allPals, currentBuddy, grewDay, savedBuddy, usePals } from '../../lib/pals-store'
+import { hasLine } from '../../content/registry'
+import { FriendEgg } from './FriendEgg'
 import { FriendGrid } from './FriendGrid'
+import { GrowUp } from './GrowUp'
 import './friends.css'
 
 /** 蛋敲幾下開（跟貼紙蛋一樣三下） */
@@ -37,9 +43,39 @@ let greeted = false
  * - 遊戲角（遊戲、畫畫）兩扇小窗：認識完今天的新朋友才開（家長 2026-12-22 第 3 題甲，lib/play-gate.ts）；
  *   鎖住時點了說 Let's meet our new friend first!、今天的朋友亮一下，不晃、不打叉。
  * - 月亮：他說要睡了，點兩下去睡覺畫面（一天一次的晚安，第 4 題；時間到的晚安照舊由 lib/session 處理）。
+ * - 朋友會長大（T-206）：睡一覺滿了的，隔天第一次打開先看它長大（GrowUp）再進首頁；月亮旁邊是今天的夥伴，點了進它的朋友卡（照顧在那裡）；
+ *   昨天一起玩過的朋友會說一句昨天的事。
  * 這是唯一的首頁：舊的三扇課門首頁 2026-12-22 拿掉（家長決定一次上線，不做切回的開關）。
  */
 export function FriendHome() {
+  // 平板放著過了一夜再打開：換一天就整頁重來（新的蛋、昨天滿的長大）
+  const [day, setDay] = useState(today)
+  useEffect(() => {
+    const vis = () => document.visibilityState === 'visible' && setDay(today())
+    document.addEventListener('visibilitychange', vis)
+    return () => document.removeEventListener('visibilitychange', vis)
+  }, [])
+  return <HomeOf key={day} day={day} />
+}
+
+const keysNew = () =>
+  album()
+    .sort((a, b) => b.ts - a.ts)
+    .map((s) => s.key)
+
+function HomeOf({ day }: { day: string }) {
+  const [grow, setGrow] = useState(() => whoGrows(allPals(), keysNew(), day, grewDay(), savedBuddy()?.id))
+  if (grow) return <GrowUp k={grow} onDone={() => setGrow(null)} />
+  return <Home day={day} />
+}
+
+/** 昨天一起做過的事 → 台詞；沒有對應的就說一起玩過 */
+function memoryLine(m: { k: string; x?: string }): string {
+  const key = m.k === 'en' || m.k === 'math' ? 'pal.mem.learn' : m.k === 'play' || m.k === 'feed' ? `pal.mem.${m.k === 'feed' ? 'feed.' : ''}${m.x ?? 'play'}` : `pal.mem.${m.k}`
+  return hasLine(key) ? key : 'pal.mem.play'
+}
+
+function Home({ day }: { day: string }) {
   const install = useInstall()
   const gate = usePlayGate()
   const [t, setT] = useState<FriendToday | null>(null)
@@ -55,6 +91,12 @@ export function FriendHome() {
   const [moon, setMoon] = useState(0)
   /** 招呼說完、今天的朋友也認識完了：格子示範一次（每次打開 App 一次） */
   const [demo, setDemo] = useState(false)
+  /** 正在說昨天的事的朋友（坐在夥伴的位子上說） */
+  const [recall, setRecall] = useState<string | null>(null)
+  usePals()
+  // 說昨天的事時他換了夥伴：馬上坐上新的
+  const picked = savedBuddy()?.id
+  useEffect(() => setRecall(null), [picked])
   const moonAt = useRef(0)
   const tap = useTaps()
   const still = useReducedMotion()
@@ -80,13 +122,22 @@ export function FriendHome() {
     const hello = () => {
       if (greeted) return
       greeted = true
-      void say(egg ? 'fd.egg.hi' : 'fd.home.hello').then(() => {
+      void (async () => {
+        // 朋友記得昨天（第五節 #6）：昨天一起做過事的那一位先說一句，再說今天的
+        const m = yesterdayPal(allPals(), keysNew(), day, savedBuddy()?.id)
+        if (m) {
+          setRecall(m.id)
+          await say(memoryLine(m))
+          if (!live.current) return
+          setRecall(null)
+        }
+        await say(...(egg ? ['fd.egg.hi', 'pal.egg.who'] : ['fd.home.hello']))
         if (live.current && met) setDemo(true)
-      })
+      })()
     }
     if (audioReady()) hello()
     else return onUnlock(hello)
-  }, [t, egg, met])
+  }, [t, egg, met, day])
 
   // 遊戲角剛打開（認識完今天的新朋友、回到首頁）：說一次 Play corner is open!（每天一次）
   useEffect(() => {
@@ -152,6 +203,9 @@ export function FriendHome() {
   }
 
   const st = t?.id ? stampOf(stamps, t.id) : null
+  const palKey = recall ?? (t ? currentBuddy() : null)
+  const pal = palKey ? friendByKey(palKey) : null
+  const mine = t?.id ? friendByKey(t.id) : null
 
   return (
     <div className="screen home fh" data-egg={hatched ? t?.seg : 'egg'} data-corner={shut ? 'locked' : 'open'}>
@@ -172,7 +226,7 @@ export function FriendHome() {
               {...tap('egg', () => void knock(), ANSWER_TAP)}
             >
               <motion.span key={cracks} className="fh-egg-art" animate={cracks && !still ? { rotate: [0, -8, 7, -4, 0] } : {}} transition={{ duration: 0.4 }}>
-                <EggArt cracks={cracks} />
+                <FriendEgg art={t.art} cracks={cracks} />
               </motion.span>
             </motion.button>
           )}
@@ -190,7 +244,7 @@ export function FriendHome() {
               {...tap('new', meet)}
             >
               <span className="fh-new-art">
-                <ArtSticker art={t.art} seed={t.seed} fx={t.fx === 1} />
+                {mine && <PalSticker k={mine.key} def={mine.def} />}
               </span>
               {born && (
                 <span className="fh-new-spark" aria-hidden="true">
@@ -237,6 +291,27 @@ export function FriendHome() {
             </span>
             <Curtains />
           </button>
+          {/* 今天的夥伴（T-206）：點了進它的朋友卡（餵、洗、哄睡在那裡） */}
+          {pal && (
+            <button
+              type="button"
+              className="fh-pal"
+              data-pal={pal.key}
+              data-talk={recall ? '1' : undefined}
+              aria-label="今天的夥伴"
+              {...tap('pal', () => {
+                sfx.pop()
+                go({ name: 'friend-card', key: pal.key })
+              })}
+            >
+              <motion.span key={`${pal.key}${recall ? '-r' : ''}`} className="fh-pal-art" initial={still ? false : { scale: 0.5 }} animate={still ? {} : { scale: 1, rotate: recall ? [0, -7, 7, -5, 0] : 0 }} transition={{ duration: 0.6 }}>
+                <PalSticker k={pal.key} def={pal.def} />
+              </motion.span>
+              <span className="fh-pal-bag" aria-hidden="true">
+                <Emoji name="backpack" />
+              </span>
+            </button>
+          )}
           <motion.button
             type="button"
             className="fh-door is-moon"
@@ -256,7 +331,7 @@ export function FriendHome() {
       </aside>
 
       <main className="fh-book">
-        <FriendGrid lead={met} demo={demo} />
+        <FriendGrid lead={met} demo={demo} events={met} />
       </main>
 
       <AnimatePresence>
@@ -264,12 +339,12 @@ export function FriendHome() {
           <motion.p className="coplay-hint fh-coplay" aria-hidden="true" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
             <span className="coplay-tag">陪玩</span>
             {!hatched
-              ? '今天的蛋在左上角：請他敲三下，孵出今天的新朋友'
+              ? '蛋上面露出一點點：猜猜是誰（猜不猜都可以），敲三下孵出來'
               : t && (t.seg === 'en' || t.seg === 'math')
                 ? '點今天的新朋友，跟它學今天的字母和數字（約 8 分鐘）；認識完遊戲角就開'
                 : shut
                   ? '認識完今天的新朋友，遊戲、畫畫就開'
-                  : '點朋友會念名字；點旁邊的小拼圖，可以跟它一起玩'}
+                  : '點朋友會念名字；小拼圖一起玩，小背包帶它一起去遊戲角'}
           </motion.p>
         )}
       </AnimatePresence>

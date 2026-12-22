@@ -1,27 +1,155 @@
-import { useEffect, useState } from 'react'
-import { AnimatePresence, motion } from 'motion/react'
+import { useEffect, useMemo, useRef, useState, type PointerEvent as RPointerEvent } from 'react'
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { Dino } from '../art/Dino'
 import { GatePanel, ParentCorner } from '../ui/ParentGate'
 import { overlay, overlayPanel } from '../ui/motion'
 import { go } from '../lib/nav'
-import { say } from '../lib/audio'
+import { say, sfx } from '../lib/audio'
 import { grantExtra } from '../lib/session'
-import { album } from '../lib/achievements'
-import { ArtSticker } from '../ui/StickerArt'
+import { album, friendByKey, type OwnedSticker } from '../lib/achievements'
+import { today } from '../lib/db'
+import { logExplore } from '../lib/explore'
+import { catOfArt, palSeed, personaOf } from '../lib/pals'
+import { babyToday, currentBuddy, getPal, together } from '../lib/pals-store'
+import { firstFinger } from '../games/NotYet'
+import { PalSticker } from '../ui/PalSticker'
+import { palHex, QuiltArt, safeCorner, SleepSpot } from './friends/Corner'
+import './friends/pals-screens.css'
 
-/** 每日時間到：豆豆睡著了。家長按住右上角 3 秒可以延長 */
+/** 手電筒的光圈（px）：找了一陣子沒找到就變大 */
+const LIGHT = 150
+const LIGHT_BIG = 300
+/** 這麼久都沒動、沒找到：光圈變大，自己照到最近的一位旁邊 */
+const HELP_MS = 30_000
+/** 光圈中心離朋友這麼近就算找到 */
+const FOUND_PX = 120
+/** 今天的晚安做過了（平板本機）：再進來直接是大家睡著的樣子，不重玩 */
+const DONE_KEY = 'dodo.bed.done'
+const doneToday = () => {
+  try {
+    return localStorage.getItem(DONE_KEY) === today()
+  } catch {
+    return false
+  }
+}
+
+/** 今天睡這裡的 2～3 位：今天的夥伴、今天的寶寶，再補最新的 */
+function sleepersOf(): OwnedSticker[] {
+  const recent = album()
+    .sort((a, b) => b.ts - a.ts)
+    .map((s) => s.key)
+  const keys = [...new Set([currentBuddy(), babyToday(), ...recent].filter((k): k is string => !!k))]
+  return keys.slice(0, 3).flatMap((k) => friendByKey(k) ?? [])
+}
+
+/**
+ * 晚安（一天一次，T-206 養成設計 1-4）：每日時間到、或他在首頁點月亮、朋友卡點枕頭。家長按住右上角 3 秒可以延長。
+ * 關燈 → 手指移動手電筒找到今天的夥伴和寶寶 → 拖被子蓋好（點一下也行）→ Night night, friends! → 停在大家睡著的樣子，不接下一件事。
+ * 約 1 分鐘；沒有對錯，不做也沒關係（畫面就停在暗暗的房間）。大朋友睡自己的床邊小角落，小朋友睡大床墊，寶寶睡小籃子。
+ */
 export function Bedtime() {
   const [gate, setGate] = useState(false)
   const [menu, setMenu] = useState(false)
-  /** 恐龍朋友圖鑑（T-203）：最新的幾位朋友跟豆豆一起睡（一天一次的晚安，家長 2026-12-22 第 4 題） */
-  const [friends] = useState(() => album().filter((s) => s.def.art).slice(-5))
+  const [pals] = useState(sleepersOf)
+  const [phase, setPhase] = useState<'find' | 'tuck' | 'night'>(() => (doneToday() || !pals.length ? 'night' : 'find'))
+  const [found, setFound] = useState<string[]>([])
+  const [tucked, setTucked] = useState<string[]>([])
+  const [help, setHelp] = useState(false)
+  const [drag, setDrag] = useState<{ k: string; dx: number; dy: number } | null>(null)
+  const root = useRef<HTMLDivElement>(null)
+  const dark = useRef<HTMLDivElement>(null)
+  const spots = useRef(new Map<string, HTMLElement>())
+  const grab = useRef<{ k: string; id: number; x: number; y: number } | null>(null)
+  const started = useRef(performance.now())
+  const moved = useRef(performance.now())
+  const live = useRef(true)
+  const still = useReducedMotion()
+  const looks = useMemo(
+    () =>
+      pals.map((s) => {
+        const me = personaOf(palSeed(s.key, s.def.seed), catOfArt(s.def.art))
+        const p = getPal(s.key)
+        return { s, hex: palHex(me.color), corner: safeCorner(p.corner, me), kind: (['basket', 'mat', 'bed'] as const)[p.shownStage] }
+      }),
+    [pals],
+  )
 
   useEffect(() => {
-    void say('bedtime')
+    live.current = true
+    void say('bedtime', ...(phase === 'find' ? ['pal.bed.hi'] : []))
+    return () => {
+      live.current = false
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
+  // 很久沒動：光圈變大
+  useEffect(() => {
+    if (phase !== 'find') return
+    const id = window.setInterval(() => performance.now() - moved.current > HELP_MS && setHelp(true), 1000)
+    return () => clearInterval(id)
+  }, [phase])
+
+  const shine = (e: RPointerEvent) => {
+    if (phase !== 'find' || !firstFinger(e) || gate || menu) return
+    const r = root.current?.getBoundingClientRect()
+    if (!r) return
+    moved.current = performance.now()
+    dark.current?.style.setProperty('--x', `${e.clientX - r.left}px`)
+    dark.current?.style.setProperty('--y', `${e.clientY - r.top}px`)
+    for (const { s } of looks) {
+      const b = spots.current.get(s.key)?.getBoundingClientRect()
+      if (!b || found.includes(s.key)) continue
+      if (Math.hypot(b.left + b.width / 2 - e.clientX, b.top + b.height * 0.42 - e.clientY) > Math.max(FOUND_PX, b.width * 0.42)) continue
+      const next = [...found, s.key]
+      setFound(next)
+      setHelp(false)
+      sfx.chime(next.length + 1)
+      const all = next.length === looks.length
+      void say('pal.bed.found', ...(all ? ['pal.bed.tuck'] : []))
+      if (all) window.setTimeout(() => live.current && setPhase('tuck'), 700)
+      return
+    }
+  }
+
+  const tuck = (k: string) => {
+    if (tucked.includes(k)) return
+    const next = [...tucked, k]
+    setTucked(next)
+    setDrag(null)
+    sfx.chime(next.length + 2)
+    together(k, 'bed')
+    if (next.length < looks.length) return
+    try {
+      localStorage.setItem(DONE_KEY, today())
+    } catch {
+      /* 記不住就下次再玩一次 */
+    }
+    logExplore({ game: 'friend-bed', skill: 'friend:bed', itemId: looks[0].s.key, answer: 'bed', ms: performance.now() - started.current, metrics: { n: next.length } })
+    window.setTimeout(() => {
+      if (!live.current) return
+      setPhase('night')
+      void say('pal.bed.night')
+    }, 900)
+  }
+  const drop = (e: RPointerEvent) => {
+    const g = grab.current
+    if (!g || g.id !== e.pointerId) return
+    grab.current = null
+    const moved = Math.hypot(e.clientX - g.x, e.clientY - g.y)
+    // 點一下、或往上拖就蓋好；往別的地方拖就回原位（沒有錯）
+    if (moved < 24 || e.clientY < g.y - 30) tuck(g.k)
+    else setDrag(null)
+  }
 
   return (
-    <div className="screen bedtime">
+    <div
+      className="screen bedtime"
+      ref={root}
+      data-phase={phase}
+      data-found={found.length}
+      onPointerDown={shine}
+      onPointerMove={shine}
+    >
       <svg viewBox="0 0 1200 800" preserveAspectRatio="xMidYMid slice" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%' }} aria-hidden="true">
         {Array.from({ length: 26 }, (_, i) => (
           <circle key={i} cx={(i * 137) % 1200} cy={(i * 89) % 420} r={(i % 3) + 2} fill="#F3EEE4" opacity={0.25 + (i % 4) * 0.15} />
@@ -29,25 +157,78 @@ export function Bedtime() {
         <circle cx={960} cy={160} r={70} fill="#F6DE95" />
         <circle cx={990} cy={140} r={62} fill="#3b4560" />
         <path d="M0 640 Q600 590 1200 640 V800 H0 Z" fill="#2F374D" />
-        <rect x={360} y={560} width={480} height={90} rx={30} fill="#A3C4E4" opacity={0.55} />
       </svg>
       {/* 睡覺的畫面整個靜止：恐龍不起伏，z 飄上去一次就停在那裡（不一直淡入淡出） */}
-      <div style={{ position: 'absolute', left: '50%', bottom: '18vh', width: '34vmin', marginLeft: '-17vmin' }}>
+      <div className="bed-dodo">
+        <svg className="bed-cloud" viewBox="0 0 240 90" aria-hidden="true">
+          <path d="M34 84C10 84 6 58 26 50C24 30 52 20 68 34C82 12 122 10 134 32C152 18 186 26 188 48C214 44 230 66 214 80C210 84 206 84 200 84Z" fill="#7C89AC" />
+        </svg>
         <Dino who="dodo" mood="sleep" size="100%" />
       </div>
-      {friends.length > 0 && (
-        <div className="bed-friends" aria-hidden="true">
-          {friends.map((s) => (
-            <span key={s.key} className="bed-friend">
-              <ArtSticker art={s.def.art!} seed={s.def.seed ?? 0} />
-            </span>
-          ))}
-        </div>
-      )}
+      <div className="bed-row" data-n={looks.length}>
+        {looks.map(({ s, hex, corner, kind }, i) => {
+          const inBed = phase === 'night' || tucked.includes(s.key)
+          const up = found.includes(s.key) && !inBed
+          return (
+            <div
+              key={s.key}
+              className="bed-spot"
+              data-spot={s.key}
+              data-found={found.includes(s.key) ? '1' : undefined}
+              data-tucked={inBed ? '1' : undefined}
+              style={{ marginBottom: [0, 46, 14][i % 3] }}
+              ref={(el) => {
+                if (el) spots.current.set(s.key, el)
+                else spots.current.delete(s.key)
+              }}
+            >
+              <SleepSpot kind={kind} corner={corner} hex={hex} tucked={inBed}>
+                <motion.span className="bed-pal" animate={up && !still ? { scale: [1, 1.12, 0.98, 1.05, 1], rotate: [0, -5, 5, 0, 0] } : {}} transition={{ duration: 1 }}>
+                  <PalSticker k={s.key} def={s.def} />
+                </motion.span>
+              </SleepSpot>
+              {phase === 'tuck' && !inBed && (
+                <button
+                  type="button"
+                  className="bed-quilt"
+                  data-quilt={s.key}
+                  aria-label={`幫${s.def.zh}蓋被子`}
+                  onPointerDown={(e) => {
+                    if (!firstFinger(e)) return
+                    grab.current = { k: s.key, id: e.pointerId, x: e.clientX, y: e.clientY }
+                    try {
+                      e.currentTarget.setPointerCapture(e.pointerId)
+                    } catch {
+                      /* 抓不住就照點一下 */
+                    }
+                    setDrag({ k: s.key, dx: 0, dy: 0 })
+                  }}
+                  onPointerMove={(e) => {
+                    const g = grab.current
+                    if (g && g.id === e.pointerId) setDrag({ k: g.k, dx: e.clientX - g.x, dy: e.clientY - g.y })
+                  }}
+                  onPointerUp={drop}
+                  onPointerCancel={() => {
+                    grab.current = null
+                    setDrag(null)
+                  }}
+                  onClick={(e) => e.detail === 0 && tuck(s.key)}
+                >
+                  <span className="bed-quilt-art" style={drag?.k === s.key ? { transform: `translate(${drag.dx}px, ${drag.dy}px)` } : undefined}>
+                    <QuiltArt kind={corner.quilt} hex={kind === 'bed' ? undefined : hex} />
+                  </span>
+                </button>
+              )}
+            </div>
+          )
+        })}
+      </div>
+      {/* 關燈：只有手電筒照到的地方看得到；都找到了燈亮一點，睡著了再暗一點 */}
+      <div ref={dark} className="bed-dark" data-phase={phase} style={{ ['--r' as string]: `${help ? LIGHT_BIG : LIGHT}px` }} aria-hidden="true" />
       {[0, 1, 2].map((i) => (
         <motion.span
           key={i}
-          style={{ position: 'absolute', left: '58%', top: '34%', fontFamily: 'Fredoka', fontSize: 40 + i * 10, color: '#F3EEE4' }}
+          style={{ position: 'absolute', left: '55%', top: '20%', fontFamily: 'Fredoka', fontSize: 40 + i * 10, color: '#F3EEE4' }}
           initial={{ y: 0, x: 0, opacity: 0 }}
           animate={{ y: -40 - i * 40, x: 14 + i * 13, opacity: 1 - i * 0.25 }}
           transition={{ duration: 2.4, delay: 0.6 + i * 0.7, ease: 'easeOut' }}

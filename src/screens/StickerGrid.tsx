@@ -1,15 +1,18 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react'
 import { AnimatePresence, motion, type TargetAndTransition } from 'motion/react'
 import { Hand } from '../games/Demo'
-import { Sticker } from '../ui/StickerArt'
+import { PalSticker } from '../ui/PalSticker'
 import { useTaps } from '../ui/tap'
 import { album, onAchieve, type OwnedSticker } from '../lib/achievements'
 import { hasLine } from '../content/lines'
 import { stickerBridge, stickerZh } from '../content/lines-stickers'
 import { artOf } from '../content/sticker-art'
+import { FX_CYCLE_MS } from '../content/sticker-fx'
 import { zhClipReady } from '../lib/words'
 import { say, sfx } from '../lib/audio'
-import { freshSince, newestFirst, nextToShow, reactionOf, tiltOf, trayOf, type Move, type Reaction } from './sticker-book'
+import { palSeed, personaOf } from '../lib/pals'
+import { getPal } from '../lib/pals-store'
+import { freshSince, newestFirst, nextToShow, palReactionOf, tiltOf, trayOf, type Move, type Reaction } from './sticker-book'
 import './stickers.css'
 
 /**
@@ -19,6 +22,8 @@ import './stickers.css'
  *   上一次打開以後才拿到的（包括剛剛孵出來的）彈出來、一圈暖光亮兩下（「上一次看到的最新那張」記在這台平板的 localStorage，SEEN_KEY）。
  * - 點一張永遠是純玩：每一類有自己的小動作（恐龍踩踩、車子開、動物跳…），豆豆念它的名字，有中文音檔的詞念單字三明治（獅子 → Lion.）。
  *   同一張再點換一個反應：轉一圈＋狀聲詞（Vroom, vroom!），再點是不說話的亮晶晶（T-139，sticker-book.ts 的 reactionOf）。
+ * - 朋友會長大（T-206）：格子裡看得出寶寶、小朋友、大朋友（ui/PalSticker.tsx）；越大反應越多（palReactionOf）。
+ *   平常不動，點了才做牠那一類的動作（只有特別貼紙會一直動）。
  * - 點下去有累積（T-141、T-143）：這一趟點過的角上有一顆小星星（只在畫面上，不寫資料）；亮光跟著他走，永遠在下一張還沒點過的上面，
  *   隔幾秒輕輕彈一下；他點了別張，手指 2.5 秒後回到亮的那張等他，照著點過兩次就不再回來；照著點了噴出一圈大星星。
  *   星星盒：每點一張新的，一顆星星飛進去、叮一聲一格比一格高；5 格滿了大家一起跳、豆豆說 Hooray，清空再來一輪。
@@ -98,9 +103,11 @@ export interface StickerGridProps {
   onPoke?: (s: OwnedSticker) => void
   /** 疊在這一張右下角的東西（朋友圖鑑的「一起玩」小拼圖） */
   corner?: (s: OwnedSticker) => ReactNode
+  /** 偶爾的小事件（T-206 第五節 #8）：他沒在碰的時候，兩位朋友互相打招呼、或一位打噴嚏。不說話、不集、很少出現 */
+  events?: boolean
 }
 
-export function StickerGrid({ list, lead, demo: showDemo = false, onPoke, corner }: StickerGridProps) {
+export function StickerGrid({ list, lead, demo: showDemo = false, onPoke, corner, events = false }: StickerGridProps) {
   const root = useRef<HTMLDivElement>(null)
   const scroll = useRef<HTMLDivElement>(null)
 
@@ -180,11 +187,30 @@ export function StickerGrid({ list, lead, demo: showDemo = false, onPoke, corner
     [],
   )
 
+  // 偶爾的小事件：這一次打開首頁有沒有、哪兩位，一開始就決定；他一直在點就不插隊
+  const [event, setEvent] = useState<{ keys: string[]; kind: 'greet' | 'sneeze' } | null>(null)
+  const quietAt = useRef(0)
+  useEffect(() => {
+    if (!events || Math.random() >= EVENT_CHANCE) return
+    const row = list.slice(0, 10)
+    if (row.length < 2) return
+    const i = Math.floor(Math.random() * (row.length - 1))
+    const kind = Math.random() < 0.5 ? 'greet' : 'sneeze'
+    const wait = EVENT_MIN_MS + Math.random() * EVENT_SPAN_MS
+    const id = window.setTimeout(() => {
+      if (performance.now() - quietAt.current < 4000) return
+      setEvent({ keys: kind === 'greet' ? [row[i].key, row[i + 1].key] : [row[i].key], kind })
+    }, wait)
+    return () => clearTimeout(id)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [events])
+
   /**
    * 孩子碰了格子（點、捲、手掌壓都算）：示範的手指馬上收起來；過一下手指回到（那時候）亮的那一張，輕輕點著等他，不說話。
    * 他照著點過亮的那張 LEAD_UNTIL 次就不再回來；今天的朋友還沒認識完（lead 是 false）手指不過來
    */
   const grab = () => {
+    quietAt.current = performance.now()
     setTouched(true)
     clearTimers()
     if (handRef.current.p) setHand({ key: null, p: 0 })
@@ -290,6 +316,7 @@ export function StickerGrid({ list, lead, demo: showDemo = false, onPoke, corner
                 demo={demo.key === s.key ? demo.n : 0}
                 cheer={cheer}
                 corner={corner?.(s)}
+                event={event && event.keys.includes(s.key) ? (event.kind === 'sneeze' ? 'sneeze' : event.keys[0] === s.key ? 'greetL' : 'greetR') : undefined}
               />
             ))}
           </ul>
@@ -314,7 +341,7 @@ function StarIcon() {
   )
 }
 
-/** 一張貼紙：點了照 reactionOf 換著動、念名字或狀聲詞。手指按下、放開就算（ui/tap.ts），滑動捲動不算點 */
+/** 一張貼紙：點了照 palReactionOf 換著動、念名字或狀聲詞。手指按下、放開就算（ui/tap.ts），滑動捲動不算點 */
 interface ItemProps {
   s: OwnedSticker
   i: number
@@ -333,10 +360,12 @@ interface ItemProps {
   /** 全部點過一次的慶祝：每加 1 大家依序跳一下（不說話，豆豆說 Hooray） */
   cheer?: number
   corner?: ReactNode
+  /** 偶爾的小事件：跟左右邊的朋友打招呼、打噴嚏（只動一次、不說話） */
+  event?: 'greetL' | 'greetR' | 'sneeze'
 }
 
-function Item({ s, i, onTap, seen, glow, fresh, hand = 0, demo = 0, cheer = 0, corner }: ItemProps) {
-  // 孩子自己點了幾下（三下一輪，sticker-book.ts 的 reactionOf）
+function Item({ s, i, onTap, seen, glow, fresh, hand = 0, demo = 0, cheer = 0, corner, event }: ItemProps) {
+  // 孩子自己點了幾下（幾下一輪看長多大，sticker-book.ts 的 palReactionOf）
   const [n, setN] = useState(0)
   // 正在播的反應：k 每次加 1 重播一次（孩子點的、示範點的都算）
   const [play, setPlay] = useState<{ k: number; r: Reaction | null; delay?: number }>({ k: 0, r: null })
@@ -346,8 +375,15 @@ function Item({ s, i, onTap, seen, glow, fresh, hand = 0, demo = 0, cheer = 0, c
   const art = s.def.art
   const cat = art ? artOf(art)?.cat : undefined
   const now = play.r
+  // 念名字的那一下：牠那一類的動作做一輪（眨眼、冒煙…，T-191），做完停下來（平常不動，MOTION-2）
+  const [acting, setActing] = useState(false)
+  const actT = useRef(0)
+  useEffect(() => () => clearTimeout(actT.current), [])
   const react = (r: Reaction) => {
     MOVE_SFX[r.move]()
+    clearTimeout(actT.current)
+    setActing(r.voice === 'name')
+    if (r.voice === 'name') actT.current = window.setTimeout(() => setActing(false), FX_CYCLE_MS)
     setPlay((p) => ({ k: p.k + 1, r }))
     const keys = voiceOf(s, r)
     if (keys.length) void say(...keys)
@@ -355,12 +391,12 @@ function Item({ s, i, onTap, seen, glow, fresh, hand = 0, demo = 0, cheer = 0, c
   const pop = () => {
     onTap(!!glow)
     if (glow) setPopN((x) => x + 1)
-    react(reactionOf(cat, n))
+    react(palReactionOf(cat, n, getPal(s.key).shownStage))
     setN((x) => x + 1)
   }
   // 示範的手指點下去：照孩子點第一下的樣子動、念名字（他跟著點，會得到一樣的回應）
   useEffect(() => {
-    if (demo) react(reactionOf(cat, 0))
+    if (demo) react(palReactionOf(cat, 0, getPal(s.key).shownStage))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [demo])
   // 慶祝：從第一張開始依序跳一下（跳的聲音由格子統一放一次）
@@ -417,7 +453,9 @@ function Item({ s, i, onTap, seen, glow, fresh, hand = 0, demo = 0, cheer = 0, c
           animate={now ? MOVES[now.move].a : {}}
           transition={{ duration: now ? MOVES[now.move].dur : 0, ease: 'easeInOut', delay: play.delay ?? 0 }}
         >
-          <Sticker def={s.def} />
+          <motion.span className="sb-event" data-event={event} animate={event ? EVENTS[event] : {}} transition={{ duration: 1.3, ease: 'easeInOut' }}>
+            <PalSticker k={s.key} def={s.def} acting={acting} />
+          </motion.span>
         </motion.span>
       </motion.button>
       <AnimatePresence>{corner}</AnimatePresence>
@@ -442,6 +480,17 @@ function Item({ s, i, onTap, seen, glow, fresh, hand = 0, demo = 0, cheer = 0, c
   )
 }
 
+/** 小事件多常出現（每次回首頁）、多久之後 */
+const EVENT_CHANCE = 0.16
+const EVENT_MIN_MS = 7000
+const EVENT_SPAN_MS = 9000
+/** 小事件的動作：左邊的往右靠、右邊的往左靠；打噴嚏先往後仰再往前 */
+const EVENTS: Record<'greetL' | 'greetR' | 'sneeze', TargetAndTransition> = {
+  greetL: { x: [0, 12, 12, 12, 0], rotate: [0, 10, 3, 10, 0] },
+  greetR: { x: [0, -12, -12, -12, 0], rotate: [0, -10, -3, -10, 0] },
+  sneeze: { rotate: [0, -9, -13, 15, 0], y: [0, -3, -6, 7, 0], scaleY: [1, 1.05, 1.08, 0.9, 1] },
+}
+
 /** 每一種動作（sticker-book.ts 的 Move）：只動貼紙本身，動完回到原位 */
 const MOVES: Record<Move, { a: TargetAndTransition; dur: number }> = {
   stomp: { a: { y: [0, -16, 0, -10, 0], scaleY: [1, 1.06, 0.88, 1.04, 1], scaleX: [1, 0.96, 1.1, 0.98, 1], rotate: [0, -4, 4, -2, 0] }, dur: 0.8 },
@@ -455,6 +504,9 @@ const MOVES: Record<Move, { a: TargetAndTransition; dur: number }> = {
   bounce: { a: { scale: [1, 1.2, 0.95, 1.04, 1], rotate: [0, -9, 7, -3, 0], y: [0, -14, 0, -3, 0] }, dur: 0.7 },
   twirl: { a: { rotate: [0, 360], scale: [1, 1.18, 1], y: [0, -10, 0] }, dur: 0.85 },
   sparkle: { a: { scale: [1, 1.1, 0.97, 1] }, dur: 0.6 },
+  nod: { a: { scaleY: [1, 0.9, 1.08, 0.94, 1.04, 1], y: [0, 6, -8, 3, 0, 0] }, dur: 0.8 },
+  wave: { a: { rotate: [0, 12, -8, 12, -8, 0], x: [0, 6, -4, 6, -4, 0] }, dur: 1.1 },
+  dance: { a: { rotate: [0, -12, 12, -12, 372, 360], x: [0, -10, 10, -10, 0, 0], scale: [1, 1.06, 1.06, 1.06, 1.12, 1] }, dur: 1.5 },
 }
 
 /** 每一種動作配的聲音（都是溫和的短音，lib/audio.ts 的 sfx） */
@@ -469,6 +521,9 @@ const MOVE_SFX: Record<Move, () => void> = {
   wobble: () => sfx.boing(),
   bounce: () => sfx.pop(),
   twirl: () => sfx.whoosh(),
+  nod: () => sfx.pop(),
+  wave: () => sfx.chime(2),
+  dance: () => [0, 2, 4, 6].forEach((i, k) => setTimeout(() => sfx.chime(i), k * 220)),
   sparkle: () => [0, 2, 4].forEach((i, k) => setTimeout(() => sfx.chime(i), k * 110)),
 }
 
@@ -482,8 +537,14 @@ const SPARKS = Array.from({ length: 6 }, (_, i) => {
 function voiceOf(s: OwnedSticker, r: Reaction): string[] {
   if (r.voice === 'none') return []
   const art = s.def.art
+  const cat = art ? artOf(art)?.cat : undefined
+  if (r.voice === 'squeak') return ['pal.squeak']
+  if (r.voice === 'hi') return ['pal.hi']
+  if (r.voice === 'call' || r.voice === 'color') {
+    const p = personaOf(palSeed(s.key, s.def.seed), cat)
+    return r.voice === 'color' ? [`pal.color.${p.color}`] : cat ? [`pal.call.${cat}.${p.call}`] : []
+  }
   if (r.voice === 'act') {
-    const cat = art ? artOf(art)?.cat : undefined
     return cat && hasLine(`stk.act.${cat}`) ? [`stk.act.${cat}`] : []
   }
   const keys = s.def.lines.filter(hasLine)
