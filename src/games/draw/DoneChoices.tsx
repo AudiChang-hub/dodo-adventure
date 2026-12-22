@@ -5,6 +5,7 @@ import { Hand } from '../Demo'
 import { say, sfx } from '../../lib/audio'
 import { LEAVE_TAP, useTaps } from '../../ui/tap'
 import { roundEnd } from '../kit/round-end'
+import { useLive } from '../logic/kit'
 
 /** 停在作品上：說完以後多久沒選，豆豆再說一次（只再說一次，不一直唸） */
 const AGAIN_MS = 9000
@@ -28,7 +29,8 @@ export function DoneChoices({ again, againArt, againLabel, line, home, poke }: {
   const [knock, setKnock] = useState(0)
   /** 豆豆正在說哪一個：那一個亮起來、跳一下 */
   const [said, setSaid] = useState<'again' | 'home' | null>(null)
-  const alive = useRef(true)
+  /** 離開了（舊畫面還在淡出）就不再接著說下一句（T-207） */
+  const alive = useLive()
   const talking = useRef(false)
   /** 已經再說過一次了：不一直唸 */
   const retold = useRef(false)
@@ -55,13 +57,9 @@ export function DoneChoices({ again, againArt, againLabel, line, home, poke }: {
     }, AGAIN_MS)
   }
   useEffect(() => {
-    alive.current = true
     roundEnd()
     void tell()
-    return () => {
-      alive.current = false
-      clearTimeout(idle.current)
-    }
+    return () => clearTimeout(idle.current)
     // 停下來的時候說一次
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
