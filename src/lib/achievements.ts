@@ -8,7 +8,7 @@ import { ACH_COUNT } from '../content/lines-achieve'
 import type { Speaker } from '../content/registry'
 import { eggOptions, featureFor, recommend, type Stk } from './sticker-pick'
 import { palsForSync } from './pals-store'
-import { keep } from './tab-keep'
+import { keep, sameReset } from './tab-keep'
 import { mergeAchieve } from './tab-merge'
 
 /**
@@ -109,6 +109,7 @@ const kept = keep<Store>({
     store = v
     subs.forEach((f) => f())
   },
+  empty: emptyStore,
   parse: (raw) => {
     const d = raw as SavedStore | undefined
     return d?.v === 2 && Array.isArray(d.log) ? ({ ...emptyStore(), ...d } as Store) : null
@@ -138,6 +139,7 @@ const stamp = () => ({ id: uid(), ts: Date.now(), date: today() })
  * 標記 backfill：不慶祝、不算在今日亮點，但貼紙本不會是空的（之前的努力也算數）。
  */
 export async function loadAchievements() {
+  await sameReset()
   const saved = await getKV<SavedStore | null>(KEY, null)
   if (saved) {
     const r = restoreStore(store, saved)

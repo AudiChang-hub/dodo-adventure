@@ -5,7 +5,7 @@ import { requestSync } from './sync'
 import { album } from './achievements'
 import { todayFriend } from './friend-dex'
 import { addTogether, grown, newborn, palOf, pickBuddy, type Buddy, type Corner, type Pal, type Pals, type Together } from './pals'
-import { keep } from './tab-keep'
+import { keep, sameReset } from './tab-keep'
 import { mergePals } from './tab-merge'
 
 export const PALS_KEY = 'pals'
@@ -41,6 +41,7 @@ const kept = keep<Pals>({
     pals = v
     tell()
   },
+  empty: () => ({}),
   parse: (raw) => (isPals(raw) ? raw : null),
   merge: mergePals,
   // 每次改都是換一份新的，不用複製
@@ -49,6 +50,8 @@ const kept = keep<Pals>({
 
 /** 開機時載入（main.tsx，在 loadAchievements 之後） */
 export async function loadPals() {
+  // 家長區會再讀一次：別的分頁重置過了就不跟舊的合
+  if (!(await sameReset())) return
   const [p, b, g, t] = await Promise.all([
     getKV<Pals | null>(PALS_KEY, null),
     getKV<Buddy | null>(BUDDY_KEY, null),
