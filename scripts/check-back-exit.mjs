@@ -88,8 +88,8 @@ async function ev(page, expression) {
 }
 
 let seeded = null
-/** 開 App：先寫好設定（不限時、遊戲角開著）、兩位朋友、今天的朋友走到哪一段（seg），再從乾淨的分頁開始 */
-async function open(seg = 'en') {
+/** 開 App：先寫好設定（不限時，up 是今天的時間已經用完、遊戲角開著）、兩位朋友、今天的朋友走到哪一段（seg），再從乾淨的分頁開始 */
+async function open(seg = 'en', up = false) {
   const load = async () => {
     const page = await ctx.newPage()
     cdps.set(page, await ctx.newCDPSession(page))
@@ -101,11 +101,13 @@ async function open(seg = 'en') {
     }
     return page
   }
-  if (seeded !== seg) {
+  if (seeded !== `${seg}-${up}`) {
     // 這一頁用完就關掉：寫設定用 page.evaluate 沒關係
     const page = await load()
-    await page.evaluate(async (seg) => {
+    await page.evaluate(async ({ seg, up }) => {
       const { today } = await import('/dodo-adventure/src/lib/db.ts')
+      // 這一頁先停止計時：切到背景時會把今天用掉的時間存回去，蓋掉下面寫的
+      await (await import('/dodo-adventure/src/lib/session.ts')).stopSession()
       const why = { round: 1, learn: 0, fix: 0, level: 0 }
       const log = ['lion', 'automobile'].map((art, i) => ({ id: `be-${i}`, ts: 1765000000000 + i * 3_600_000, date: '2026-12-01', kind: 'sticker', art, seed: 700 + i, why }))
       await new Promise((res, rej) => {
@@ -114,15 +116,16 @@ async function open(seg = 'en') {
         rq.onsuccess = () => {
           const tx = rq.result.transaction('kv', 'readwrite')
           const st = tx.objectStore('kv')
-          st.put({ key: 'settings', value: { freePlay: 'always', eyeBreakEvery: 60, dailyMinutes: 0, defaultsV: 5 } })
+          st.put({ key: 'settings', value: { freePlay: 'always', eyeBreakEvery: 60, dailyMinutes: up ? 1 : 0, defaultsV: 5 } })
+          st.put({ key: `usage:${today()}`, value: up ? 3600 : 0 })
           st.put({ key: 'achieve', value: { v: 2, best: {}, fixes: 0, picks: [], card: { stars: 0, why: { round: 0, learn: 0, fix: 0, level: 0 }, feature: { art: 't-rex', seed: 1 } }, log, seen: log.map((m) => m.id), since: 0 } })
           st.put({ key: 'friend.today', value: { date: today(), art: 'automobile', seed: 701, L: 'C', word: 'car', id: 'be-1', seg } })
           tx.oncomplete = () => (rq.result.close(), res())
           tx.onerror = () => rej(tx.error)
         }
       })
-    }, seg)
-    seeded = seg
+    }, { seg, up })
+    seeded = `${seg}-${up}`
     await page.close()
   }
   const page = await load()
@@ -252,16 +255,33 @@ for (const [name, r] of [
   await page.close()
 }
 
-// 4. 睡覺畫面：連續返回 6 次（睡覺畫面沒有上一層，要停在睡覺畫面）
+// 4. 睡覺畫面，今天的時間用完了：連續返回 6 次（沒有上一層，要停在睡覺畫面）
 {
-  const page = await open()
+  const page = await open('en', true)
   await tapBlank(page)
   await ev(page, "import('/dodo-adventure/src/lib/nav.ts').then((m) => m.go({ name: 'bedtime' }))")
   await waitRoute(page, 'bedtime')
   await page.waitForTimeout(1200)
   const r = await backs(page, 6)
   const at = await where(page)
-  note('睡覺畫面：連續返回 6 次', r.at === 0 && at === 'bedtime', r.at ? `第 ${r.at} 次離開（${r.why}）` : at === 'bedtime' ? '' : `停在 ${at}`)
+  note('睡覺畫面（時間用完）：連續返回 6 次', r.at === 0 && at === 'bedtime', r.at ? `第 ${r.at} 次離開（${r.why}）` : at === 'bedtime' ? '' : `停在 ${at}`)
+  await page.close()
+}
+
+// 4b. 睡覺畫面，還有時間（他自己點月亮進來的，T-203 驗收 B3）：返回回首頁，再連續返回 5 次停在首頁
+{
+  const page = await open()
+  await tapBlank(page)
+  await ev(page, "import('/dodo-adventure/src/lib/nav.ts').then((m) => m.go({ name: 'bedtime' }))")
+  await waitRoute(page, 'bedtime')
+  await page.waitForTimeout(1200)
+  const r1 = await backs(page, 1)
+  await page.waitForTimeout(1000)
+  const first = await where(page)
+  const r = r1.at ? r1 : await backs(page, 5)
+  const at = await where(page)
+  const ok = r.at === 0 && first === 'home' && at === 'home'
+  note('睡覺畫面（還有時間）：返回回首頁，再連續返回 5 次', ok, r.at ? `離開了（${r.why}）` : ok ? '' : `依序停在 ${first} → ${at}`)
   await page.close()
 }
 
