@@ -71,7 +71,14 @@ const leaveAt = (page, k, ms, to, { n = 1, back = true } = {}) =>
     },
     [k, ms, to, n, back],
   )
-const gone = (page, name) => page.waitForFunction((n) => import('/dodo-adventure/src/lib/nav.ts').then((m) => m.currentRoute().name === n), name, { timeout: 60_000 })
+/** 等到真的換到那一頁（不能用 waitForFunction 等 import()：它把還沒好的 Promise 當成「成立」，會馬上回來） */
+const gone = async (page, name) => {
+  for (let i = 0; i < 1200; i++) {
+    if ((await route(page)).name === name) return
+    await wait(50)
+  }
+  throw new Error(`等不到換到 ${name}`)
+}
 
 /** 翻翻牌：把每一對翻開（從第一對到最後一對） */
 const flipAll = async (page) => {
@@ -281,7 +288,7 @@ const mazeEnd = async () => {
   await gone(page, 'home')
   await wait(2500)
   const l = await log(page)
-  check('迷宮走完：A bigger maze? 真的說到一半', l.some((x) => x.k === 'mz.harder' && !x.left) && !l.some((x) => x.k === 'end:mz.harder'))
+  check('迷宮走完：A bigger maze? 真的說到一半', l.some((x) => x.k === 'mz.harder' && !x.left) && !l.some((x) => x.k === 'end:mz.harder'), l.map((x) => (x.left ? '（離開後）' : '') + x.k).join())
   check('迷宮走完說到一半離開：不再多說一句', !l.some((x) => x.left && /^mz\./.test(x.k)) && !l.some((x) => x.left && x.k === 'd.next.home'), l.filter((x) => x.left).map((x) => x.k).join())
   await done(o, '迷宮走完離開')
 }

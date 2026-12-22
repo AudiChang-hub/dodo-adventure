@@ -752,7 +752,8 @@ function MazeView({ maze, small = false, prog, onDone, onAgain, onHarder, restin
     setHarderSaid(true)
     // 第 10 級以上格子不再變大（T-171）：「難一點」是要找的東西變多
     void say(lv >= BIG_LEVEL && !small ? 'mz.harder.more' : 'mz.harder').then(() => {
-      if (!on) return
+      // 說到一半離開：舊畫面還在淡出，不再接著說「再一個、回首頁」（T-207）
+      if (!on || !live.current) return
       setHarderSaid(false)
       setChoicesOn(true)
     })
