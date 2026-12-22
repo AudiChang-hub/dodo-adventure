@@ -1,0 +1,23 @@
+/* 朋友會長大（T-206）：貼紙的階段。大小、蛋殼、配件都畫在 SVG 裡（content/pal-look.ts），這裡只管點了才動的那一輪 */
+.pal-sticker.is-round {
+  display: block;
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1;
+}
+.pal-round {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.pal-round-acc {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+/* 點了做一次自己那一類的動作：從頭開始（特別貼紙平常各自錯開，--fx-delay） */
+.pal-sticker.is-acting svg {
+  --fx-delay: 0s !important;
+}

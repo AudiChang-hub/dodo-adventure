@@ -36,7 +36,7 @@ export function tiltOf(key: string): number {
 
 /** 貼紙的種類（content/sticker-art.ts 的 ArtCat；這裡不 import，保持純函式） */
 export type Cat = 'dino' | 'car' | 'animal' | 'sea' | 'bug' | 'fruit' | 'treat' | 'sky' | 'toy'
-export type Move = 'stomp' | 'drive' | 'hop' | 'swim' | 'flutter' | 'squish' | 'float' | 'wobble' | 'bounce' | 'twirl' | 'sparkle'
+export type Move = 'stomp' | 'drive' | 'hop' | 'swim' | 'flutter' | 'squish' | 'float' | 'wobble' | 'bounce' | 'twirl' | 'sparkle' | 'nod' | 'wave' | 'dance'
 
 /** 每一類自己的動作：恐龍踩踩、車子往前開、動物跳跳、海裡游游、蟲蟲拍翅膀、吃的東西軟 Q、天上的飄起來、玩具搖搖 */
 export const CAT_MOVE: Record<Cat, Move> = {
@@ -53,8 +53,8 @@ export const CAT_MOVE: Record<Cat, Move> = {
 
 export interface Reaction {
   move: Move
-  /** name：念名字；act：那一類的狀聲詞；none：不說話 */
-  voice: 'name' | 'act' | 'none'
+  /** name：念名字；act：那一類的狀聲詞；none：不說話；長大的反應（T-206）：squeak 寶寶叫、call 招牌叫聲、hi 打招呼、color 喜歡的顏色 */
+  voice: 'name' | 'act' | 'none' | 'squeak' | 'call' | 'hi' | 'color'
 }
 
 /** 同一張貼紙點第 n 下（從 0 起）的反應。cat 是 undefined：v1 的舊貼紙（沒有種類），動作用通用的、第 2 下不說話 */
@@ -63,6 +63,19 @@ export function reactionOf(cat: Cat | undefined, n: number): Reaction {
   if (r === 0) return { move: cat ? CAT_MOVE[cat] : 'bounce', voice: 'name' }
   if (r === 1) return { move: 'twirl', voice: cat ? 'act' : 'none' }
   return { move: 'sparkle', voice: 'none' }
+}
+
+/**
+ * 長大以後反應越來越多（T-206 養成設計第五節 #4）：寶寶 2 種、小朋友 4 種、大朋友 6 種，一輪一輪換。
+ * 小朋友、大朋友的前三下就是原本的 reactionOf，後面接：招牌叫聲；大朋友再加打招呼、跳舞（說喜歡的顏色）。
+ */
+export function palReactionOf(cat: Cat | undefined, n: number, stage: 0 | 1 | 2): Reaction {
+  const of = [2, 4, 6][stage]
+  const r = ((n % of) + of) % of
+  if (stage === 0) return r === 0 ? { move: 'wobble', voice: 'name' } : { move: 'nod', voice: 'squeak' }
+  if (r < 3) return reactionOf(cat, r)
+  if (r === 3) return { move: 'nod', voice: cat ? 'call' : 'none' }
+  return r === 4 ? { move: 'wave', voice: 'hi' } : { move: 'dance', voice: 'color' }
 }
 
 // ── 點下去有累積（T-141：AI 小男生盲測 c9bb003，第一張發光他點了別張；後來「點了好多次都一樣」就走了）──

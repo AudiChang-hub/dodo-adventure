@@ -33,6 +33,8 @@ import '../games/draw/lines'
 import './lines-home-corner'
 // 恐龍朋友圖鑑（T-203）
 import './lines-friend-dex'
+// 朋友會長大（T-206）
+import './lines-pals'
 import '../games/logic/lines'
 // 遊戲角的拼圖、迷宮（T-156）
 import '../games/puzzle/lines'
