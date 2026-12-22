@@ -64,6 +64,7 @@ const CHECKS = [
   { id: 'test-logic-pick', name: '單元：遊戲角選單（孩子端只有迷宮、翻翻牌、積木三張、平板排一排（T-179 拿掉賽跑棋）；16 張分類排法留著：每張剛好一類、平板一頁放下、卡片 ≥ 2.5 公分）', cmd: ['npx', 'tsx', 'scripts/test-logic-pick.ts'], check: unit },
   { id: 'test-fossil', name: '單元：挖恐龍化石（骨頭拼得起來、埋的位置、每次都挖得完不會卡住、拼好的位置、不跟最近幾隻一樣、地點輪流、驚喜偶爾、紀錄 explore 不算熟練、選單不留空格、台詞）', cmd: ['npx', 'tsx', 'scripts/test-fossil.ts'], check: unit },
   { id: 'test-corner-t184', name: '單元：遊戲角入口與純玩、敲恐龍蛋（T-184：最後一堂下課直接進遊戲角、遊戲角不出數字字母、選單每天換樣子、迷宮先選大小不動等級、蛋裡 3 張至少 2 張最愛、說他做了什麼、收下直接到下課畫面）', cmd: ['npx', 'tsx', 'scripts/test-corner-t184.ts'], check: unit },
+  { id: 'test-friend-dex', name: '單元：恐龍朋友圖鑑（T-203：一天一顆蛋不累積、朋友是今天的代表字、印章、遊戲角認識完就開、首頁樣式開關、複習間隔、朋友卡小遊戲出題、台詞）', cmd: ['npx', 'tsx', 'scripts/test-friend-dex.ts'], check: unit },
   { id: 'test-stage4-registry', name: '單元：家長區 4 歲內容（三科的門、暫停的 kv、尚未提供、每堂出多少）', cmd: ['npx', 'tsx', 'scripts/test-stage4-registry.ts'], check: unit },
   {
     id: 'zh-layout',
