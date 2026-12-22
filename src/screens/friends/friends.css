@@ -321,8 +321,8 @@
   .screen.fh {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto minmax(0, 1fr);
-    /* 上面留給字幕，不壓到今天的朋友和小窗 */
-    padding: 96px 14px 0;
+    /* 上面留給字幕（折兩行到 100px），不壓到今天的朋友和小窗 */
+    padding: 112px 14px 0;
     gap: 14px;
   }
   .fh-side {
