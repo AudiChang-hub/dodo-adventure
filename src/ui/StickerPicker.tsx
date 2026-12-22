@@ -409,7 +409,8 @@ export function StickerPicker({ did, onDone }: { did?: string; onDone: () => voi
 }
 
 /** 恐龍蛋（T-184 S2）：淺色蛋殼、綠色斑點；敲一下一條裂縫、兩下裂開、三下上半截掀開 */
-function EggArt({ cracks }: { cracks: number }) {
+/** 恐龍蛋（敲三下裂開）。朋友圖鑑首頁今天的蛋也用它（T-203） */
+export function EggArt({ cracks }: { cracks: number }) {
   const INK = '#2E2A25'
   const shell = '#FBF5E6'
   const body = 'M60 8 C86 8 102 52 102 74 C102 100 84 114 60 114 C36 114 18 100 18 74 C18 52 34 8 60 8 Z'

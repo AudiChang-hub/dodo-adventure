@@ -61,3 +61,20 @@
   color: rgba(243, 238, 228, 0.55);
 }
 
+
+/* 睡覺畫面：最新的幾位朋友跟豆豆一起睡（T-203）。整個靜止、低亮度（不搶月亮和豆豆） */
+.bedtime .bed-friends {
+  position: absolute;
+  left: 50%;
+  bottom: 8vh;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 2.4vmin;
+  pointer-events: none;
+}
+.bedtime .bed-friend {
+  width: 11vmin;
+  height: 11vmin;
+  container-type: size;
+  filter: brightness(0.62) saturate(0.7);
+}

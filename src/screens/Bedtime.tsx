@@ -6,11 +6,17 @@ import { overlay, overlayPanel } from '../ui/motion'
 import { go } from '../lib/nav'
 import { say } from '../lib/audio'
 import { grantExtra } from '../lib/session'
+import { homeStyleOf, useSettings } from '../lib/settings'
+import { album } from '../lib/achievements'
+import { ArtSticker } from '../ui/StickerArt'
 
 /** 每日時間到：豆豆睡著了。家長按住右上角 3 秒可以延長 */
 export function Bedtime() {
   const [gate, setGate] = useState(false)
   const [menu, setMenu] = useState(false)
+  const settings = useSettings()
+  /** 恐龍朋友圖鑑（T-203）：最新的幾位朋友跟豆豆一起睡（一天一次的晚安，家長 2026-12-22 第 4 題） */
+  const [friends] = useState(() => (homeStyleOf(settings) === 'friends' ? album().filter((s) => s.def.art).slice(-5) : []))
 
   useEffect(() => {
     void say('bedtime')
@@ -31,6 +37,15 @@ export function Bedtime() {
       <div style={{ position: 'absolute', left: '50%', bottom: '18vh', width: '34vmin', marginLeft: '-17vmin' }}>
         <Dino who="dodo" mood="sleep" size="100%" />
       </div>
+      {friends.length > 0 && (
+        <div className="bed-friends" aria-hidden="true">
+          {friends.map((s) => (
+            <span key={s.key} className="bed-friend">
+              <ArtSticker art={s.def.art!} seed={s.def.seed ?? 0} />
+            </span>
+          ))}
+        </div>
+      )}
       {[0, 1, 2].map((i) => (
         <motion.span
           key={i}

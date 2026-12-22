@@ -3,7 +3,8 @@ import { AnimatePresence, motion } from 'motion/react'
 import { StickerPicker } from '../ui/StickerPicker'
 import { overlay } from '../ui/motion'
 import { currentRoute, go, useBack } from '../lib/nav'
-import { lessonDone } from '../lib/achievements'
+import { friendByKey, lessonDone } from '../lib/achievements'
+import { ArtSticker } from '../ui/StickerArt'
 import { LESSONS } from '.'
 import type { Subject } from './types'
 import { extensionFor } from './extension'
@@ -20,6 +21,7 @@ import { isSpeaking, say, sfx, stopSpeech } from '../lib/audio'
 import '../ui/celebrate.css'
 import '../games/coplay.css'
 import './lessons.css'
+import './friend/friend.css'
 
 /**
  * T-118（家長：課程會自己突然結束，孩子覺得「怎麼不見了」）：
@@ -48,7 +50,12 @@ import './lessons.css'
 /** 回到首頁的再見說完，字幕再留多久才收（毫秒） */
 const BYE_CAPTION_HOLD_MS = 1500
 
-export function LessonScreen({ subject }: { subject: Subject }) {
+/**
+ * via（T-203 恐龍朋友圖鑑）：從朋友卡（或認識完新朋友）進來的「和大人一起讀」。上完直接回那張朋友卡：
+ * 不出下課畫面、不敲貼紙蛋（每天的蛋已經在首頁，不看表現）、不說晚安（一天一次，家長 2026-12-22 第 4、5 題）；
+ * 今天的朋友在角落陪著讀（規劃 A4：插圖裡有這位朋友）。
+ */
+export function LessonScreen({ subject, via }: { subject: Subject; via?: string }) {
   const { Lesson, host } = LESSONS[subject]
   /** 下課：挑貼紙（pick）或安靜的下課畫面（bye） */
   const [end, setEnd] = useState<'pick' | 'bye' | null>(null)
@@ -112,6 +119,14 @@ export function LessonScreen({ subject }: { subject: Subject }) {
     const again = takeResumeEnd()
     if (done.current) return
     done.current = true
+    if (via) {
+      void run.current?.then((start) => {
+        if (start) void finishRun(start)
+      })
+      sfx.done()
+      window.setTimeout(() => go({ name: 'friend-card', key: via }, { back: true }), 900)
+      return
+    }
     setTimeUp(isTimeUp())
     // 回到還沒說完的晚安道別（T-125）：這一堂上完時已經算過，不再算一次、也不會變成挑貼紙
     const sticker = !again && lessonDone()
@@ -135,6 +150,7 @@ export function LessonScreen({ subject }: { subject: Subject }) {
   return (
     <>
       <Lesson onDone={onDone} />
+      {via && <ReadBuddy k={via} />}
       <AnimatePresence>
         {end && (
           <motion.div key="end" className="cheer-scrim" variants={overlay} initial="initial" animate="enter">
@@ -184,3 +200,17 @@ export function LessonScreen({ subject }: { subject: Subject }) {
 
 /** 離開這一堂（課裡自己的「回首頁」，例如 games/Shell 的 onExit）：跟返回鍵一樣回首頁 */
 export const leaveLesson = () => go({ name: 'home' }, { back: true })
+
+/** 和大人一起讀的時候，朋友在角落陪著（點了只跳一下、不出聲：中文課 App 不出聲） */
+function ReadBuddy({ k }: { k: string }) {
+  const s = friendByKey(k)
+  const [hop, setHop] = useState(0)
+  if (!s?.def.art) return null
+  return (
+    <button type="button" className="zh-buddy" data-buddy="" aria-label="今天的朋友" onPointerDown={() => setHop((h) => h + 1)}>
+      <motion.span key={hop} style={{ display: 'block', width: '100%', height: '100%' }} animate={hop ? { rotate: [0, -10, 8, -4, 0] } : {}} transition={{ duration: 0.5 }}>
+        <ArtSticker art={s.def.art} seed={s.def.seed ?? 0} fx={s.def.fx === 1} />
+      </motion.span>
+    </button>
+  )
+}

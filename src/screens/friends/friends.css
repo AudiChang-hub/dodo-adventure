@@ -1,0 +1,897 @@
+/* 恐龍朋友圖鑑（T-203）：首頁、朋友卡、朋友卡的小遊戲。
+   紙感螢幕（DISPLAY-1）：低對比的紙色、粗一點的墨線；平常靜止（MOTION-2），點了才動。
+   觸控 ≥ 90px（--touch-min），看到的比較小的（一起玩的小拼圖）外面多一圈可點範圍（TOUCH-1）。 */
+
+/* ── 首頁 ─────────────────────────────────────────── */
+.fh {
+  display: grid;
+  grid-template-columns: 300px minmax(0, 1fr);
+  gap: 0 28px;
+  padding: 22px 24px 0 28px;
+  background:
+    radial-gradient(120% 80% at 0% 0%, #f7efdd 0%, transparent 60%),
+    var(--paper);
+}
+.fh-side {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 26px;
+  padding-top: 8px;
+}
+.fh-today {
+  position: relative;
+  width: 252px;
+  height: 252px;
+  border-radius: 44px;
+  background: var(--card);
+  box-shadow:
+    0 0 0 4px var(--paper-edge),
+    0 10px 0 var(--paper-deep);
+  display: grid;
+  place-items: center;
+  transition: box-shadow 0.3s var(--ease-out);
+}
+.fh-today[data-glow] {
+  box-shadow:
+    0 0 0 6px var(--butter),
+    0 10px 0 var(--paper-deep);
+}
+.fh-egg,
+.fh-new {
+  appearance: none;
+  border: 0;
+  background: none;
+  padding: 0;
+  width: 210px;
+  height: 210px;
+  cursor: pointer;
+  position: relative;
+  touch-action: manipulation;
+}
+.fh-egg-art {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.fh-new-art {
+  display: block;
+  width: 100%;
+  height: 100%;
+  container-type: size;
+}
+.fh-new-spark {
+  position: absolute;
+  inset: -20px;
+  pointer-events: none;
+}
+.fh-new-marks {
+  position: absolute;
+  left: 50%;
+  bottom: -32px;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 8px;
+}
+.fh-new-marks i,
+.fm-mark {
+  font-style: normal;
+  display: inline-grid;
+  place-items: center;
+  min-width: 46px;
+  height: 46px;
+  padding: 0 6px;
+  border-radius: 50%;
+  font-family: 'Fredoka', sans-serif;
+  font-weight: 600;
+  font-size: 28px;
+  line-height: 1;
+  color: #fbf8f2;
+  background: var(--dodo-deep);
+  box-shadow: 0 0 0 3px #fbf8f2, 0 0 0 5px var(--dodo-deep);
+}
+.fh-new-marks i.is-number,
+.fm-mark.is-number {
+  background: var(--bobo-deep);
+  box-shadow: 0 0 0 3px #fbf8f2, 0 0 0 5px var(--bobo-deep);
+}
+.fh-new-go {
+  position: absolute;
+  right: -6px;
+  bottom: -6px;
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  background: var(--dodo-deep);
+  color: #fbf8f2;
+  display: grid;
+  place-items: center;
+  box-shadow: 0 0 0 4px var(--card);
+}
+.fh-new-go svg {
+  width: 34px;
+  height: 34px;
+}
+
+/* 遊戲角的兩扇小窗＋月亮 */
+.fh-doors {
+  display: grid;
+  grid-template-columns: repeat(2, 112px);
+  gap: 22px 26px;
+  justify-items: center;
+}
+.fh-door {
+  appearance: none;
+  border: 0;
+  padding: 0;
+  position: relative;
+  width: 112px;
+  height: 112px;
+  border-radius: 30px;
+  overflow: hidden;
+  background: #e3f2e9;
+  box-shadow:
+    0 0 0 4px #5fa883,
+    0 7px 0 #4b8a6b;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.fh-door[data-door='draw'] {
+  background: #fbe8da;
+  box-shadow:
+    0 0 0 4px #d38a5e,
+    0 7px 0 #b97349;
+}
+.fh-door.is-moon {
+  grid-column: 1 / -1;
+  width: 96px;
+  height: 96px;
+  border-radius: 50%;
+  background: #3b4560;
+  box-shadow:
+    0 0 0 4px #2f374d,
+    0 6px 0 #252b3c;
+}
+.fh-door.is-moon[data-asked] {
+  box-shadow:
+    0 0 0 6px var(--butter),
+    0 6px 0 #252b3c;
+}
+.fh-door-art {
+  position: absolute;
+  inset: 16px;
+  display: grid;
+  place-items: center;
+}
+.fh-door-art > * {
+  width: 100%;
+  height: 100%;
+}
+.fh-door-art.is-maze {
+  inset: 12px;
+}
+.fh-curtains {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.fh-curtain {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 46%;
+  background: repeating-linear-gradient(90deg, #e9a089 0 12px, #df8f78 12px 24px);
+  transition: transform 0.9s var(--ease-out);
+}
+.fh-curtain.is-l {
+  left: 0;
+  border-right: 3px solid #c97a63;
+}
+.fh-curtain.is-r {
+  right: 0;
+  border-left: 3px solid #c97a63;
+}
+.fh-door:not([data-shut]) .fh-curtain.is-l {
+  transform: translateX(-100%);
+}
+.fh-door:not([data-shut]) .fh-curtain.is-r {
+  transform: translateX(100%);
+}
+
+/* 圖鑑的格子 */
+.fh-book {
+  position: relative;
+  min-width: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 70px 4px 40px;
+  /* 捲動時上緣淡出，不跟陪玩小字、家長角落疊在一起 */
+  mask-image: linear-gradient(to bottom, transparent 0, #000 56px);
+}
+.fh-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(128px, 1fr));
+  gap: 22px 18px;
+}
+.fh-cell {
+  position: relative;
+  aspect-ratio: 1;
+}
+.fh-friend {
+  appearance: none;
+  border: 0;
+  background: none;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.fh-friend-art {
+  display: block;
+  width: 100%;
+  height: 100%;
+  container-type: size;
+}
+.fh-cell[data-fresh] .fh-friend-art {
+  filter: drop-shadow(0 0 6px rgba(241, 210, 124, 0.95));
+}
+.fh-play-tab {
+  appearance: none;
+  border: 0;
+  position: absolute;
+  right: -10px;
+  bottom: -10px;
+  width: 66px;
+  height: 66px;
+  padding: 10px;
+  border-radius: 50%;
+  background: var(--card);
+  box-shadow:
+    0 0 0 4px var(--dodo-deep),
+    0 5px 0 var(--paper-edge);
+  cursor: pointer;
+  z-index: 2;
+  touch-action: manipulation;
+}
+/* 看到的 66px，可點的 98px（TOUCH-1） */
+.fh-play-tab::before {
+  content: '';
+  position: absolute;
+  inset: -16px;
+  border-radius: 50%;
+}
+.fh-empty {
+  display: grid;
+  place-items: center;
+  height: 60%;
+}
+.fh-empty > * {
+  width: 160px;
+  height: 160px;
+}
+.fh-coplay {
+  max-width: min(420px, 40vw);
+}
+
+/* 手機直式：上面一排今天的朋友和小窗，下面是格子（只要求不跑版） */
+@media (max-width: 760px) {
+  .fh {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+    padding: 56px 14px 0;
+    gap: 14px;
+  }
+  .fh-side {
+    flex-direction: row;
+    justify-content: center;
+    gap: 16px;
+    padding-top: 0;
+  }
+  .fh-today {
+    width: 150px;
+    height: 150px;
+    border-radius: 32px;
+  }
+  .fh-egg,
+  .fh-new {
+    width: 124px;
+    height: 124px;
+  }
+  .fh-new-marks {
+    bottom: -22px;
+  }
+  .fh-new-marks i {
+    min-width: 34px;
+    height: 34px;
+    font-size: 20px;
+  }
+  .fh-new-go {
+    width: 48px;
+    height: 48px;
+  }
+  .fh-doors {
+    grid-template-columns: repeat(3, 92px);
+    gap: 10px;
+    align-content: center;
+  }
+  .fh-door {
+    width: 92px;
+    height: 92px;
+  }
+  .fh-door.is-moon {
+    grid-column: auto;
+    width: 92px;
+    height: 92px;
+  }
+  .fh-book {
+    padding-top: 22px;
+    mask-image: linear-gradient(to bottom, transparent 0, #000 18px);
+  }
+  .fh-grid {
+    grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+    gap: 16px 12px;
+  }
+  .fh-coplay {
+    display: none;
+  }
+}
+@media (max-width: 420px) {
+  .fh-side {
+    flex-wrap: wrap;
+  }
+  .fh-doors {
+    grid-template-columns: repeat(3, 90px);
+  }
+}
+
+/* ── 朋友卡 ───────────────────────────────────────── */
+.fc,
+.fp {
+  background: var(--paper);
+}
+.fc-back {
+  position: absolute;
+  left: 26px;
+  top: 18px;
+  z-index: 5;
+}
+.fp-back-art {
+  display: block;
+  width: 100%;
+  height: 100%;
+  container-type: size;
+}
+.fc-coplay {
+  max-width: min(440px, 40vw);
+}
+.fc-card {
+  position: absolute;
+  inset: 110px 60px 60px;
+  display: grid;
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+  gap: 40px;
+  align-items: center;
+}
+.fc-friend {
+  appearance: none;
+  border: 0;
+  background: var(--card);
+  border-radius: 48px;
+  box-shadow:
+    0 0 0 4px var(--paper-edge),
+    0 12px 0 var(--paper-deep);
+  aspect-ratio: 1;
+  width: min(100%, 440px);
+  justify-self: center;
+  padding: 36px;
+  position: relative;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.fc-friend-art {
+  display: block;
+  width: 100%;
+  height: 100%;
+  container-type: size;
+}
+.fc-ask-dot {
+  position: absolute;
+  right: -14px;
+  top: -14px;
+  width: 76px;
+  height: 76px;
+  padding: 12px;
+  border-radius: 50%;
+  background: #fbf8f2;
+  box-shadow: 0 0 0 4px var(--coral);
+}
+.fc-back-side {
+  display: flex;
+  flex-direction: column;
+  gap: 34px;
+}
+.fc-marks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+.fc-marks .fm-mark {
+  min-width: 66px;
+  height: 66px;
+  font-size: 38px;
+}
+.fc-games {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, 128px);
+  gap: 26px;
+}
+.fc-game {
+  appearance: none;
+  border: 0;
+  position: relative;
+  width: 128px;
+  height: 128px;
+  border-radius: 34px;
+  padding: 22px;
+  background: var(--card);
+  box-shadow:
+    0 0 0 4px var(--dodo),
+    0 8px 0 var(--paper-edge);
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  touch-action: manipulation;
+}
+.fc-game > * {
+  width: 100%;
+  height: 100%;
+}
+.fc-game.is-review {
+  box-shadow:
+    0 0 0 5px var(--coral),
+    0 8px 0 var(--paper-edge);
+}
+.fc-game.is-read,
+.fc-game.is-zh-word {
+  box-shadow:
+    0 0 0 4px var(--momo),
+    0 8px 0 var(--paper-edge);
+}
+.fc-game-flip {
+  position: relative;
+}
+.fc-game-flip i {
+  position: absolute;
+  width: 62%;
+  height: 78%;
+  border-radius: 12px;
+  container-type: size;
+}
+.fc-game-flip i:first-child {
+  left: 0;
+  top: 0;
+  background: repeating-linear-gradient(45deg, var(--dodo) 0 8px, var(--dodo-deep) 8px 16px);
+  transform: rotate(-8deg);
+}
+.fc-game-flip i:last-child {
+  right: 0;
+  bottom: 0;
+  background: #fbf8f2;
+  box-shadow: 0 0 0 3px var(--dodo-deep);
+  transform: rotate(6deg);
+}
+.fc-game-shadow > * {
+  filter: brightness(0) opacity(0.72);
+}
+.fc-game.is-zh-word {
+  position: relative;
+}
+.fc-game-zh {
+  position: absolute;
+  inset: auto 8px 4px auto;
+  width: auto !important;
+  height: auto !important;
+  font-family: 'Huninn', sans-serif;
+  font-size: 34px;
+  color: #c9493b;
+}
+
+@media (max-width: 760px) {
+  .fc-card {
+    inset: 96px 18px 24px;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto;
+    gap: 24px;
+    align-content: start;
+    overflow-y: auto;
+  }
+  .fc-friend {
+    width: min(70vw, 260px);
+    padding: 22px;
+  }
+  .fc-games {
+    grid-template-columns: repeat(auto-fill, 100px);
+    justify-content: center;
+    gap: 18px;
+  }
+  .fc-game {
+    width: 100px;
+    height: 100px;
+    padding: 16px;
+  }
+  .fc-marks {
+    justify-content: center;
+  }
+  .fc-coplay {
+    display: none;
+  }
+}
+
+/* ── 小遊戲 ───────────────────────────────────────── */
+.fp-stage {
+  position: absolute;
+  inset: 100px 40px 40px;
+  display: grid;
+  place-items: center;
+}
+.fp-flip {
+  display: grid;
+  grid-template-columns: repeat(3, 150px);
+  gap: 24px;
+}
+.fp-flip.is-8 {
+  grid-template-columns: repeat(4, 140px);
+}
+.fp-card,
+.fp-opt,
+.fp-tile {
+  appearance: none;
+  border: 0;
+  padding: 12px;
+  border-radius: 28px;
+  background: var(--card);
+  box-shadow:
+    0 0 0 4px var(--paper-edge),
+    0 7px 0 var(--paper-deep);
+  cursor: pointer;
+  touch-action: manipulation;
+  container-type: size;
+}
+.fp-card {
+  width: 100%;
+  aspect-ratio: 1;
+}
+.fp-card-back {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 18px;
+  background: repeating-linear-gradient(45deg, var(--dodo) 0 12px, var(--dodo-deep) 12px 24px);
+}
+.fp-card.is-got {
+  box-shadow:
+    0 0 0 5px var(--good),
+    0 7px 0 var(--paper-deep);
+}
+.fp-opts {
+  display: flex;
+  gap: 34px;
+  justify-content: center;
+}
+.fp-opt {
+  width: 150px;
+  height: 150px;
+}
+.fp-letter {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  font-family: 'Fredoka', sans-serif;
+  font-weight: 600;
+  font-size: 92px;
+  color: var(--ink);
+}
+.fp-letter.is-hint {
+  color: var(--dodo-deep);
+  text-shadow: 0 0 18px rgba(241, 210, 124, 0.9);
+}
+.fp-row {
+  display: flex;
+  gap: 26px;
+  justify-content: center;
+  margin-bottom: 44px;
+}
+.fp-hide,
+.fp-order,
+.fp-shadow,
+.fp-review {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+.fp-slot {
+  position: relative;
+  width: 160px;
+  height: 160px;
+  border-radius: 34px;
+  background: #eef3e6;
+  display: grid;
+  place-items: center;
+}
+.fp-slot.is-small {
+  width: 128px;
+  height: 128px;
+  background: transparent;
+}
+.fp-slot-art {
+  display: block;
+  width: 86%;
+  height: 86%;
+  container-type: size;
+}
+.fp-slot.is-small > * {
+  width: 100%;
+  height: 100%;
+}
+.fp-slot.is-next {
+  border: 4px dashed var(--ink-faint);
+  background: var(--card);
+}
+.fp-slot.is-next:not(.is-filled) > * {
+  width: 54%;
+  height: 54%;
+}
+.fp-slot.is-next.is-filled {
+  border-style: solid;
+  border-color: var(--good);
+}
+.fp-tree {
+  position: absolute;
+  inset: 0;
+}
+.fp-shade {
+  width: 240px;
+  height: 240px;
+  margin-bottom: 44px;
+  transition: filter 0.6s var(--ease-out);
+  filter: brightness(0) opacity(0.78);
+}
+.fp-shade.is-lit {
+  filter: none;
+}
+.fp-review-friend {
+  width: 220px;
+  height: 220px;
+  margin-bottom: 40px;
+  container-type: size;
+}
+
+/* 分組 */
+.fp-sort {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 40px;
+  width: 100%;
+}
+.fp-boxes {
+  display: flex;
+  gap: 60px;
+}
+.fp-box {
+  appearance: none;
+  border: 0;
+  width: 330px;
+  min-height: 230px;
+  border-radius: 36px;
+  background: #f6efe1;
+  box-shadow:
+    0 0 0 4px #c9b38f,
+    0 9px 0 #b99f78;
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.fp-box.is-red {
+  background: #fbe3dc;
+  box-shadow:
+    0 0 0 4px #d9735e,
+    0 9px 0 #b85b48;
+}
+.fp-box.is-blue {
+  background: #e2edf8;
+  box-shadow:
+    0 0 0 4px #5f8fc4,
+    0 9px 0 #4a76a8;
+}
+.fp-box-sign {
+  width: 76px;
+  height: 76px;
+}
+.fp-box-sign > * {
+  width: 100%;
+  height: 100%;
+}
+.fp-swatch {
+  display: block;
+  border-radius: 50%;
+}
+.fp-swatch.is-red {
+  background: #d9735e;
+}
+.fp-swatch.is-blue {
+  background: #5f8fc4;
+}
+.fp-box-in {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: center;
+}
+.fp-tray {
+  display: flex;
+  gap: 20px;
+  flex-wrap: wrap;
+  justify-content: center;
+  min-height: 130px;
+}
+.fp-tile {
+  width: 124px;
+  height: 124px;
+}
+.fp-tile.is-small {
+  width: 64px;
+  height: 64px;
+  padding: 6px;
+  border-radius: 16px;
+  box-shadow: none;
+}
+.fp-tile.is-red {
+  background: #f3b8a8;
+}
+.fp-tile.is-blue {
+  background: #b5cfea;
+}
+.fp-tile.is-sel {
+  box-shadow:
+    0 0 0 6px var(--butter),
+    0 7px 0 var(--paper-deep);
+  transform: translateY(-6px);
+}
+
+/* 詞的組合 */
+.fp-zh {
+  display: flex;
+  gap: 34px;
+}
+.fp-zh-card {
+  appearance: none;
+  border: 0;
+  width: 220px;
+  padding: 20px 16px 16px;
+  border-radius: 34px;
+  background: var(--card);
+  box-shadow:
+    0 0 0 4px var(--momo),
+    0 8px 0 var(--paper-edge);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.fp-zh-card.is-sel {
+  box-shadow:
+    0 0 0 7px var(--butter),
+    0 8px 0 var(--paper-edge);
+}
+.fp-zh-pic {
+  width: 140px;
+  height: 140px;
+}
+.fp-zh-pic > * {
+  width: 100%;
+  height: 100%;
+}
+.fp-zh-word {
+  font-family: 'Huninn', sans-serif;
+  font-size: 46px;
+  letter-spacing: 0.08em;
+  color: var(--ink);
+}
+.fp-zh-word .is-red {
+  color: #c9493b;
+}
+
+.fp-over {
+  position: relative;
+  display: flex;
+  gap: 50px;
+}
+.fp-over-spark {
+  position: absolute;
+  inset: -80px;
+  pointer-events: none;
+}
+
+@media (max-width: 760px) {
+  .fp-stage {
+    inset: 96px 10px 20px;
+    overflow-y: auto;
+  }
+  .fp-flip,
+  .fp-flip.is-8 {
+    grid-template-columns: repeat(3, 96px);
+    gap: 14px;
+  }
+  .fp-flip.is-8 {
+    grid-template-columns: repeat(4, 78px);
+    gap: 10px;
+  }
+  .fp-opts {
+    gap: 14px;
+  }
+  .fp-opt {
+    width: 100px;
+    height: 100px;
+  }
+  .fp-letter {
+    font-size: 60px;
+  }
+  .fp-row {
+    gap: 10px;
+    flex-wrap: wrap;
+    margin-bottom: 26px;
+  }
+  .fp-slot {
+    width: 96px;
+    height: 96px;
+  }
+  .fp-slot.is-small {
+    width: 64px;
+    height: 64px;
+  }
+  .fp-shade,
+  .fp-review-friend {
+    width: 160px;
+    height: 160px;
+  }
+  .fp-boxes {
+    gap: 14px;
+  }
+  .fp-box {
+    width: 160px;
+    min-height: 160px;
+  }
+  .fp-tile {
+    width: 90px;
+    height: 90px;
+  }
+  .fp-tile.is-small {
+    width: 40px;
+    height: 40px;
+  }
+  .fp-zh {
+    gap: 10px;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+  .fp-zh-card {
+    width: 104px;
+    padding: 12px 6px;
+  }
+  .fp-zh-pic {
+    width: 70px;
+    height: 70px;
+  }
+  .fp-zh-word {
+    font-size: 24px;
+  }
+}
