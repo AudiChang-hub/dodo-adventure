@@ -113,6 +113,28 @@ export const STICKER_ART: ArtDef[] = [
     ['kite', 'Kite!', '風箏'],
     ['soccer-ball', 'Ball!', '球'],
   ]),
+  // T-203 恐龍朋友圖鑑：英文課的代表字裡，恐龍、車子、動物、海裡的、圖庫原本沒有的（每天的新朋友就是今天的代表字，lib/friend-dex.ts）
+  ...A('car', [['automobile', 'Car!', '汽車']]),
+  ...A('animal', [
+    ['cat-face', 'Cat!', '貓'],
+    ['cow-face', 'Cow!', '牛'],
+    ['duck', 'Duck!', '鴨子'],
+    ['frog', 'Frog!', '青蛙'],
+    ['horse', 'Horse!', '馬'],
+    ['hippopotamus', 'Hippo!', '河馬'],
+    ['gorilla', 'Gorilla!', '大猩猩'],
+    ['bear', 'Bear!', '熊'],
+    ['kangaroo', 'Kangaroo!', '袋鼠'],
+    ['mouse-face', 'Mouse!', '老鼠'],
+    ['pig-face', 'Pig!', '豬'],
+    ['otter', 'Otter!', '水獺'],
+    ['ox', 'Ox!', '公牛'],
+  ]),
+  ...A('sea', [
+    ['fish', 'Fish!', '魚'],
+    ['jellyfish', 'Jellyfish!', '水母'],
+  ]),
+  ...A('bug', [['ant', 'Ant!', '螞蟻']]),
 ]
 
 const BY_ID = new Map(STICKER_ART.map((a) => [a.id, a]))

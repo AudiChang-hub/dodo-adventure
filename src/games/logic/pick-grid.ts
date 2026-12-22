@@ -4,25 +4,67 @@ import type { LogicGame } from '../../lib/nav'
 export type PickGroupId = 'count' | 'think' | 'look' | 'talk'
 
 /**
- * 孩子端選單上的遊戲（T-171，家長 2026-12-14：遊戲角「少而精」，照 T-15 檢查點他選得最多、玩得最久的留下；畫畫是首頁另一扇窗）。
- * 迷宮（選最多次、玩最久）、翻翻牌（次多）、積木（一次玩最久）、挖恐龍化石（T-186）。四張大卡排 2×2（./index.tsx 的 LogicPick）。
- * T-179（家長 2026-12-15）：他不愛擲骰子，恐龍賽跑棋從選單拿掉（程式、進度留著）。
- * T-186（家長 2026-12-15 同意，T-181 設計稿點子 B）：加挖恐龍化石。遊戲角最多 4 張（設計稿第四節）。
- * 其他遊戲的程式、進度都還在，只是不放進選單；下面的 PICK_GROUPS、groupLayout 是 T-160 的 16 張分類排法，留著之後要放回來時用。
+ * 遊戲角一次 4 張（T-171「少而精」；家長 2026-12-22 第 8、9 題，T-205）。這是上線時的四張，2×2：
+ * 積木、挖化石、畫路開車、消防車救援。上線兩週後每兩週自動換下最少玩的一張（下面的 nextCorner），所以畫面上看 corner-rota.ts 的 loadCorner()，不是直接用這一份。
+ * T-171、T-179 拿掉的舊遊戲（賽跑棋、串珠珠、拼圖…）程式和進度留著，不放進輪替；下面的 PICK_GROUPS、groupLayout 是 T-160 的 16 張分類排法，留著之後要放回來時用。
  */
-export const CORNER_GAMES = ['maze', 'memory', 'blocks', 'fossil'] as const satisfies readonly LogicGame[]
-export type CornerGame = (typeof CORNER_GAMES)[number]
+export const CORNER_GAMES = ['blocks', 'fossil', 'drive', 'fire'] as const satisfies readonly LogicGame[]
+/** 參加輪替的全部：四張在角落，其他的休息（程式、等級、紀錄都留著，會輪回來） */
+export const CORNER_POOL = [...CORNER_GAMES, 'maze', 'memory'] as const satisfies readonly LogicGame[]
+export type CornerGame = (typeof CORNER_POOL)[number]
+/** 大改版以前就在遊戲角的：輪回來不說 Something new!（只有真的第一次出現的才說） */
+export const CORNER_KNOWN: readonly CornerGame[] = ['maze', 'memory', 'blocks', 'fossil']
+
+/** 每兩週換一張；上線（第一次打開）的兩週內不換 */
+export const ROTA_DAYS = 14
+/** 遊戲角現在的樣子（kv corner.rota） */
+export interface CornerRota {
+  games: CornerGame[]
+  /** 上次換的那一天；第一次是上線那一天 */
+  since: string
+  /** 每一張從哪天開始休息的（上線就休息的沒有，當成休息最久） */
+  rested: Partial<Record<CornerGame, string>>
+}
+const dayNo = (d: string) => Date.parse(`${d}T00:00:00Z`) / 86_400_000
+const inPool = (g: unknown): g is CornerGame => (CORNER_POOL as readonly unknown[]).includes(g)
+
+/** 存檔讀回來：少了、重複了、不認得的補好（永遠剛好四張） */
+export function normalizeRota(raw: unknown, day: string): CornerRota {
+  const r = (raw && typeof raw === 'object' ? raw : {}) as Partial<CornerRota>
+  const since = typeof r.since === 'string' && Number.isFinite(dayNo(r.since)) ? r.since : day
+  const games = [...new Set(Array.isArray(r.games) ? r.games.filter(inPool) : [])]
+  for (const g of CORNER_POOL) if (games.length < CORNER_GAMES.length && !games.includes(g)) games.push(g)
+  return { games: games.slice(0, CORNER_GAMES.length), since, rested: r.rested && typeof r.rested === 'object' ? { ...r.rested } : {} }
+}
+
+/**
+ * 今天要不要換（純函式）：滿兩週就把最近兩週最少玩的那張換下來，換休息最久的上去，放在同一格。釘住的不換。
+ * counts：最近兩週每個遊戲選了幾次（作答紀錄）。一樣少的換排在前面的（通常放比較久）。
+ */
+export function nextCorner(r: CornerRota, day: string, counts: Partial<Record<string, number>>, pin: string | null = null): CornerRota {
+  // 平板的日期往回調過：從今天重新算，不會永遠等不到
+  if (dayNo(day) < dayNo(r.since)) return { ...r, since: day }
+  if (dayNo(day) - dayNo(r.since) < ROTA_DAYS) return r
+  const n = (g: string) => counts[g] ?? 0
+  const down = r.games.filter((g) => g !== pin).reduce((a, g) => (n(g) < n(a) ? g : a))
+  const rest = CORNER_POOL.filter((g) => !r.games.includes(g))
+  const up = rest.reduce((a, g) => ((r.rested[g] ?? '') < (r.rested[a] ?? '') ? g : a))
+  const { [up]: _, ...rested } = r.rested
+  return { games: r.games.map((g) => (g === down ? up : g)), since: day, rested: { ...rested, [down]: day } }
+}
+/** 下次換的日期（家長區顯示） */
+export const nextSwapDay = (r: CornerRota) => new Date((dayNo(r.since) + ROTA_DAYS) * 86_400_000).toISOString().slice(0, 10)
 
 /** 選單上看過哪幾張（T-184 G3，kv）：有新的遊戲放上來，第一次看到時豆豆說 Something new!、手指一下那張 */
 export const CORNER_SEEN_KEY = 'corner.seen'
 
 /**
  * 這次要指哪一張新的（純函式）：seen 是之前看過的；還沒記過（null，這個功能第一次跑）不指，只記下現在的。
- * 一次只指一張（第一張新的），其他新的一樣記成看過。
+ * 一次只指一張（第一張新的），其他新的一樣記成看過。輪回來的（CORNER_KNOWN、看過的）不指。
  */
 export function newCornerGame(seen: readonly string[] | null, games: readonly CornerGame[] = CORNER_GAMES): CornerGame | null {
   if (!seen) return null
-  return games.find((g) => !seen.includes(g)) ?? null
+  return games.find((g) => !seen.includes(g) && !CORNER_KNOWN.includes(g)) ?? null
 }
 
 /**

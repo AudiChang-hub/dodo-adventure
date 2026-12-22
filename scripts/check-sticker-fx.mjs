@@ -1,11 +1,11 @@
 #!/usr/bin/env node
-// 會動的特別貼紙（T-191）在真的 App 裡：平板橫向 1200×786（TCL NXTPAPER 11 Plus），貼紙本的格子（T-201 起貼紙本只有格子，貼貼樂取消）。
-// 寫進一份舊存檔加上新收下的特別貼紙（存檔的 fx: 1），打開貼紙本，檢查：
+// 會動的特別貼紙（T-191）在真的 App 裡：平板橫向 1200×786（TCL NXTPAPER 11 Plus），首頁的朋友格子（T-203 起貼紙格子就在首頁）。
+// 寫進一份舊存檔加上新收下的特別貼紙（存檔的 fx: 1），打開首頁，檢查：
 //   1. 貼紙一張不少，舊的、fx 是壞值的都不會動，特別的才動（恐龍眨眼、車子冒煙、動物跳）。
 //   2. 開了「減少動態」（prefers-reduced-motion）：一個動畫都沒有、煙不出現。
 //   3. 不多遮擋：同一份資料拿掉 fx，每一格的位置大小一模一樣，scripts/overlap/measure.mjs 量到的問題也一樣多。
 // 用法：node scripts/check-sticker-fx.mjs [--shots DIR]
-// 結果最後一行：「共 N 項，不合格 M 項」；不是 0 就以 1 結束（npm run verify 的「特別貼紙在貼紙本裡會動、減少動態不動」）。
+// 結果最後一行：「共 N 項，不合格 M 項」；不是 0 就以 1 結束（npm run verify 的「特別貼紙在首頁的朋友格子裡會動」）。
 import fs from 'node:fs'
 import path from 'node:path'
 import { chromium } from '@playwright/test'
@@ -68,7 +68,7 @@ async function open(browser, { reduce = false, fx = true } = {}) {
       })
       // 每一趟都一樣：上一次看到的最新那張就是現在最新的（不亮「新拿到的」，畫面才比得起來）
       localStorage.setItem('dodo.stickerBook.seen', String(Math.max(...log.map((m) => m.ts))))
-      sessionStorage.setItem('dodo.resume', 'stickers')
+      sessionStorage.setItem('dodo.resume', 'home')
     },
     { log },
   )

@@ -12,6 +12,7 @@
 import { EMOJI } from '../art/emoji.generated'
 import { BOXES, TONES } from './sticker-tones.generated'
 import { fxBody, fxDelay, fxKindOf } from './sticker-fx'
+import { HEADS, STAGE_K, accBadge, eggShell, hatOn, isAcc, palKey, type PalLook } from './pal-look'
 
 // ── 外框形狀（viewBox 0 0 120 120，中心 60,60）──────────────────────
 const C = 60
@@ -286,10 +287,11 @@ export function toSticker(art: string, seed: number, x: number, y: number): [num
  * ghost：蓋著的貼紙（還沒集滿的卡片上那一張）：一樣的外框，紙色、主角只剩淡淡的剪影。
  * fx：會動的特別貼紙（T-191，sticker-fx.ts）。外框、底色、主角擺法都一樣，只是主角多包一層會動的（動畫在 ui/sticker-fx.css）。
  * 沒有 fx 的貼紙畫出來的字串跟 T-191 以前一模一樣（scripts/test-sticker-fx.ts 檢查）。
+ * pal：朋友長大的樣子（T-206，pal-look.ts）：主角縮小、寶寶的蛋殼、大朋友的配件，都疊在外面；沒給就跟以前一模一樣。
  */
-export function stickerSvg(art: string, seed: number, ghost = false, fx = false): string {
+export function stickerSvg(art: string, seed: number, ghost = false, fx = false, pal?: PalLook): string {
   const kind = fx && !ghost ? fxKindOf(art) : null
-  const key = `${art}:${seed}:${ghost ? 1 : 0}${kind ? ':fx' : ''}`
+  const key = `${art}:${seed}:${ghost ? 1 : 0}${kind ? ':fx' : ''}${ghost ? '' : palKey(pal)}`
   const hit = svgCache.get(key)
   if (hit) return hit
   const e = EMOJI[art]
@@ -297,8 +299,15 @@ export function stickerSvg(art: string, seed: number, ghost = false, fx = false)
   const id = `k${(strHash(key) % 1e8).toString(36)}`
   const d = L.shape.d
   const P = subjectPlace(art, seed)
+  const stage = pal && !ghost ? pal.stage : 2
+  const acc = pal && !ghost && stage === 2 && isAcc(pal.acc) ? pal.acc : null
+  const worn = acc && HEADS[art] ? hatOn(art, acc, id) : ''
+  // 戴了帽子的主角縮一點、往下一點，帽子才不會超出貼紙
+  const k = worn ? 0.86 : STAGE_K[stage]
+  const s = k === 1 ? P.s : Math.round(P.s * k * 1000) / 1000
+  const cy = stage === 0 ? P.cy - 4 : worn ? P.cy + 5 : P.cy
   const subject = (filter: string) => {
-    const g = `<g filter="url(#${id}${filter})" transform="translate(${P.cx} ${P.cy}) rotate(${P.rot}) scale(${P.flip ? -P.s : P.s} ${P.s}) translate(${P.ox} ${P.oy})">${kind ? fxBody(art, kind) : e.b}</g>`
+    const g = `<g filter="url(#${id}${filter})" transform="translate(${P.cx} ${cy}) rotate(${P.rot}) scale(${P.flip ? -s : s} ${s}) translate(${P.ox} ${P.oy})">${kind ? fxBody(art, kind) : e.b}${worn}</g>`
     return kind ? `<g class="fx-body">${g}</g>` : g
   }
   const shadow = `<path d="${d}" transform="translate(0 2.6)" fill="rgba(46,42,37,.11)" stroke="rgba(46,42,37,.11)" stroke-width="${EDGE}" stroke-linejoin="round"/>`
@@ -325,7 +334,9 @@ export function stickerSvg(art: string, seed: number, ghost = false, fx = false)
       `</g>` +
       `<path d="${d}" fill="none" stroke="rgba(46,42,37,.07)" stroke-width="1"/>` +
       L.sparkles.map((p) => sparkle(p.x, p.y, p.s)).join('') +
-      subject('o')
+      subject('o') +
+      (stage === 0 ? eggShell(L.shape.dy) : '') +
+      (acc && !worn ? accBadge(acc, id) : '')
   }
   const fxAttr = kind ? ` class="fx fx-${kind}" data-fx="${kind}"` : ''
   const fxStyle = kind ? `;--fx-delay:${fxDelay(seed)}ms` : ''

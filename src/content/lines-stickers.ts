@@ -30,31 +30,13 @@ def('stk.pick.idle.0', 'dodo', 'Take your time. Which one do you like?')
 def('stk.pick.idle.1', 'dodo', 'You can pick one now, or later!')
 def('stk.pick.later', 'dodo', 'Okay! Your sticker will wait for you!')
 
-// ── 敲恐龍蛋（T-184，T-181 設計稿 5-3 S2）：拿到貼紙前先說他這堂做了什麼（lessons/did-line.ts），再請他敲蛋 ──
-// 一律叫 buddy，不念名字（語音是預先產生的）
-const NUM_WORD = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten']
-for (const L of 'ABCDEFGHIJKLMNOPQRSTUVWXYZ') def(`stk.did.en.${L}`, 'dodo', `You traced ${L}, buddy!`)
-for (let n = 1; n <= 10; n++) def(`stk.did.math.${n}`, 'dodo', `You learned number ${NUM_WORD[n]}, buddy!`)
-def('stk.did.zh', 'dodo', 'You read a story, buddy!')
+// ── 敲恐龍蛋（T-184，T-181 設計稿 5-3 S2）：先說一句他做到了，再請他敲蛋 ──
 def('stk.did.any', 'dodo', 'You did it, buddy!')
 def('stk.egg.tap', 'dodo', 'Tap the egg!')
 def('stk.egg.open', 'dodo', 'Ooh! || Pick one!')
 
-// ── 貼紙本（T-132，首頁牆上的貼紙板點進去）──────────────────
-// T-201（家長 2026-12-22：他喜歡舊版）：有貼紙時一進來又是全部貼紙的格子，stk.book.hi、stk.book.all 跟著星星盒放回來；
-// 有新拿到的那一次說 stk.book.new。貼貼樂（T-187 的 stk.play.*、stk.scene.*）家長同一天取消，台詞一起拿掉
-def('stk.book.hi', 'dodo', 'Look! || Your stickers! Tap one!')
-def('stk.book.new', 'dodo', 'Ooh! || A new sticker for you!')
-// 貼紙本裡每一張都點過一次（T-141：點了好多次都一樣）：大家一起跳一下
+// ── 首頁的朋友格子（T-201、T-203，screens/StickerGrid.tsx）：星星盒滿了，大家一起跳一下（T-141、T-143） ──
 def('stk.book.all', 'dodo', 'Hooray! || So many stickers!')
-// 還沒有貼紙時不說「上完課就有」：貼紙是不定時出現的，事先不說（T-87）
-def('stk.book.empty', 'dodo', 'Your stickers will go here!')
-// 空的貼紙本：帶他回去玩（T-135，AI 小男生盲測：點灰貼紙沒回應就走了）。只說「去玩」，不說哪一堂、什麼時候會有
-def('stk.book.go', 'dodo', "Let's go play! Stickers come when you play!")
-// 點灰貼紙、點空白處、點豆豆：輪流說，本子上的三扇門跳一下（T-141：以前是「Tap the house!」叫他點返回鍵，
-// 盲測 c9bb003 看到的是按返回離開、回首頁還要再找門；改成本子上就有門，一步進課）
-def('stk.book.poke.0', 'dodo', "Hmm... || Not yet! Let's go play!")
-def('stk.book.poke.1', 'dodo', "Look! || Pick one! Let's go play!")
 
 // ── 點貼紙念它的英文名字（順便學詞彙）──────────────────────────────
 // 「這是 ___」全站只用一種說法（2026-10-28 單字盤點第 4 章）：This is a | dog! ／ These are | grapes!

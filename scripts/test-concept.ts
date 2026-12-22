@@ -211,7 +211,8 @@ const spread = (game: string, skill: string, dates: string[]) => dates.map((d) =
     // T-174 A2：數學小主題用新熟練挑「最不熟的詞」、決定什麼時候開下一組詞（設計稿第五之二節）；開 6、進度、4 歲的門照舊不讀
     // T-174 A3：下課前亮「今天剛學會的」（lib/just-mastered.ts）只顯示、不決定開放和進度
     // T-174 A3：英文課今天的字母從學校字母裡挑還沒熟練的（設計稿第三節；字母的開放、4 歲的門照舊不讀）
-    ['src/lessons/english/today-plan.ts', 'src/lessons/math/topic-plan.ts', 'src/lib/just-mastered.ts', 'src/screens/parent/ConceptTrial.tsx'],
+    // T-203：家長區「朋友圖鑑」列每位朋友帶來的字母、數字熟練了沒（FriendDex.tsx、friend-dex-rows.ts），只有 Parent.tsx 用，不影響孩子端的開放和進度
+    ['src/lessons/english/today-plan.ts', 'src/lessons/math/topic-plan.ts', 'src/lib/just-mastered.ts', 'src/screens/parent/ConceptTrial.tsx', 'src/screens/parent/FriendDex.tsx', 'src/screens/parent/friend-dex-rows.ts'],
   )
   console.log('ok 12 只有家長區和數學小主題的出題讀新熟練，孩子端的開放和進度照舊')
 }

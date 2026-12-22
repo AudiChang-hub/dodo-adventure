@@ -1,4 +1,4 @@
-// 英文課 A3 新的小圖（T-174 A3）：小石頭上今天的玩法、星星挑戰題的星星、積木框的積木。
+// 英文課 A3 新的小圖（T-174 A3）：小石頭上今天的玩法、積木框的積木。
 // 一律自己畫的 SVG：粗黑線條、圓形凸點，跟遊戲角積木（games/blocks/BrickArt.tsx）同一種樣子（只照著畫，不改遊戲角）。
 import type { Bar } from './today-plan'
 
@@ -6,16 +6,7 @@ export const INK = '#2E2A25'
 /** 積木的顏色（淺一點的底、深一點的邊；紙感螢幕上分得出來）：一條一個顏色 */
 export const BRICK_COLORS = ['#E8735A', '#4F9BD9', '#F2C14E', '#6DBA74', '#B07CC6', '#F29A4A']
 
-/** 星星的記號（不是獎品，是「這題比較難」的記號；跟數學課的星星一樣） */
-export function StarMark({ className = 'en-star-mark' }: { className?: string }) {
-  return (
-    <svg className={className} viewBox="0 0 48 48" aria-hidden="true">
-      <path d="M24 4l5.9 12.6 13.6 1.6-10 9.4 2.6 13.5L24 34.4 11.9 41.1l2.6-13.5-10-9.4 13.6-1.6z" fill="#F2C14E" stroke={INK} strokeWidth={3} strokeLinejoin="round" />
-    </svg>
-  )
-}
-
-export type StoneKind = 'maze' | 'frame' | 'flip' | 'bubbles' | 'feed' | 'cards' | 'star'
+export type StoneKind = 'maze' | 'frame' | 'flip' | 'bubbles' | 'feed' | 'cards'
 
 /** 小石頭上今天的玩法（設計稿 2-4：「玩一玩」那顆畫今天的玩法）。白線、不填滿，石頭亮了以後看得清楚 */
 export function StoneIcon({ kind }: { kind: StoneKind }) {
@@ -44,7 +35,6 @@ export function StoneIcon({ kind }: { kind: StoneKind }) {
         </>
       )}
       {kind === 'feed' && <path d="M5 16c3-8 19-8 22 0-3 8-19 8-22 0zM5 16h22" {...st} />}
-      {kind === 'star' && <path d="M16 4l3.5 7.6 8.2 1-6 5.6 1.6 8.1L16 22.3l-7.3 4 1.6-8.1-6-5.6 8.2-1z" {...st} />}
     </svg>
   )
 }

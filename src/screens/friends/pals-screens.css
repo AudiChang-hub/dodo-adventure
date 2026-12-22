@@ -1,0 +1,402 @@
+/* 朋友會長大的畫面（T-206）：長大、餵、洗、床邊小角落、睡覺的地方。
+   以 1200×786 橫向為準；平常靜止，點了才動；觸控 ≥ 90px */
+
+/* ── 長大 ─────────────────────────────────────────── */
+.gu {
+  background: radial-gradient(70% 70% at 50% 42%, #fbeec6 0%, #f7efdd 45%, var(--paper) 100%);
+}
+.gu-friend {
+  appearance: none;
+  border: 0;
+  background: none;
+  padding: 0;
+  position: absolute;
+  left: 50%;
+  top: 112px;
+  width: 400px;
+  height: 400px;
+  margin-left: -200px;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.gu-art {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.gu-spark {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.gu-shell {
+  position: absolute;
+  bottom: 56px;
+  width: 96px;
+  height: 104px;
+  background: #fbf3e2;
+  border: 5px solid #d9c8a6;
+  pointer-events: none;
+}
+.gu-shell.is-l {
+  left: 104px;
+  border-radius: 10px 6px 0 90px;
+}
+.gu-shell.is-r {
+  right: 104px;
+  border-radius: 6px 10px 90px 0;
+}
+.gu-accs {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 60px;
+  display: flex;
+  justify-content: center;
+  gap: 22px;
+}
+.gu-acc {
+  appearance: none;
+  border: 0;
+  width: 116px;
+  height: 116px;
+  padding: 20px;
+  border-radius: 32px;
+  background: var(--card);
+  box-shadow:
+    0 0 0 4px var(--paper-edge),
+    0 8px 0 var(--paper-deep);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.gu-acc[data-on] {
+  box-shadow:
+    0 0 0 6px var(--dodo-deep),
+    0 8px 0 var(--paper-deep);
+}
+
+/* ── 照顧 ─────────────────────────────────────────── */
+.care {
+  background:
+    radial-gradient(90% 60% at 50% 20%, #fbf3df 0%, transparent 70%),
+    var(--paper);
+}
+.care-pal {
+  position: absolute;
+  left: 50%;
+  top: 120px;
+  width: 360px;
+  height: 360px;
+  margin-left: -180px;
+  touch-action: none;
+}
+.care-pal-art {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.care-face {
+  position: absolute;
+  right: -74px;
+  top: 6px;
+  width: 116px;
+  height: 116px;
+  padding: 18px;
+  border-radius: 50% 50% 50% 14px;
+  background: #fbf8f2;
+  box-shadow: 0 0 0 4px var(--paper-edge);
+}
+.care-table {
+  position: absolute;
+  left: 60px;
+  right: 60px;
+  bottom: 44px;
+  height: 176px;
+  padding: 0 30px;
+  display: flex;
+  align-items: center;
+  justify-content: space-around;
+  border-radius: 40px;
+  background: #e2c49a;
+  box-shadow:
+    0 0 0 4px #b98f5f,
+    0 12px 0 #a67c52;
+}
+.care-plate {
+  appearance: none;
+  border: 0;
+  position: relative;
+  width: 136px;
+  height: 136px;
+  padding: 26px;
+  border-radius: 50%;
+  background: #fbf8f2;
+  box-shadow:
+    inset 0 0 0 9px #efe7d7,
+    0 4px 0 rgba(90, 62, 34, 0.35);
+  cursor: grab;
+  touch-action: none;
+}
+.care-food {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.care-pal.is-wash {
+  top: 150px;
+  width: 440px;
+  height: 440px;
+  margin-left: -220px;
+}
+.care-bub {
+  position: absolute;
+  aspect-ratio: 1;
+  transform: translate(-50%, -50%);
+  margin: -5% 0 0 -5%;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.85);
+  box-shadow: 0 0 0 1px rgba(46, 42, 37, 0.1);
+  pointer-events: none;
+}
+.care-rain {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.care-rain i {
+  position: absolute;
+  top: 0;
+  width: 9px;
+  height: 30px;
+  border-radius: 9px;
+  background: #9dc3e6;
+}
+.care-shower {
+  appearance: none;
+  border: 0;
+  position: absolute;
+  right: 90px;
+  bottom: 90px;
+  width: 168px;
+  height: 168px;
+  padding: 30px;
+  border-radius: 46px;
+  background: var(--card);
+  box-shadow:
+    0 0 0 5px var(--momo),
+    0 10px 0 var(--paper-edge);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.care-shower[data-ready] {
+  box-shadow:
+    0 0 0 9px var(--butter),
+    0 10px 0 var(--paper-edge);
+}
+
+/* ── 睡覺的地方 ───────────────────────────────────── */
+.nap {
+  position: relative;
+  display: block;
+  width: 300px;
+  aspect-ratio: 240 / 180;
+}
+.nap-back,
+.nap-front {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.nap-pal {
+  position: absolute;
+  left: 27%;
+  top: 6%;
+  width: 46%;
+  aspect-ratio: 1;
+}
+.nap.is-basket .nap-pal {
+  top: 2%;
+}
+.nap-quilt {
+  position: absolute;
+  left: 22%;
+  top: 50%;
+  width: 56%;
+  height: 32%;
+}
+.nap.is-basket .nap-quilt {
+  left: 26%;
+  width: 48%;
+  top: 46%;
+  height: 26%;
+}
+.nap-lamp {
+  position: absolute;
+  left: -13%;
+  top: 34%;
+  width: 20%;
+  height: 46%;
+}
+.nap-toy {
+  position: absolute;
+  right: -12%;
+  bottom: 10%;
+  width: 21%;
+  aspect-ratio: 1;
+}
+
+/* 床邊小角落：左邊房間、右邊選 */
+.cp {
+  position: absolute;
+  inset: 130px 60px 60px;
+  display: grid;
+  grid-template-columns: 1.1fr 1fr;
+  gap: 40px;
+  align-items: center;
+}
+.cp-room {
+  height: 100%;
+  border-radius: 48px;
+  background: linear-gradient(#56617f 0 72%, #6f5a49 72%);
+  box-shadow:
+    0 0 0 5px var(--paper-edge),
+    0 12px 0 var(--paper-deep);
+  display: grid;
+  grid-template-columns: 100%;
+  place-items: center;
+  pointer-events: none;
+}
+.cp-room .nap {
+  width: 66%;
+}
+.cp-side {
+  display: flex;
+  flex-direction: column;
+  gap: 34px;
+}
+.cp-parts {
+  display: flex;
+  gap: 20px;
+}
+.cp-part,
+.cp-opt {
+  appearance: none;
+  border: 0;
+  background: var(--card);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.cp-part {
+  width: 98px;
+  height: 98px;
+  padding: 18px;
+  border-radius: 28px;
+  box-shadow: 0 0 0 4px var(--paper-edge);
+}
+.cp-part[data-on] {
+  box-shadow: 0 0 0 6px var(--dodo-deep);
+}
+.cp-opts {
+  display: grid;
+  grid-template-columns: repeat(2, 178px);
+  gap: 24px;
+}
+.cp-opt {
+  width: 178px;
+  height: 150px;
+  padding: 22px;
+  border-radius: 36px;
+  box-shadow:
+    0 0 0 4px var(--paper-edge),
+    0 8px 0 var(--paper-deep);
+}
+.cp-opt[data-on] {
+  box-shadow:
+    0 0 0 6px var(--dodo-deep),
+    0 8px 0 var(--paper-deep);
+}
+
+@media (max-width: 760px) {
+  .gu-friend {
+    width: 280px;
+    height: 280px;
+    margin-left: -140px;
+  }
+  .gu-shell {
+    display: none;
+  }
+  .gu-accs {
+    flex-wrap: wrap;
+    padding: 0 20px;
+    bottom: 130px;
+    gap: 14px;
+  }
+  .gu-acc {
+    width: 92px;
+    height: 92px;
+    padding: 16px;
+  }
+  .care-pal,
+  .care-pal.is-wash {
+    top: 150px;
+    width: 230px;
+    height: 230px;
+    margin-left: -115px;
+  }
+  .care-face {
+    right: -46px;
+    top: -30px;
+    width: 84px;
+    height: 84px;
+    padding: 14px;
+  }
+  .care-table {
+    left: 14px;
+    right: 14px;
+    height: auto;
+    padding: 18px 8px;
+    flex-wrap: wrap;
+    gap: 14px;
+  }
+  .care-plate {
+    width: 96px;
+    height: 96px;
+    padding: 18px;
+  }
+  .care-shower {
+    right: 50%;
+    margin-right: -60px;
+    width: 120px;
+    height: 120px;
+    padding: 22px;
+  }
+  .cp {
+    inset: 120px 14px 20px;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: 260px auto;
+    gap: 22px;
+    overflow-y: auto;
+  }
+  .cp-parts {
+    justify-content: center;
+    gap: 10px;
+  }
+  .cp-part {
+    width: 78px;
+    height: 78px;
+    padding: 14px;
+  }
+  .cp-opts {
+    grid-template-columns: repeat(2, 140px);
+    justify-content: center;
+    gap: 14px;
+  }
+  .cp-opt {
+    width: 140px;
+    height: 110px;
+  }
+}

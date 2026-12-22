@@ -13,19 +13,13 @@ import { DUR, EASE } from '../../ui/motion'
 import type { Mood } from '../../art/Dino'
 import { leaveLesson } from '../LessonScreen'
 import type { LessonProps } from '../types'
-import { firmSaved, hasStar, openLesson, partDone, PARTS, skipStar, type CompareAsk, type Lesson } from './plan'
-import { pickStarDay } from '../star-day'
-import { openToy, type ToyChoice, type ToyPlan } from '../toy/plan'
-import { ToyAsk } from '../toy/ToyAsk'
-import { ToyLine, lineCount } from '../toy/ToyLine'
-import { askTip, lineTip } from '../toy/coplay'
+import { firmSaved, openLesson, partDone, PARTS, type CompareAsk, type Lesson } from './plan'
 import { Fade, useLive, type PartCtx } from './kit'
 import { loadFormats } from '../formats'
 import { CountPart } from './Count'
 import { GivePart } from './Give'
 import { WritePart } from './Write'
-import { GamePart, fewer, playKinds } from './Game'
-import { StarPart } from './Star'
+import { GamePart, playKinds } from './Game'
 import { HopPart, StackPart } from './MakeCount'
 import { pickTopic, type TopicQ } from './topic-plan'
 import { justMastered, masteredNow } from '../../lib/just-mastered'
@@ -41,7 +35,7 @@ import { getTodayWorld } from '../../lib/today-world'
 import { Scene } from '../../art/storybook/scenes'
 import './math.css'
 
-const PART_VIEW = { count: CountPart, star: StarPart, write: WritePart }
+const PART_VIEW = { count: CountPart, write: WritePart }
 /** 開場「玩著數數」今天的玩法（T-147，warmup.ts）的陪玩小字 */
 const WARM_HINT: Record<WarmPlay, (n: number) => string> = {
   hop: (n) => `請他點青蛙，一下跳一片荷葉，一起數到 ${n}`,
@@ -101,7 +95,6 @@ const HINT: Record<(typeof PARTS)[number] | 'open', (n: number) => string> = {
   count: (n) => (n === 1 ? '請他點一下畫面上那個東西，一起說「one」' : `請他一個一個點，邊點邊一起數到 ${n}；數完波波問 How many?，等他自己點數字，不用幫他說`),
   make: () => '請他把東西拖到波波那裡，拿夠了按綠色勾勾',
   game: () => gameHint(['compare', 'find']),
-  star: () => '比較難的一題，答錯沒關係（不算進度）；請他慢慢看，跟他一起數或一起找',
   write: () => '請他從綠點開始，沿著發亮的路描到星星',
 }
 
@@ -119,13 +112,13 @@ function Dots({ n }: { n: number }) {
 /**
  * 數學課（波波帶，約 4.5～5 分鐘）：開場「Today's number is three!」→ 玩著數數（動作、手指、找找看每天輪一種，warmup.ts）→ 數數 1 回合、數完問 How many?
  * → 玩一玩（數字 1 題＋今天的小主題 1 題：比一比、位置、大小長短高矮、形狀輪流，topic-plan.ts）→ 做出來（拿給波波、小火車、種花、積木蓋 N 層、賽跑棋走 N 步輪流）
- * → 星星挑戰題（答錯不算；T-197 起隔天一次，../star-day.ts，沒有的那天做出來直接接寫數字）→ 寫數字（描兩次，不縮）。T-174 A2 新骨架，設計稿第五節、第五之二節
- * → 下課（onDone，LessonScreen 放下課畫面、不定時給貼紙；下課畫面右上角給大人一句在家可以做的事，C1）。
+ * → 寫數字（描兩次，不縮）。T-174 A2 新骨架，設計稿第五節、第五之二節
+ * → 上完（onDone，LessonScreen 接著回今天的新朋友；最後右上角給大人一句在家可以做的事，C1）。
  * T-147 遊戲為主：家長 2026-11-14 不做童謠，開場改成三種玩著數數（主 repo docs/T-149-熱門幼兒App參考.md 第 3 節 M1～M3、C1）。
  * 進度（一天一個新數字、同一天再進來複習、錯很多隔天重上）在 ./plan.ts。
  * 每一段原地淡入淡出（不縮放、沒有整頁的段落卡片）；右上角一直掛著「今天的數字」。中途離開，同一天再進來從下一段接著上。
  */
-export function MathLesson({ onDone }: LessonProps) {
+export function MathLesson({ onDone, friend }: LessonProps) {
   const [lesson, setLesson] = useState<Lesson | null>(null)
   const [play, setPlay] = useState<GivePlay>('give')
   const [warm, setWarm] = useState<WarmPlay>('hop')
@@ -140,15 +133,6 @@ export function MathLesson({ onDone }: LessonProps) {
   const [topic, setTopic] = useState<TopicQ | null>(null)
   /** 上課前已經熟練的數量、數字（T-174 A3 小驚喜：下課前亮剛學會的那一個） */
   const known = useRef<Set<string> | null>(null)
-  /** 這一堂有沒有星星挑戰題（T-197：隔天一次，../star-day.ts） */
-  const star = useRef(true)
-  /**
-   * 去拿你的恐龍來（T-194，../toy/plan.ts）：今天第一堂從頭上的課，開場說今天的數字以前先請他拿玩具（asking）；
-   * 玩一玩前面多一段把玩具排在平板前面數（toyDone 以前），玩一玩少一題
-   */
-  const [toy, setToy] = useState<ToyPlan | null>(null)
-  const [asking, setAsking] = useState(false)
-  const [toyDone, setToyDone] = useState(false)
   /** 下課時亮的數字（今天剛學會的）；null 是照舊亮今天的數字 */
   const [knowN, setKnowN] = useState<number | null>(null)
   /** -1 是開場；PARTS.length 是下課 */
@@ -177,11 +161,7 @@ export function MathLesson({ onDone }: LessonProps) {
       const ask = await pickCompareAsk()
       const tq = await pickTopic(ask).catch(() => null)
       known.current = await masteredNow('math', ['qty:', 'num:'])
-      star.current = hasStar(l, await pickStarDay('math'))
-      const tp = await openToy('math', l.part === 0)
       if (!live.current) return
-      setToy(tp)
-      setAsking(tp.ask)
       setTopic(tq)
       setBaseSet(base)
       setCmpAsk(ask)
@@ -195,10 +175,7 @@ export function MathLesson({ onDone }: LessonProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  const go = (to: number) => {
-    // 沒有挑戰題的那一堂（T-197）：跳過 star，記成做完了（同一天回來不會停在那裡）
-    const p = skipStar(to, star.current)
-    if (p !== to) void partDone(to, 0, 0)
+  const go = (p: number) => {
     partRef.current = p
     setPart(p)
   }
@@ -207,8 +184,7 @@ export function MathLesson({ onDone }: LessonProps) {
   // 只說一句（T-108：以前複習、混合複習還先說 Let's practice again! 等等，輪到孩子之前話太多）；
   // 開場時點大數字：停掉語音、直接開始（三歲等不及）
   useEffect(() => {
-    // 先請他拿玩具（T-194）：點了「拿來了」或畫面上的恐龍才開場
-    if (!lesson || asking) return
+    if (!lesson) return
     const ok = flow.begin(live)
     const at = performance.now()
     let went = false
@@ -235,7 +211,7 @@ export function MathLesson({ onDone }: LessonProps) {
       sfx.pop()
       // 先叫自己的名字 Hi! I'm Bobo!（T-137）；同一串念，開場時點大數字照舊整串停掉（T-108）。點波波重說的只有今天的數字
       // T-174 A3：今天的數字之後預告今天做出來的玩法（Today: blocks!），每天一樣的順序、知道今天玩什麼
-      await say('hi.bobo', `ma.today.${lesson.n}`, `ma.preview.${play}`)
+      await say('hi.bobo', `ma.today.${lesson.n}`, ...(friend ? ['pal.help.count'] : []), `ma.preview.${play}`)
       // 開場中點波波會從頭再說一次：等這一次說完才往下，不要被「Let's count!」切掉
       const replayed = async () => {
         while (live.current && replay.current) {
@@ -264,7 +240,7 @@ export function MathLesson({ onDone }: LessonProps) {
       skipOpen.current = null
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [lesson, asking])
+  }, [lesson])
 
   const finish = async () => {
     skipOpen.current = null
@@ -302,7 +278,7 @@ export function MathLesson({ onDone }: LessonProps) {
       const p = partRef.current
       if (p < 0 || p >= PARTS.length) return
       void partDone(p, asked, missed)
-      if (skipStar(p + 1, star.current) >= PARTS.length) void finish()
+      if (p + 1 >= PARTS.length) void finish()
       // 這一段做完：停在做完的樣子，等孩子點「下一步」才換下一段（T-118，家長：每一段都要自己點下一步）。進度已經記下了
       else
         void nextStep({ cue: opts?.cue }).then((ok) => {
@@ -319,15 +295,6 @@ export function MathLesson({ onDone }: LessonProps) {
   const View = name === 'make' ? GIVE_VIEW[play] : name && name !== 'warm' && name !== 'game' ? PART_VIEW[name] : null
   const opening = part < 0
   const over = part >= PARTS.length
-  const asked = opening && asking && !!toy
-  /** 玩一玩前面用玩具排一排的那一段（T-194） */
-  const toyNow = name === 'game' && !!toy?.active && !toy.done && !toyDone
-  const toyChoice: ToyChoice = toy?.choice ?? 'dino'
-  /** 排好了：照舊停住等「下一步」，點了才開始玩一玩 */
-  const toyLined = () =>
-    void nextStep().then((ok) => {
-      if (ok && live.current) setToyDone(true)
-    })
   return (
     <Shell
       station="math"
@@ -339,20 +306,16 @@ export function MathLesson({ onDone }: LessonProps) {
       hintText={
         pending
           ? NEXT_HINT
-          : asked
-            ? askTip(toy!.kind)
-            : toyNow
-              ? lineTip(toy!.kind, lineCount(lesson.n), toyChoice)
-              : name === 'make'
+          : name === 'make'
             ? GIVE_HINT[play](lesson.n)
             : name === 'warm'
               ? WARM_HINT[warm](lesson.n)
               : name === 'game'
-                ? gameHint(fewer(playKinds(gameKinds(lesson.max >= 3, today4.sub ? gameSet : null, baseSet), topic), !!toy?.active), topic)
+                ? gameHint(playKinds(gameKinds(lesson.max >= 3, today4.sub ? gameSet : null, baseSet), topic), topic)
                 : HINT[name ?? 'open'](lesson.n)
       }
     >
-      <div className={`ma-lesson ma-${name ?? (over ? 'over' : 'open')}`} data-lesson-part={name ?? (over ? 'over' : 'open')} data-give-play={play} data-warm-play={warm} data-topic-kind={topic?.kind} data-toy={asked ? 'ask' : toyNow ? 'line' : undefined}>
+      <div className={`ma-lesson ma-${name ?? (over ? 'over' : 'open')}`} data-lesson-part={name ?? (over ? 'over' : 'open')} data-give-play={play} data-warm-play={warm} data-topic-kind={topic?.kind}>
         <WorldBackdrop />
         {/* 右上角：今天的數字（開場在正中間，開始上課就掛到這裡；數到最後一個、寫好一次就跳一下） */}
         <AnimatePresence>
@@ -365,29 +328,15 @@ export function MathLesson({ onDone }: LessonProps) {
             </motion.div>
           )}
         </AnimatePresence>
-        <Fade id={asked ? 'toy-ask' : toyNow ? 'toy-line' : (name ?? (over ? 'over' : 'open'))}>
-          {asked ? (
-            <ToyAsk
-              subject="math"
-              host="bobo"
-              kind={toy!.kind}
-              demo={toy!.demo}
-              onDone={(c) => {
-                if (!live.current) return
-                setToy((x) => (x ? { ...x, choice: c } : x))
-                setAsking(false)
-              }}
-            />
-          ) : toyNow ? (
-            <ToyLine ctx={ctx} kind={toy!.kind} choice={toyChoice} demo={toy!.lineDemo} onDone={toyLined} />
-          ) : name === 'warm' ? (
+        <Fade id={name ?? (over ? 'over' : 'open')}>
+          {name === 'warm' ? (
             warm === 'path' ? (
               <PathPart ctx={ctx} />
             ) : (
               <WarmPart ctx={ctx} play={warm} />
             )
           ) : name === 'game' ? (
-            <GamePart ctx={ctx} today4={today4} set={gameSet} base={baseSet} ask={cmpAsk} topic={topic} few={!!toy?.active} />
+            <GamePart ctx={ctx} today4={today4} set={gameSet} base={baseSet} ask={cmpAsk} topic={topic} />
           ) : View ? (
             <View ctx={ctx} />
           ) : (
@@ -412,7 +361,6 @@ export function MathLesson({ onDone }: LessonProps) {
 /**
  * 下課畫面給大人的一句「今天在家可以做的事」（C1，主 repo docs/T-149-熱門幼兒App參考.md）：右上角、跟陪玩小字同一種樣子，
  * 疊在下課畫面（LessonScreen 的遮罩）上面、挑貼紙的畫面下面（挑貼紙有自己的陪玩小字）。不念、不能點。
- * 放在數學課自己這裡，不改三堂課共用的 LessonBye.tsx。
  */
 function HomeTip({ n }: { n: number }) {
   const [tip] = useState(() => homeTip(n))

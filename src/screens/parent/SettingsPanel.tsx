@@ -11,6 +11,9 @@ import { ChildNameCard } from './ChildNameCard'
 import { ResetCard } from './ResetCard'
 import { useUnlockToday } from '../../lib/play-gate'
 import { ZhBookCard } from './ZhBookCard'
+import { loadCorner, loadPin, savePin } from '../../games/logic/corner-rota'
+import { nextSwapDay, type CornerGame, type CornerRota } from '../../games/logic/pick-grid'
+import { LOGIC_GAME_NAME } from '../../games/logic/report'
 
 function Field({ label, hint, children }: { label: string; hint?: string; children: React.ReactNode }) {
   return (
@@ -102,8 +105,8 @@ function VersionCard() {
 }
 
 /**
- * 首頁的遊戲角（畫畫和邏輯遊戲，T-152）：上完今天的三堂課才開（預設，家長 2026-11-19 決定，T-170），或一直開著。
- * 上完才開的時候多一個「今天先打開」：只算今天，隔天自動恢復（lib/play-gate.ts 的 home.unlockToday）。
+ * 首頁的遊戲角（畫畫和邏輯遊戲，T-152）：認識完今天的新朋友才開（預設，家長 2026-12-22，T-203），或一直開著。
+ * 認識完才開的時候多一個「今天先打開」：只算今天，隔天自動恢復（lib/play-gate.ts 的 home.unlockToday）。
  */
 function PlayCornerField({ freePlay, onChange }: { freePlay: Settings['freePlay']; onChange: (v: Settings['freePlay']) => void }) {
   const [today, setToday] = useUnlockToday()
@@ -111,14 +114,14 @@ function PlayCornerField({ freePlay, onChange }: { freePlay: Settings['freePlay'
     <Field
       label="畫畫和邏輯遊戲"
       hint={
-        freePlay === 'after'
-          ? '首頁的遊戲角上面有三盞門燈，上完一堂亮一盞，三堂都上完窗簾就拉開。中文課要大人一起念；沒辦法陪的日子，可以今天先打開。'
-          : '首頁的遊戲角隨時都能進去；門燈照樣會顯示今天上了哪幾堂課。'
+        freePlay !== 'after'
+          ? '首頁的遊戲角隨時都能進去。'
+          : '認識完今天的新朋友（英文、數字兩段都做完）窗簾就拉開。和大人一起讀中文不算在裡面；要先讓他玩的日子，可以今天先打開。'
       }
     >
       <select value={freePlay} onChange={(e) => onChange(e.target.value as Settings['freePlay'])} data-setting="freePlay">
         <option value="always">一直開著</option>
-        <option value="after">上完今天的三堂課才開（預設）</option>
+        <option value="after">認識完今天的新朋友才開（預設）</option>
       </select>
       {freePlay === 'after' &&
         (today ? (
@@ -133,6 +136,43 @@ function PlayCornerField({ freePlay, onChange }: { freePlay: Settings['freePlay'
             今天先打開
           </button>
         ))}
+    </Field>
+  )
+}
+
+/** 遊戲角的四個遊戲每兩週自動換一個（T-205，家長 2026-12-22 第 8、12 題）：這裡可以釘住一個，不會被換掉。只存在這台平板 */
+function CornerPinField() {
+  const [rota, setRota] = useState<CornerRota | null>(null)
+  const [pin, setPin] = useState<CornerGame | null>(null)
+  useEffect(() => {
+    let on = true
+    void Promise.all([loadCorner(), loadPin()])
+      .then(([r, p]) => {
+        if (!on) return
+        setRota(r)
+        setPin(p)
+      })
+      .catch(() => {})
+    return () => {
+      on = false
+    }
+  }, [])
+  if (!rota) return null
+  const choose = (g: CornerGame | null) => {
+    setPin(g)
+    void savePin(g)
+  }
+  const [, m, d] = nextSwapDay(rota).split('-')
+  return (
+    <Field label="遊戲角釘住一個" hint={`遊戲角一次四個遊戲，每兩週自動把最少玩的那個換下來休息，之後會輪回來。下次換：${Number(m)}/${Number(d)}。釘住的不會被換掉。只存在這台平板。`}>
+      <select value={pin ?? ''} onChange={(e) => choose((e.target.value || null) as CornerGame | null)} data-setting="cornerPin">
+        <option value="">都可以換（預設）</option>
+        {[...new Set([...rota.games, ...(pin ? [pin] : [])])].map((g) => (
+          <option key={g} value={g}>
+            {LOGIC_GAME_NAME[`logic-${g}`] ?? g}
+          </option>
+        ))}
+      </select>
     </Field>
   )
 }
@@ -214,6 +254,7 @@ export function SettingsPanel({ onChanged }: { onChanged: () => void }) {
           </select>
         </Field>
         <PlayCornerField freePlay={s.freePlay} onChange={(v) => set({ freePlay: v })} />
+        <CornerPinField />
         <Field
           label="單字中文提示"
           hint="教學卡教一個英文單字時，接著用中文說一次，再用英文說一次，例如「Apple → 蘋果 → Apple」，字幕也會顯示中文。孩子學會這個字以後就只說英文；在「單字清單」勾了「他不認得」的字，會重新帶回中文。其他語音都是英文。"

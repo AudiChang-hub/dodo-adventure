@@ -4,6 +4,7 @@ import { HomeIcon } from '../Shell'
 import { Hand } from '../Demo'
 import { say, sfx } from '../../lib/audio'
 import { LEAVE_TAP, useTaps } from '../../ui/tap'
+import { roundEnd } from '../kit/round-end'
 
 /** 停在作品上：說完以後多久沒選，豆豆再說一次（只再說一次，不一直唸） */
 const AGAIN_MS = 9000
@@ -55,6 +56,7 @@ export function DoneChoices({ again, againArt, againLabel, line, home, poke }: {
   }
   useEffect(() => {
     alive.current = true
+    roundEnd()
     void tell()
     return () => {
       alive.current = false

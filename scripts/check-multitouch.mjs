@@ -13,8 +13,7 @@
 // 也量：捏合之後畫面有沒有被縮放（visualViewport.scale）。
 //
 // 每個畫面都做 6 種（3 指同按、手掌、4 指一起滑、系統接走、單指點的對照、畫面中間 5 指亂按）；
-// 數學課、迷宮、玩完回首頁鍵、貼紙本（返回鍵、小房子各種寫法的代表）做全部。貼紙本先寫進 6 張貼紙（T-201）。--full：每個畫面都做全部。
-// 英文課、數學課用 localStorage 的 dodo:toy=off 走原本的開場；請他去拿玩具的開場（T-194）另外是「英文課拿玩具」「數學課拿玩具」兩項（T-198）。
+// 首頁、認識數字段、朋友卡、迷宮、玩完回首頁鍵（返回鍵、小房子各種寫法的代表）做全部。先寫進 6 位朋友（T-201、T-203）。--full：每個畫面都做全部。
 //
 // 用法：node scripts/check-multitouch.mjs [--full] [--only 畫面名,…] [--verbose]
 // 結果最後一行：「共 N 項（對照組 …，沒回去 K 項），跳出去 M 項」；M、K 有一個不是 0 就以 1 結束（npm run verify 的「多指不跳出去」）。
@@ -35,16 +34,19 @@ const base = `${vite.origin}/dodo-adventure/`
 // ── 畫面 ────────────────────────────────────────────────
 // route：怎麼進去；enter：進去之後還要點什麼（積木要先選自由蓋／照圖蓋）；
 // sig：「還在這裡」的樣子（路由＋遊戲自己的那一層），往上跳了就會變
-/** 不請他去拿玩具，照原本的開場走（src/lessons/toy/plan.ts 的 toyOff） */
-const TOY_OFF = { 'dodo:toy': 'off' }
 const SCREENS = [
-  { name: '首頁', route: { name: 'home' } },
-  // 英文課、數學課：原本的開場（localStorage 的 dodo:toy=off，T-198）；拿玩具的開場另外各一項（T-194，每次都開新的分頁，當天第一堂才會請）
-  { name: '英文課', route: { name: 'lesson', subject: 'english' }, local: TOY_OFF, lesson: '.en-lesson' },
-  { name: '英文課拿玩具', route: { name: 'lesson', subject: 'english' }, toy: true },
+  // 首頁：先寫進 6 位朋友，一打開就是格子（T-201、T-203）；沒有返回鍵，只做不碰返回鍵的
+  { name: '首頁', route: { name: 'home' }, all: true, wait: '.sb-grid .sb-item' },
+  // 認識新朋友：今天的朋友走到英文段、數字段、印章（T-203）；上一層是首頁
+  { name: '認識英文段', route: { name: 'friend' }, seg: 'en', wait: '.fm .en-lesson' },
+  { name: '認識數字段', route: { name: 'friend' }, seg: 'math', wait: '.fm .ma-lesson', all: true },
+  { name: '認識印章', route: { name: 'friend' }, seg: 'stamp', wait: '.fm-stamp' },
+  { name: '朋友卡', route: { name: 'friend-card', key: 'mt-5' }, wait: '.fc-game', all: true },
+  { name: '朋友小遊戲', route: { name: 'friend-play', key: 'mt-5', game: 'flip' }, wait: '.fp-card' },
+  { name: '和大人一起讀', route: { name: 'lesson', subject: 'chinese', via: 'mt-5' } },
+  { name: '英文課', route: { name: 'lesson', subject: 'english' }, wait: '.en-lesson' },
   { name: '中文課', route: { name: 'lesson', subject: 'chinese' } },
-  { name: '數學課', route: { name: 'lesson', subject: 'math' }, all: true, local: TOY_OFF, lesson: '.ma-lesson' },
-  { name: '數學課拿玩具', route: { name: 'lesson', subject: 'math' }, toy: true },
+  { name: '數學課', route: { name: 'lesson', subject: 'math' }, wait: '.ma-lesson' },
   { name: '遊戲角選單', route: { name: 'logic' } },
   { name: '迷宮', route: { name: 'logic-play', game: 'maze' }, all: true },
   { name: '翻翻牌', route: { name: 'logic-play', game: 'memory' } },
@@ -55,11 +57,15 @@ const SCREENS = [
   // 遊戲玩完的「再蓋一個／回首頁」：多指碰到的是小房子（回首頁鍵），不是返回鍵
   { name: '玩完回首頁鍵', route: { name: 'logic-play', game: 'blocks' }, pick: 'free', topple: true, rest: true, key: 'home', all: true },
   { name: '挖化石', route: { name: 'logic-play', game: 'fossil' } },
+  // T-205、T-206：新遊戲、照顧朋友、晚安
+  { name: '畫路開車', route: { name: 'logic-play', game: 'drive' }, wait: '.drv-card', all: true },
+  { name: '消防車', route: { name: 'logic-play', game: 'fire' }, wait: '.fr-truck-btn' },
+  { name: '請朋友吃飯', route: { name: 'friend-care', key: 'mt-5', care: 'feed' }, wait: '.care-plate' },
+  { name: '幫朋友洗澡', route: { name: 'friend-care', key: 'mt-5', care: 'wash' }, wait: '.care-shower' },
+  { name: '床邊小角落', route: { name: 'friend-care', key: 'mt-5', care: 'corner' }, wait: '.cp-opt' },
   { name: '畫畫選紙', route: { name: 'draw' } },
   { name: '自由畫畫', route: { name: 'play', game: 'd-free', station: 'draw' } },
   { name: '著色本', route: { name: 'coloring' } },
-  // 貼紙本：先寫進 6 張貼紙，一進來是格子（T-201；貼貼樂取消了，原本由它代表的「做全部」改由貼紙本做）
-  { name: '貼紙本', route: { name: 'stickers' }, stickers: true, all: true, wait: '.sb-grid .sb-item' },
 ].filter((s) => !only || only.includes(s.name))
 
 const browser = await chromium.launch({ channel: 'chromium' })
@@ -70,31 +76,31 @@ const note = (screen, op, ok, why, info = false, setup = false) => {
   if (verbose || !ok || info) console.log(`${info ? '說明' : setup ? '出錯' : !ok ? (tap ? '不回' : '跳出') : tap ? '回去' : '留住'}  ${screen}｜${op}${why ? '：' + why : ''}`)
 }
 
-/** 開一個乾淨的分頁：遊戲角一直開著、不限時；local 是先寫好的 localStorage */
-/** 貼紙本用的 6 張貼紙（舊 → 新，跟 lib/achievements 存的一樣） */
+/** 6 位朋友（舊 → 新，跟 lib/achievements 存的一樣） */
 const STICKER_LOG = ['t-rex', 'bus', 'lion', 'rocket', 'dolphin', 'fire-engine'].map((art, i) => ({ id: `mt-${i}`, ts: 1765000000000 + i * 3_600_000, date: '2026-12-01', kind: 'sticker', art, seed: 700 + i * 11, why: { round: 1, learn: 0, fix: 0, level: 0 } }))
 
-async function newPage(local = {}, stickers = false) {
+/** 開一個乾淨的分頁：遊戲角一直開著、不限時、6 位朋友；seg 是今天的朋友走到哪一段 */
+async function newPage(seg = 'done') {
   const ctx = await browser.newContext({ viewport: VIEWPORT, hasTouch: true, isMobile: false, serviceWorkers: 'block', locale: 'zh-TW', timezoneId: 'Asia/Taipei' })
   const page = await ctx.newPage()
-  await page.addInitScript((local) => {
-    for (const [k, v] of Object.entries(local)) localStorage.setItem(k, v)
-  }, local)
   await page.goto(base)
   await page.waitForSelector('.scene', { timeout: 120_000 })
-  await page.evaluate(async (log) => {
+  await page.evaluate(async ({ log, seg }) => {
+    const { today } = await import('/dodo-adventure/src/lib/db.ts')
     await new Promise((res, rej) => {
       const rq = indexedDB.open('dodo-adventure')
       rq.onerror = () => rej(rq.error)
       rq.onsuccess = () => {
         const tx = rq.result.transaction('kv', 'readwrite')
         tx.objectStore('kv').put({ key: 'settings', value: { freePlay: 'always', eyeBreakEvery: 60, dailyMinutes: 0, defaultsV: 5 } })
-        if (log) tx.objectStore('kv').put({ key: 'achieve', value: { v: 2, best: {}, fixes: 0, picks: [], card: { stars: 0, why: { round: 0, learn: 0, fix: 0, level: 0 }, feature: { art: 't-rex', seed: 1 } }, log, seen: log.map((m) => m.id), since: 0 } })
+        tx.objectStore('kv').put({ key: 'achieve', value: { v: 2, best: {}, fixes: 0, picks: [], card: { stars: 0, why: { round: 0, learn: 0, fix: 0, level: 0 }, feature: { art: 't-rex', seed: 1 } }, log, seen: log.map((m) => m.id), since: 0 } })
+        const last = log[log.length - 1]
+        tx.objectStore('kv').put({ key: 'friend.today', value: { date: today(), art: last.art, seed: last.seed, L: 'F', word: 'fire truck', id: last.id, seg } })
         tx.oncomplete = () => (rq.result.close(), res())
         tx.onerror = () => rej(tx.error)
       }
     })
-  }, stickers ? STICKER_LOG : null)
+  }, { log: STICKER_LOG, seg })
   await page.reload()
   await page.waitForFunction(() => typeof window.__go === 'function', null, { timeout: 60_000 })
   const cdp = await ctx.newCDPSession(page)
@@ -135,7 +141,8 @@ const blankPoint = (page) =>
     const busy = 'button, [role="button"], [data-pick], [data-press], [data-next], a, input, canvas, [data-paper], .bk-piece, .bk-play, .bk-cell'
     for (const y of [560, 480, 640, 400, 720, 320])
       for (const x of [700, 600, 820, 500, 940, 1080, 380])
-        if (!document.elementFromPoint(x, y)?.closest(busy)) return { x, y }
+        // 手指有寬度（半徑 10）：四周也要是空的，不然會算成按到旁邊的按鈕
+        if (![[0, 0], [-16, 0], [16, 0], [0, -16], [0, 16]].some(([a, b]) => document.elementFromPoint(x + a, y + b)?.closest(busy))) return { x, y }
     return { x: 700, y: 520 }
   })
 
@@ -143,16 +150,6 @@ const blankPoint = (page) =>
 async function enter(t, s) {
   await t.page.evaluate((r) => window.__go(r), s.route)
   await sleep(1600)
-  if (s.toy) {
-    // 拿玩具的開場：恐龍請他去拿玩具（當天第一堂從頭上才會請）
-    if (!(await t.page.waitForSelector('[data-toy-ask]', { timeout: 15_000 }).catch(() => null))) return '沒有出現拿玩具的開場'
-  }
-  if (s.lesson) {
-    // 原本的開場：課出來了、沒有請他去拿玩具
-    if (!(await t.page.waitForSelector(s.lesson, { timeout: 15_000 }).catch(() => null))) return '課沒有出來'
-    await sleep(400)
-    if (await t.page.$('[data-toy-ask]')) return '出現拿玩具的開場（應該是原本的開場）'
-  }
   if (s.wait && !(await t.page.waitForSelector(s.wait, { timeout: 15_000 }).catch(() => null))) return `畫面沒有出來（${s.wait}）`
   if (s.pick) {
     const p = await t.page.waitForSelector(`[data-blocks-pick] [data-pick="${s.pick}"]`, { timeout: 15_000 }).catch(() => null)
@@ -467,7 +464,7 @@ const MID_OPS = [
 ]
 
 const ancestors = (name) =>
-  ({ lesson: ['home'], logic: ['home'], 'logic-play': ['logic', 'home'], draw: ['home'], play: ['draw', 'coloring', 'home'], coloring: ['draw', 'home'], stickers: ['home'] })[name] ?? []
+  ({ lesson: ['friend-card', 'home'], logic: ['home'], 'logic-play': ['logic', 'home'], draw: ['home'], play: ['draw', 'coloring', 'home'], coloring: ['draw', 'home'], friend: ['home'], 'friend-card': ['home'], 'friend-play': ['friend-card', 'home'], 'friend-care': ['friend-card', 'home'] })[name] ?? []
 
 /** 往上跳了嗎：離開 App、回到上一層（路由的祖先）、積木回到選玩法 */
 function jumped(before, after, s) {
@@ -493,12 +490,7 @@ for (const s of SCREENS) {
       const same = !!cur && cur.route === home.route && cur.game === home.game && cur.pick === home.pick
       if (same) k = await navKey(t.page, s.key)
       if (!same || (op.needsKey && !k)) {
-        if (t && s.toy) {
-          // 拿玩具的開場一天只請一次：重新進來要開新的分頁（新的一天的資料）
-          await t.ctx.close().catch(() => {})
-          t = null
-        }
-        if (!t) t = await newPage(s.local, !!s.stickers)
+        if (!t) t = await newPage(s.seg)
         else {
           await t.page.evaluate(() => window.__go({ name: 'home' }))
           await sleep(700)

@@ -48,7 +48,7 @@ const CHECKS = [
   { id: 'test-math-stage4', name: '單元：數學 4 歲內容（門的開、退級、暫停、一眼看出、數字小路）', cmd: ['npx', 'tsx', 'scripts/test-math-stage4.ts'], check: unit },
   { id: 'test-zh-course', name: '單元：中文課文一天兩篇（一舊一新）、聊一聊、中文課不出聲', cmd: ['npx', 'tsx', 'scripts/test-zh-course.ts'], check: unit },
   { id: 'test-zh-stage4', name: '單元：中文 4 歲內容（門的開、退級、暫停、加長版、找字 4 選 1）', cmd: ['npx', 'tsx', 'scripts/test-zh-stage4.ts'], check: unit },
-  { id: 'test-play-gate', name: '單元：遊戲角的鎖（三堂課今天各上完、今天先打開、一直開著、跨日）', cmd: ['npx', 'tsx', 'scripts/test-play-gate.ts'], check: unit },
+  { id: 'test-play-gate', name: '單元：遊戲角的鎖（認識完今天的新朋友：英文、數學兩段今天都上完、今天先打開、一直開著、跨日）', cmd: ['npx', 'tsx', 'scripts/test-play-gate.ts'], check: unit },
   { id: 'test-logic', name: '單元：邏輯遊戲（出題、升降級、答案在選項裡、規律正確、不給貼紙）', cmd: ['npx', 'tsx', 'scripts/test-logic.ts'], check: unit },
   { id: 'test-puzzle-maze', name: '單元：拼圖、迷宮（圖庫、不跟最近幾張一樣、迷宮走得到、岔路上限、不穿牆、升降級、數字小路、字母迷宮、三種輪流）', cmd: ['npx', 'tsx', 'scripts/test-puzzle-maze.ts'], check: unit },
   { id: 'test-picnic-drum', name: '單元：小熊野餐、鼓聲停（內容量、不跟最近幾次重複、數量範圍、給多給少、停住了沒、升降級、版面、台詞和音檔）、選玩法排法', cmd: ['npx', 'tsx', 'scripts/test-picnic-drum.ts'], check: unit },
@@ -57,13 +57,15 @@ const CHECKS = [
   { id: 'test-blocks', name: '單元：積木蓋蓋看（模型 ≥ 200、每個看得出是什麼不重複、撐得住放得完、顏色 ≥ 8、不跟最近 10 個重複、托盤多放的不會是答案、步驟、升降級、版面 ≥ 2 公分、自由蓋、台詞音檔）、選單有它', cmd: ['npx', 'tsx', 'scripts/test-blocks.ts'], check: unit },
   { id: 'test-topple', name: '單元：恐龍推倒塔（6 隻輪流、驚喜約 1/6 不連兩輪、倒法固定、落在底板、1.5 秒內倒完、減少動態只淡出、恐龍不擋塔和按鈕、紀錄 explore 不進熟練、台詞音檔）', cmd: ['npx', 'tsx', 'scripts/test-topple.ts'], check: unit },
   { id: 'test-eyebreak-move', name: '單元：恐龍動一動（T-195 護眼休息：至少 4 種動作輪流、連續兩次不一樣、全部安靜不跺腳不跳、先看 2 秒再變暗、長度 20 秒、間隔照家長區設定、陪玩小字做 3 次、紀錄 explore 不進熟練、台詞 ≤ 6 個字）', cmd: ['npx', 'tsx', 'scripts/test-eyebreak-move.ts'], check: unit },
-  { id: 'test-together', name: '單元：推倒塔你一下我一下（T-196：一個人／兩個人兩張大圖上次的亮、孩子先、放一塊才換人、點錯邊不算錯不擋、兩隻手顏色不同在底板兩邊 ≥ 2 公分、一個人玩版面和紀錄不變、紀錄 topple:two 不進熟練、台詞不數數）', cmd: ['npx', 'tsx', 'scripts/test-together.ts'], check: unit },
   { id: 'test-race-hide', name: '單元：恐龍賽跑棋、躲起來了幾隻（內容量、同一天不重複、骰子點數、走的格子、選項含答案、分與合、升降級、台詞 ≤ 6 個字、音檔）', cmd: ['npx', 'tsx', 'scripts/test-race-hide.ts'], check: unit },
   { id: 'test-order-listen', name: '單元：故事排順序、聽兩步驟指令、心情臉「為什麼」（內容量、同一天不重複、順序看得出來、答案唯一、選項數、升降級、熟練了才開、台詞 ≤ 6 個字、音檔）', cmd: ['npx', 'tsx', 'scripts/test-order-listen.ts'], check: unit },
   { id: 'test-sort-seesaw', name: '單元：豆豆收拾換規則（同一堆換規則、衝突題、兩個一起看、組合 ≥ 300、同一天不重複、原本 1～5 級不變）、蹺蹺板（東西 ≥ 40、重的明顯比較重、大的不一定比較重、排輕重、一天不重複、升降級、台詞音檔）', cmd: ['npx', 'tsx', 'scripts/test-sort-seesaw.ts'], check: unit },
-  { id: 'test-logic-pick', name: '單元：遊戲角選單（孩子端只有迷宮、翻翻牌、積木三張、平板排一排（T-179 拿掉賽跑棋）；16 張分類排法留著：每張剛好一類、平板一頁放下、卡片 ≥ 2.5 公分）', cmd: ['npx', 'tsx', 'scripts/test-logic-pick.ts'], check: unit },
+  { id: 'test-logic-pick', name: '單元：遊戲角選單（孩子端一次四張、照今天的輪替（T-205）、平板排一排、賽跑棋不參加；16 張分類排法留著：每張剛好一類、平板一頁放下、卡片 ≥ 2.5 公分）', cmd: ['npx', 'tsx', 'scripts/test-logic-pick.ts'], check: unit },
   { id: 'test-fossil', name: '單元：挖恐龍化石（骨頭拼得起來、埋的位置、每次都挖得完不會卡住、拼好的位置、不跟最近幾隻一樣、地點輪流、驚喜偶爾、紀錄 explore 不算熟練、選單不留空格、台詞）', cmd: ['npx', 'tsx', 'scripts/test-fossil.ts'], check: unit },
-  { id: 'test-corner-t184', name: '單元：遊戲角入口與純玩、敲恐龍蛋（T-184：最後一堂下課直接進遊戲角、遊戲角不出數字字母、選單每天換樣子、迷宮先選大小不動等級、蛋裡 3 張至少 2 張最愛、說他做了什麼、收下直接到下課畫面）', cmd: ['npx', 'tsx', 'scripts/test-corner-t184.ts'], check: unit },
+  { id: 'test-corner-t184', name: '單元：遊戲角入口與純玩、敲恐龍蛋（T-184：認識完今天的新朋友就開、遊戲角不出數字字母、選單每天換樣子、迷宮先選大小不動等級、蛋裡 3 張至少 2 張最愛、收下直接收起來）', cmd: ['npx', 'tsx', 'scripts/test-corner-t184.ts'], check: unit },
+  { id: 'test-corner-new', name: '單元：遊戲角新遊戲和輪替（T-205：路一定接得到車庫、煙只會變小、地點天氣不連兩次、溫和的台詞、兩週換一張、釘住、亂畫的路有上限、輪回來不說新的）', cmd: ['npx', 'tsx', 'scripts/test-corner-new.ts'], check: unit },
+  { id: 'test-pals', name: '單元：朋友會長大（T-206：陪伴次數、每天上限、睡一覺才長大、一天一位、平板日期調來調去不重複給也不卡住、夥伴、個性、菜單、舊資料、跟課程分開）', cmd: ['npx', 'tsx', 'scripts/test-pals.ts'], check: unit },
+  { id: 'test-friend-dex', name: '單元：恐龍朋友圖鑑（T-203：一天一顆蛋不累積、朋友是今天的代表字、印章、遊戲角認識完就開、只有一個首頁、平板日期調來調去不多孵、複習間隔、朋友卡小遊戲出題、台詞）', cmd: ['npx', 'tsx', 'scripts/test-friend-dex.ts'], check: unit },
   { id: 'test-stage4-registry', name: '單元：家長區 4 歲內容（三科的門、暫停的 kv、尚未提供、每堂出多少）', cmd: ['npx', 'tsx', 'scripts/test-stage4-registry.ts'], check: unit },
   {
     id: 'zh-layout',
@@ -85,16 +87,31 @@ const CHECKS = [
   },
   {
     id: 'overlap-corner',
-    name: '不重疊（T-184：平板 1200×786，最後一堂下課的遊戲角大門、敲恐龍蛋（含最寬的字幕；英文課、數學課、中文課、貼紙卡集滿，有沒有 .stage-top 兩種外框都量）、迷宮選大小、遊戲角選單上的手，手和按鈕、字、返回鍵、陪玩小字、字幕互相不壓到）',
+    name: '不重疊（T-184：平板 1200×786，貼紙卡集滿的敲恐龍蛋（含最寬的字幕、會動的特別貼紙）、迷宮選大小、遊戲角選單上的手，手和按鈕、字、返回鍵、陪玩小字、字幕互相不壓到）',
     cmd: ['node', 'scripts/check-overlap-corner.mjs'],
     check: (s) => {
       const m = /共 (\d+) 個畫面，遮擋 (\d+) 個/.exec(s)
       return { ok: !!m && m[2] === '0', key: m ? `${m[1]} 個畫面、遮擋 ${m[2]} 個` : '沒有結果' }
     },
   },
+  ...[
+    ['check-dex-guard', '朋友圖鑑的重複、離開、時鐘（T-203 驗收 B1～B5：長大不連跳、連點只算一次、玩完馬上離開、晚安回得來、平板日期調前調後）'],
+    ['check-pals', '朋友會長大（T-206：長大、夥伴、餵、洗、小角落、學他做、晚安、認識時寶寶跟著描、手機不跑版）'],
+    ['check-corner-new', '遊戲角新遊戲和輪替（T-205：選單四張、畫路開車、消防車、發呆提示、夥伴、釘住、手機不跑版）'],
+  ].map(([id, name]) => ({
+    id,
+    name: `實機：${name}`,
+    alone: true,
+    // 截圖放 test-results/（不進 git），不蓋掉 docs/ 裡的
+    cmd: ['node', `scripts/${id}.mjs`, `test-results/${id}`],
+    check: (s) => {
+      const m = /共 (\d+) 項，不合格 (\d+) 項/.exec(s)
+      return { ok: !!m && m[2] === '0', key: m ? `${m[1]} 項、不合格 ${m[2]} 項` : '沒有結果' }
+    },
+  })),
   {
     id: 'sticker-fx',
-    name: '特別貼紙在貼紙本裡會動（T-191：平板 1200×786，貼紙本的格子（T-201）裡的特別貼紙在動、舊的不動、減少動態一個動畫都沒有、位置大小跟一般的一樣、不多遮擋）',
+    name: '特別貼紙在首頁的朋友格子裡會動（T-191：平板 1200×786，格子裡的特別貼紙在動、舊的不動、減少動態一個動畫都沒有、位置大小跟一般的一樣、不多遮擋）',
     cmd: ['node', 'scripts/check-sticker-fx.mjs'],
     check: (s) => {
       const m = /共 (\d+) 項，不合格 (\d+) 項/.exec(s)
@@ -103,17 +120,8 @@ const CHECKS = [
   },
   {
     id: 'sticker-book',
-    name: '貼紙本格子（T-201：平板 1200×786、手機直式，從首頁點貼紙板第一個畫面就是全部貼紙的格子、新拿到的排前面亮一下只亮一次、示範點最新那張、點了會動、星星盒；貼紙 ≥ 2 公分、沒有左右捲、星星盒不被擠出去；返回一步回首頁；舊的貼貼樂資料還在不會出錯、重置學習進度後是空的貼紙本；手機直式不跑版；空的貼紙本照舊）',
+    name: '首頁的朋友格子（T-201、T-203：平板 1200×786、手機直式，一打開就是全部朋友、新拿到的排前面亮一下只亮一次、示範點最新那張、點一下純玩會動、旁邊冒出一起玩的小拼圖、星星盒；朋友 ≥ 2 公分、沒有左右捲、星星盒不被擠出去；舊的貼貼樂資料還在不會出錯、重置學習進度後沒有朋友也不出錯；手機直式不跑版）',
     cmd: ['node', 'scripts/check-sticker-book.mjs'],
-    check: (s) => {
-      const m = /共 (\d+) 項，不合格 (\d+) 項/.exec(s)
-      return { ok: !!m && m[2] === '0', key: m ? `${m[1]} 項、不合格 ${m[2]} 項` : '沒有結果' }
-    },
-  },
-  {
-    id: 'check-toy',
-    name: '去拿你的恐龍來（T-194：平板 1200×786、手機直式，第一堂課開場叫他拿玩具、兩張卡都能繼續、60 秒再問一次就一直等、數學排今天的數字個、多點不算錯、英文先在空中畫字母再換他、同一天不再問、返回 1 步、示範的手和格子不蓋住返回鍵、字幕、家長角落和下一步箭頭、減少動態不動）',
-    cmd: ['node', 'scripts/check-toy.mjs'],
     check: (s) => {
       const m = /共 (\d+) 項，不合格 (\d+) 項/.exec(s)
       return { ok: !!m && m[2] === '0', key: m ? `${m[1]} 項、不合格 ${m[2]} 項` : '沒有結果' }
@@ -130,7 +138,7 @@ const CHECKS = [
   },
   {
     id: 'back-exit',
-    name: '返回不離開 App（T-190：用瀏覽器端的上一頁模擬 Android 返回手勢，點過一下之後在首頁、一堂課、示範中、睡覺畫面連續返回、返回和點輪流、連續 30 次都留在 App；著色本 → 畫畫 → 首頁照舊；CloseWatcher 用 Esc 量：剛開還沒點過也每次接住、回上一層、不換上一頁）',
+    name: '返回不離開 App（T-190：用瀏覽器端的上一頁模擬 Android 返回手勢，點過一下之後在首頁、認識新朋友、一堂課、示範中、睡覺畫面連續返回、返回和點輪流、連續 30 次都留在 App；著色本 → 畫畫 → 首頁照舊；CloseWatcher 用 Esc 量：剛開還沒點過也每次接住、回上一層、不換上一頁）',
     cmd: ['node', 'scripts/check-back-exit.mjs'],
     check: (s) => {
       const m = /共 (\d+) 項，離開 App (\d+) 項/.exec(s)
@@ -139,7 +147,7 @@ const CHECKS = [
   },
   {
     id: 'multitouch',
-    name: '多指不跳出去（T-192：平板 1200×786 用真的觸控，三堂課、遊戲角四張、推倒塔、畫畫、著色本、貼紙本、首頁：3～5 指同按、手掌、多指一起滑、捏合、系統接走（touchcancel）、從返回鍵滑走，返回鍵和回首頁的小房子都不算；單指點、另一指按著時點返回鍵照舊回上一層）',
+    name: '多指不跳出去（T-192：平板 1200×786 用真的觸控，三堂課、認識新朋友、朋友卡、朋友的小遊戲、遊戲角四張、推倒塔、畫畫、著色本、首頁：3～5 指同按、手掌、多指一起滑、捏合、系統接走（touchcancel）、從返回鍵滑走，返回鍵和回首頁的小房子都不算；單指點、另一指按著時點返回鍵照舊回上一層）',
     cmd: ['node', 'scripts/check-multitouch.mjs'],
     check: (s) => {
       const m = /共 (\d+) 項（對照組 (\d+) 項：照舊要回上一層，沒回去 (\d+) 項），跳出去 (\d+) 項/.exec(s)
@@ -148,7 +156,7 @@ const CHECKS = [
   },
   {
     id: 'together',
-    name: '一起玩（真的 App、平板 1200×786。T-195 恐龍動一動：照家長區的間隔出現、關閉就不出現、做給他看 → 變暗 → 亮回來回首頁、字幕和家長入口在上面、記一筆、下一次換動作、六個動作減少動態都不動；T-196 推倒塔你一下我一下：兩張大圖上次的亮、示範、放一塊換人、點錯邊不擋、Ready... go!、紀錄兩個人、返回一層、一個人玩照舊；不遮擋、手機直式不跑版）',
+    name: '一起玩（真的 App、平板 1200×786。T-195 恐龍動一動：照家長區的間隔出現、關閉就不出現、做給他看 → 變暗 → 亮回來回首頁、字幕和家長入口在上面、記一筆、下一次換動作、六個動作減少動態都不動；推倒塔一個人玩：選玩法兩張大圖、推倒、紀錄、返回一層；不遮擋、手機直式不跑版）',
     cmd: ['node', 'scripts/check-together.mjs'],
     check: (s) => {
       const m = /共 (\d+) 項，不合格 (\d+) 項/.exec(s)
@@ -170,16 +178,14 @@ const CHECKS = [
   { id: 'test-abc', name: '單元：字母遊戲時間（只用學過的字母和教過的字、選項 2～3 個、接著玩、換遊戲）', cmd: ['npx', 'tsx', 'scripts/test-abc.ts'], check: unit },
   { id: 'test-listen-gate', name: '單元：聽完才算（念完以前點的不算、一題最多提醒一次、換題重來、early 次數、三堂課都接上、台詞）', cmd: ['npx', 'tsx', 'scripts/test-listen-gate.ts'], check: unit },
   { id: 'test-concept', name: '單元：新的熟練（試算）（玩法表、能算的作答、兩種玩法、做出來、6 次 5 對、3 天、隔 2 天、舊的熟練當快會了、家裡的證據、孩子端不讀）', cmd: ['npx', 'tsx', 'scripts/test-concept.ts'], check: unit },
-  { id: 'test-en-a3', name: '單元：英文課新骨架（今天的字母、複習字母、骨架、舊進度、3 選 1、字母迷宮、積木框、挑戰題、台詞）', cmd: ['npx', 'tsx', 'scripts/test-en-a3.ts'], check: unit },
-  { id: 'test-toy', name: '單元：去拿你的恐龍來（T-194：每天輪恐龍、車子、動物，連續兩天不一樣；一天只問一次、只在第一堂；60 秒再問；那堂玩一玩英文照舊 2 題（T-198 不疊加）、數學少一題；排玩具 1～5 個；記探索不算熟練；台詞英文 6 字以內）', cmd: ['npx', 'tsx', 'scripts/test-toy.ts'], check: unit },
-  { id: 'test-lesson-short', name: '單元：每堂課縮短（T-197：英文玩一玩 2 題、挑戰題隔天一次、同一天再進來一樣、數學不出的那天直接寫數字、描字段落不動、熟練不受影響、設計值秒數比以前短）', cmd: ['npx', 'tsx', 'scripts/test-lesson-short.ts'], check: unit },
+  { id: 'test-en-a3', name: '單元：英文課新骨架（今天的字母、複習字母、骨架、舊進度、3 選 1、字母迷宮、積木框、台詞）', cmd: ['npx', 'tsx', 'scripts/test-en-a3.ts'], check: unit },
+  { id: 'test-lesson-short', name: '單元：每堂課縮短（T-197：英文玩一玩 2 題、描字段落不動、以前的挑戰題作答不影響熟練、設計值秒數比以前短）', cmd: ['npx', 'tsx', 'scripts/test-lesson-short.ts'], check: unit },
   { id: 'test-zh-a3', name: '單元：中文找一樣的字三種玩法、星星題、課本的字（不出聲、不影響升級）', cmd: ['npx', 'tsx', 'scripts/test-zh-a3.ts'], check: unit },
   { id: 'test-heard', name: '單元：聽完才答（關鍵字念完了沒、熟練只看聽完才答、家長區統計、答案位置隨機）', cmd: ['npx', 'tsx', 'scripts/test-heard.ts'], check: unit },
   { id: 'test-story-flow', name: '單元：會動的繪本（一章最多 6 頁、一句一個動作、第 2 天停頓點、第 3 天選圖、單字三明治）', cmd: ['npx', 'tsx', 'scripts/test-story-flow.ts'], check: unit },
   { id: 'test-story-en', name: '單元：故事時間英文版課文（180 篇 4 句短句、三明治、每頁有圖、故事題、認角色、找一樣的英文字）', cmd: ['npx', 'tsx', 'scripts/test-story-en.ts'], check: unit },
   { id: 'test-story-live', name: '單元：每週新故事直接上線（不用家長通過、撤下不播、重寫過再上線）', cmd: ['npx', 'tsx', 'scripts/test-story-live.ts'], check: unit },
-  { id: 'test-lesson-sticker', name: '單元：上完一堂不定時挑貼紙（40 堂 8～14 次、間隔 ≤ 6）', cmd: ['npx', 'tsx', 'scripts/test-lesson-sticker.ts'], check: unit },
-  { id: 'test-sticker-book', name: '單元：貼紙本（最新的在最前面、每張固定歪一點、點了換反應、三明治只用現有中文音檔；T-201 一進來是格子、亮光跟著走、星星盒、新拿到的亮一下、貼貼樂拿掉了）', cmd: ['npx', 'tsx', 'scripts/test-sticker-book.ts'], check: unit },
+  { id: 'test-sticker-book', name: '單元：朋友格子（最新的在最前面、每張固定歪一點、點了換反應、三明治只用現有中文音檔；格子在首頁、亮光跟著走、星星盒、新拿到的亮一下、貼貼樂拿掉了）', cmd: ['npx', 'tsx', 'scripts/test-sticker-book.ts'], check: unit },
   { id: 'test-sticker-fx', name: '單元：會動的特別貼紙（T-191：每顆蛋約 1/8、一顆最多一張、存檔 fx 不升版、舊存檔一張不少不會動、壞值當一般、一般貼紙畫法不變、煙在格子裡、減少動態不動）', cmd: ['npx', 'tsx', 'scripts/test-sticker-fx.ts'], check: unit },
   {
     id: 'lessons-teach',
@@ -264,12 +270,14 @@ const todo = CHECKS.filter((c) => !only || only.includes(c.id))
 const limit = Math.max(4, Math.floor((os.availableParallelism?.() ?? os.cpus().length) * 0.75))
 console.log(`驗收：${todo.length} 項，最多 ${limit} 項同時跑…\n`)
 const results = []
-const queue = [...todo]
+const queue = todo.filter((c) => !c.alone)
 await Promise.all(
   Array.from({ length: Math.min(limit, queue.length) }, async () => {
     while (queue.length) results.push(await runOne(queue.shift()))
   }),
 )
+// 照真的時間點、等的實機檢查：電腦很忙時點擊會慢半秒、不準，等別的跑完再一個一個跑
+for (const c of todo) if (c.alone) results.push(await runOne(c))
 results.sort((a, b) => todo.findIndex((c) => c.id === a.id) - todo.findIndex((c) => c.id === b.id))
 const checkSec = Math.round((Date.now() - t0) / 1000)
 

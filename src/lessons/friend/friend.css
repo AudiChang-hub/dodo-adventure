@@ -1,0 +1,219 @@
+/* 認識新朋友（T-203）：兩段上課（英文課、數學課自己的畫面）＋蓋印章。 */
+.fm {
+  background: var(--paper);
+}
+.fm-pane {
+  position: absolute;
+  inset: 0;
+}
+.fm-pane > .screen {
+  position: absolute;
+  inset: 0;
+}
+
+/* 上課時陪在旁邊的今天的朋友：左上的返回鍵右邊（不壓返回鍵、進度石頭、陪玩小字） */
+.fm-buddy {
+  appearance: none;
+  border: 0;
+  background: var(--card);
+  padding: 8px;
+  position: absolute;
+  left: 132px;
+  top: 16px;
+  width: 92px;
+  height: 92px;
+  border-radius: 28px;
+  box-shadow: 0 0 0 3px var(--paper-edge);
+  z-index: 6;
+  overflow: hidden;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.fm-buddy-art {
+  display: block;
+  width: 100%;
+  height: 100%;
+  container-type: size;
+}
+
+/* 蓋印章 */
+.fm-stamp {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 36px;
+  background: radial-gradient(70% 60% at 50% 40%, #f8f1e1 0%, var(--paper) 70%);
+}
+.fm-back {
+  position: absolute;
+  left: 26px;
+  top: 18px;
+  z-index: 5;
+}
+.fm-card {
+  display: flex;
+  align-items: center;
+  gap: 48px;
+  padding: 34px 48px;
+  border-radius: 48px;
+  background: var(--card);
+  box-shadow:
+    0 0 0 4px var(--paper-edge),
+    0 12px 0 var(--paper-deep);
+}
+.fm-card-friend {
+  position: relative;
+  width: 300px;
+  height: 300px;
+  container-type: size;
+}
+.fm-card-spark {
+  position: absolute;
+  inset: -30px;
+  pointer-events: none;
+}
+.fm-card-stamps {
+  display: flex;
+  flex-direction: column;
+  gap: 26px;
+  min-width: 120px;
+  align-items: center;
+}
+.fm-card-stamps .fm-mark {
+  min-width: 104px;
+  height: 104px;
+  font-size: 64px;
+}
+.fm-next {
+  display: flex;
+  gap: 54px;
+}
+.fm-big {
+  appearance: none;
+  border: 0;
+  width: 130px;
+  height: 130px;
+  padding: 24px;
+  border-radius: 50%;
+  background: var(--card);
+  box-shadow:
+    0 0 0 5px var(--momo-deep),
+    0 8px 0 var(--paper-edge);
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  container-type: size;
+  touch-action: manipulation;
+}
+.fm-big > * {
+  width: 100%;
+  height: 100%;
+}
+.fm-big.is-home,
+.fm-big.is-card {
+  box-shadow:
+    0 0 0 5px var(--dodo-deep),
+    0 8px 0 var(--paper-edge);
+}
+.fm-big.is-again {
+  box-shadow:
+    0 0 0 5px var(--bobo-deep),
+    0 8px 0 var(--paper-edge);
+}
+/* 字幕會延伸到右上：陪玩小字放在右上角家長閘門的下面（跟英文課的 .en-coplay 同一個位置） */
+.coplay-hint.fm-coplay {
+  top: 108px;
+  right: 24px;
+  max-width: 240px;
+}
+
+/* 和大人一起讀時角落陪讀的朋友（中文課：右下角，不壓課本、念課文的按鈕） */
+.zh-buddy {
+  appearance: none;
+  border: 0;
+  background: var(--card);
+  padding: 8px;
+  position: fixed;
+  left: 132px;
+  top: 16px;
+  width: 88px;
+  height: 88px;
+  border-radius: 26px;
+  box-shadow: 0 0 0 3px var(--paper-edge);
+  z-index: 6;
+  touch-action: manipulation;
+}
+
+@media (max-width: 760px) {
+  .fm-buddy,
+  .zh-buddy {
+    left: auto;
+    right: 12px;
+    top: auto;
+    bottom: 12px;
+    width: 64px;
+    height: 64px;
+  }
+  .fm-card {
+    flex-direction: column;
+    gap: 18px;
+    padding: 22px;
+  }
+  .fm-card-friend {
+    width: 180px;
+    height: 180px;
+  }
+  .fm-card-stamps {
+    flex-direction: row;
+  }
+  .fm-card-stamps .fm-mark {
+    min-width: 70px;
+    height: 70px;
+    font-size: 42px;
+  }
+  .fm-big {
+    width: 104px;
+    height: 104px;
+  }
+  .coplay-hint.fm-coplay {
+    display: none;
+  }
+}
+
+/* 寶寶跟著描（T-206）：描完的字右邊一張小紙，不壓右下角的「下一步」 */
+.bt {
+  position: absolute;
+  right: 0;
+  /* 上面那一條是陪玩小字，下面是大小寫的格子 */
+  top: 78px;
+  width: 100px;
+  pointer-events: none;
+}
+.bt-paper {
+  display: block;
+  width: 100%;
+  border-radius: 26px;
+  background: var(--card);
+  box-shadow: 0 0 0 4px var(--paper-edge);
+}
+.bt-baby {
+  position: absolute;
+  left: -84px;
+  bottom: -10px;
+  width: 104px;
+  height: 104px;
+}
+@media (max-width: 760px) {
+  .bt {
+    top: 0;
+    width: 96px;
+  }
+  .bt-baby {
+    width: 70px;
+    height: 70px;
+    bottom: -34px;
+  }
+}

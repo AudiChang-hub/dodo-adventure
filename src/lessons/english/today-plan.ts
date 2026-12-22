@@ -5,7 +5,6 @@
 // - 玩一玩 3 題（今天的字母 1 題＋複習字母各 1 題），一律 3 選 1；泡泡、餵豆豆、翻翻牌每天輪流（lib/variety.ts）。
 //   T-197（T-193D）起一堂只出 PLAY_N＝2 題（今天的字母＋最優先的複習字母），讓一堂縮短；翻翻牌照舊翻 3 對。
 // - 做出來 1 回合：字母迷宮（./letter-maze.ts）或積木框（只有直線的字母 E、F、H、I、L、T），輪流。
-// - 星星挑戰題：小寫找大寫（Find big C!）或 4 選 1，skill 是 stretch: 開頭，答錯不算熟練。
 // - 小驚喜（設計稿 2-6）：這一堂練到的字母剛變成新熟練，下課前字母牆那一格亮起來（You know C now!）。
 // 「熟練」用新熟練（lib/concept.ts 的 conceptReport，跟家長區試算同一套：家長按過「還不會」的只看之後、舊規則熟練過算快會了都一樣；字母的做出來只有字母迷宮、積木框）。
 // 純函式在上面（scripts/test-en-a3.ts 直接測），讀資料庫的在最下面。
@@ -142,7 +141,7 @@ export function flipLetters(L: string, reviews: readonly string[], pool: readonl
   return [...base, ...shuf(fill, rnd)].slice(0, 3)
 }
 
-/** 一堂的玩一玩出幾題（T-197，T-193D：從 3 題改 2 題，太長先縮玩一玩、不縮描字）；用真玩具那一堂也是 2 題，不再疊加少一題（T-198，toy/plan.ts 的 playCount） */
+/** 一堂的玩一玩出幾題（T-197，T-193D：從 3 題改 2 題，太長先縮玩一玩、不縮描字） */
 export const PLAY_N = 2
 
 /**
@@ -173,9 +172,6 @@ export const MAKE_VARIETY = 'english.make'
 export const MAKE_GAME: Record<MakeKind, string> = { maze: 'en-maze', frame: 'en-frame' }
 /** 翻翻牌配完的 Tap the C!（lib/forms.ts 要標成 choose） */
 export const FLIP_GAME = 'en-flip'
-/** 星星挑戰題 */
-export const STAR_GAME = 'en-star'
-
 /** 積木框只用直線的字母（設計稿第三節：E、F、H、I、L、T；A～H 裡是 E、F、H） */
 export const STRAIGHT = 'EFHILT'
 
@@ -210,40 +206,6 @@ export const FRAME_BARS: Record<string, readonly Bar[]> = {
 
 /** 做出來今天用哪一種（純函式）：積木框出得了就照輪流的，出不了一律字母迷宮 */
 export const makeKind = (frame: readonly string[] | null, turn: MakeKind): MakeKind => (frame ? turn : 'maze')
-
-// ── 星星挑戰題 ─────────────────────────────────────────────
-
-/** 星星挑戰題的兩種：小寫找大寫（看 c，Find big C!，3 選 1）、4 選 1（Big C!，4 個大寫） */
-export type StarKind = 'case' | 'four'
-
-/**
- * 星星挑戰題（純函式）：今天的字母。教過的字母湊得出 4 選 1 就兩種輪流（rnd），不然只出小寫找大寫；連 3 選 1 都湊不出：null。
- * 大小寫只差大小的字母（C、O、S…）看小寫找大寫太簡單：這些字母 4 選 1 優先。
- * skill 是 stretch: 開頭（不算熟練、不算進度），game en-star，答錯說 Tricky! Let's look together.、手指出答案。
- */
-export function starQ(L: string, pool: readonly string[], learned: readonly string[], rnd: Rnd = Math.random): Question | null {
-  const four = others(L, pool, learned, 3, rnd)
-  const sameShape = 'CKOPSUVWXZ'.includes(L)
-  const kind: StarKind | null = four.length >= 3 && (sameShape || rnd() < 0.5) ? 'four' : four.length >= 2 ? 'case' : null
-  if (!kind) return null
-  const x = L.toLowerCase()
-  const opts = kind === 'four' ? [L, ...four] : [L, ...four.slice(0, 2)]
-  const ask = kind === 'four' ? `ph.${x}.big` : `en.find.big.${L}`
-  return {
-    kind: 'big',
-    L,
-    prompt: [ask],
-    answer: L,
-    options: shuf(opts, rnd).map((c) => ({ id: c, text: c })),
-    skill: kind === 'four' ? `stretch:letter:${L}` : `stretch:case:${L}`,
-    yes: [`ph.${x}.sound`],
-    echo: [ask],
-    game: STAR_GAME,
-    miss: ['en.star.miss'],
-    ...(kind === 'case' ? { cue: 'little' as const } : {}),
-    stretch: true,
-  }
-}
 
 // ── 小驚喜：剛變成熟練的字母 ───────────────────────────────
 

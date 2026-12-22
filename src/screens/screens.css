@@ -2,49 +2,6 @@
 .home {
   background: linear-gradient(#e8f0ee 0%, var(--paper) 62%);
 }
-.home-title {
-  position: absolute;
-  left: 34px;
-  top: 26px;
-  font-family: 'Huninn', sans-serif;
-  font-size: 26px;
-  color: var(--ink-soft);
-  letter-spacing: 0.08em;
-}
-.home-title small {
-  display: block;
-  font-size: 15px;
-  letter-spacing: 0.02em;
-  color: var(--ink-faint);
-  margin-top: 2px;
-}
-/* 給大人看的安裝提示：跟標題同一層級的淡墨小字，不是按鈕 */
-.install-hint {
-  position: absolute;
-  left: 34px;
-  top: 158px;
-  margin: 0;
-  display: flex;
-  gap: 8px;
-  align-items: flex-start;
-  padding: 8px 14px 8px 10px;
-  white-space: nowrap;
-  border-radius: 12px;
-  background: rgba(251, 248, 242, 0.55);
-  font-family: 'Huninn', sans-serif;
-  font-size: 13px;
-  line-height: 1.55;
-  letter-spacing: 0.02em;
-  color: var(--ink-faint);
-  pointer-events: none;
-}
-.install-hint svg {
-  flex: none;
-  width: 15px;
-  height: 15px;
-  margin-top: 2px;
-}
-
 /* ── 睡覺 ─────────────────────────────────────────────────── */
 .bedtime {
   background: #3b4560;
@@ -61,3 +18,118 @@
   color: rgba(243, 238, 228, 0.55);
 }
 
+
+/* 晚安（T-206）：朋友睡在自己的地方，手電筒找到它、蓋被子 */
+.bedtime {
+  touch-action: none;
+}
+.bed-dodo {
+  position: absolute;
+  left: 50%;
+  top: 14%;
+  width: 24vmin;
+  margin-left: -12vmin;
+  pointer-events: none;
+}
+.bed-cloud {
+  position: absolute;
+  left: -16%;
+  bottom: -9%;
+  width: 132%;
+}
+.bed-row {
+  position: absolute;
+  left: 60px;
+  right: 60px;
+  bottom: 96px;
+  display: flex;
+  justify-content: center;
+  align-items: flex-end;
+  gap: 74px;
+}
+.bed-spot {
+  position: relative;
+  width: 286px;
+}
+.bed-spot .nap {
+  width: 100%;
+}
+.bed-pal {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.bed-spot[data-tucked] .bed-pal {
+  filter: brightness(0.8) saturate(0.85);
+}
+.bed-quilt {
+  appearance: none;
+  border: 0;
+  background: none;
+  position: absolute;
+  left: 50%;
+  bottom: -64px;
+  width: 168px;
+  height: 104px;
+  margin-left: -84px;
+  padding: 8px;
+  z-index: 3;
+  cursor: grab;
+  touch-action: none;
+}
+.bed-quilt-art {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 20px;
+  overflow: hidden;
+  box-shadow: 0 0 0 5px rgba(255, 253, 248, 0.9);
+}
+.bed-dark {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  --x: 50%;
+  --y: 26%;
+  background: radial-gradient(circle var(--r) at var(--x) var(--y), rgba(246, 222, 149, 0.16) 0 55%, rgba(20, 24, 38, 0.9) 100%);
+}
+.bed-dark[data-phase='tuck'] {
+  background: rgba(20, 24, 38, 0.18);
+}
+.bed-dark[data-phase='night'] {
+  background: rgba(20, 24, 38, 0.46);
+}
+.bedtime .note,
+.bedtime .gate-backdrop {
+  z-index: 4;
+}
+/* 還有時間的時候才有：回首頁的房子（位置跟別的畫面一樣）。晚上用暗一點的底，不刺眼 */
+.bed-home {
+  position: absolute;
+  left: 26px;
+  top: 18px;
+  z-index: 4;
+}
+.bed-home .back-btn {
+  background: #c9c6d3;
+  box-shadow: 0 4px 0 #8b8aa3;
+}
+@media (max-width: 760px) {
+  .bed-row {
+    left: 10px;
+    right: 10px;
+    bottom: 110px;
+    flex-wrap: wrap;
+    gap: 60px 34px;
+  }
+  .bed-spot {
+    width: 146px;
+  }
+  .bed-quilt {
+    width: 120px;
+    height: 92px;
+    margin-left: -60px;
+    bottom: -58px;
+  }
+}

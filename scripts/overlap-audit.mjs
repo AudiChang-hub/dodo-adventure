@@ -57,7 +57,7 @@ const MA = {
     ['.mk-dino', '.mk-cell'],
   ],
 }
-const MATH_PARTS = ['warm', 'count', 'game', 'make', 'star', 'write']
+const MATH_PARTS = ['warm', 'count', 'game', 'make', 'write']
 const enKV = (stage, extra = {}) => ({ 'lesson.english': { idx: 0, date: '@today', done: false, good: false, stage, round: 0, pv: 2, ...extra } })
 /**
  * 每一個情境：local（localStorage，固定玩法）、kv（IndexedDB 的 kv，進度）、go（nav 的路由）、m（量的時候的設定）、ms（最多玩多久）。
@@ -96,7 +96,6 @@ const SCENES = [
       local: { 'dodo:variety:math.game3': game3, 'dodo:variety:math.topic': topic, [`dodo:variety:math.topic.${topic}`]: kind },
     })),
     ...['give', 'train', 'plant', 'stack', 'hop'].map((give) => ({ part: 'make', tag: give, local: { 'dodo:variety:math.give': give } })),
-    { part: 'star', tag: '挑戰題', local: {} },
     { part: 'write', tag: '寫數字', local: {} },
   ].map(({ part, tag, local }) => ({
     name: `數學-${part}-${tag}`,
@@ -111,9 +110,9 @@ const SCENES = [
     ms: 150_000,
   })),
   // ── 遊戲角
-  { name: '遊戲-迷宮', go: { name: 'logic-play', game: 'maze' }, m: {}, ms: 150_000 },
-  { name: '遊戲-翻翻牌', go: { name: 'logic-play', game: 'memory' }, m: {}, ms: 150_000 },
-  { name: '遊戲-積木', go: { name: 'logic-play', game: 'blocks' }, m: {}, ms: 150_000 },
+  { name: '遊戲-迷宮', kv: { achieve: '@stickers' }, go: { name: 'logic-play', game: 'maze' }, m: {}, ms: 150_000 },
+  { name: '遊戲-翻翻牌', kv: { achieve: '@stickers' }, go: { name: 'logic-play', game: 'memory' }, m: {}, ms: 150_000 },
+  { name: '遊戲-積木', kv: { achieve: '@stickers' }, go: { name: 'logic-play', game: 'blocks' }, m: {}, ms: 150_000 },
   // 賽跑棋：恐龍本來就站在格子上；格子的點擊範圍上下左右多一圈（畫出來的樹墩沒有疊到）、下一格亮起來會放大一點
   { name: '遊戲-賽跑棋', go: { name: 'logic-play', game: 'race' }, m: { together: [['.rc-hit', '.rc-cell'], ['.rc-cell', '.rc-cell'], ['.rc-cell', '.rc-die']] }, ms: 150_000 },
   { name: '遊戲-選單', go: { name: 'logic' }, m: { root: '.screen' }, ms: 6_000, still: true },
@@ -124,27 +123,23 @@ const SCENES = [
   { name: '畫畫-著色本', go: { name: 'coloring' }, pick: '.coloring-pick button, [data-coloring-pic]', m: {}, ms: 20_000, still: true },
   // ── T-189 補上的畫面
   // 挖恐龍化石：挖開每一塊骨頭（沙是一整張畫布）→ 骨頭飛去拼成恐龍 → 再挖一次／回首頁
-  { name: '遊戲-挖恐龍化石', go: { name: 'logic-play', game: 'fossil' }, m: { content: 'button, [role=button], .tile, canvas, .fs-thumb, [data-content]' }, ms: 150_000, until: (s) => s.rest },
+  { name: '遊戲-挖恐龍化石', kv: { achieve: '@stickers' }, go: { name: 'logic-play', game: 'fossil' }, m: { content: 'button, [role=button], .tile, canvas, .fs-thumb, [data-content]' }, ms: 150_000, until: (s) => s.rest },
+  // T-205：車子開在路上、夥伴坐在車上本來就疊著（只看按鈕、石頭、大圖示）
+  { name: '遊戲-畫路開車', go: { name: 'logic-play', game: 'drive' }, m: { content: 'button, [role=button], [data-stone]' }, ms: 150_000, until: (s) => s.rest },
+  { name: '遊戲-消防車救援', go: { name: 'logic-play', game: 'fire' }, m: { content: 'button, [role=button], .fr-friend' }, ms: 150_000, until: (s) => s.rest },
   // 恐龍推倒塔：積木選「自由蓋」、蓋 6 塊、按完成 → 拍照 → 恐龍走進來等他點 → 倒下來 → 再蓋一個／回首頁。
   // 推倒塔的時候積木交給 ToppleStage 畫（.tp-brick），倒下來疊在一起、疊在底板上本來就會疊
   {
     name: '遊戲-積木自由蓋-恐龍推倒塔',
     go: { name: 'logic-play', game: 'blocks' },
-    kv: { 'blocks.topple': { recent: [], lastSurprise: true, rounds: 3 } },
+    kv: { achieve: '@stickers', 'blocks.topple': { recent: [], lastSurprise: true, rounds: 3 } },
     mode: 'topple',
     m: { together: [['.tp-brick', '.tp-brick'], ['.bk-brick', '.bk-brick']] },
     ms: 150_000,
     until: (s) => s.rest,
   },
-  // 貼紙本：8 張貼紙的格子（T-201：一進來就是全部貼紙，貼貼樂取消）；示範的手指本來就是要指著貼紙，不算
-  {
-    name: '貼紙本-格子',
-    go: { name: 'stickers' },
-    kv: { achieve: '@stickers' },
-    m: { root: '.screen', chrome: [{ name: '主持恐龍', sel: '.sb-host svg' }], ignore: ['.sb-hand'] },
-    ms: 10_000,
-    still: true,
-  },
+  // 首頁：8 位朋友的格子（T-201、T-203）；示範的手指本來就是要指著貼紙，不算
+  { name: '首頁-朋友格子', go: { name: 'home' }, kv: { achieve: '@stickers' }, m: { root: '.screen', ignore: ['.sb-hand'] }, ms: 10_000, still: true },
   { name: '首頁-遊戲角開著', go: { name: 'home' }, m: { root: '.screen' }, ms: 8_000, still: true },
   { name: '首頁-遊戲角上鎖', go: { name: 'home' }, settings: { freePlay: 'after' }, m: { root: '.screen' }, ms: 8_000, still: true },
   { name: '晚安', go: { name: 'bedtime' }, m: { root: '.screen' }, ms: 8_000, still: true },
@@ -284,6 +279,19 @@ function nextMove(mode) {
       const pb = b && shown(b)
       if (pa && pb) return { kind: 'taps', pts: [pa, pb], label: `翻一對 ${key(a)}` }
     }
+  }
+  // 畫路開車：選車 → 點石頭 → 放一個東西 → 出發
+  const drv = document.querySelector('.drv-view')
+  if (drv) {
+    const len = Number(drv.getAttribute('data-len'))
+    const r = first('.drv-card', '選車') ?? (len < 500 ? first('[data-stone][opacity="1"]', '點石頭') : null) ?? (document.querySelector('[data-prop]') ? null : first('.drv-prop', '放東西')) ?? first('.drv-go', '出發')
+    if (r) return r
+  }
+  // 消防車：出發 → 噴每個煙 → 升梯子
+  const frv = document.querySelector('.fr-view')
+  if (frv && frv.getAttribute('data-phase') !== 'leave') {
+    const r = first('.fr-truck-btn', '出發') ?? (frv.getAttribute('data-phase') === 'spray' ? first('[data-smoke]', '噴水') : null) ?? first('.fr-ladder', '升梯子')
+    if (r) return r
   }
   // 遊戲角迷宮：從現在的格子拉到下一格
   const mz = document.querySelector('[data-logic-game="maze"]:not([data-done="1"])')

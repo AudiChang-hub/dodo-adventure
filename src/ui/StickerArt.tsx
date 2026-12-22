@@ -4,6 +4,7 @@ import { Solid } from '../art/Solid'
 import { VisualView } from './Visual'
 import type { Pic, StickerDef } from '../content/stickers'
 import { stickerSvg } from '../content/sticker-look'
+import type { PalLook } from '../content/pal-look'
 import './celebrate.css'
 import './sticker-fx.css'
 
@@ -80,10 +81,11 @@ interface StickerProps {
 /**
  * 隨機外觀的貼紙（主角 + 種子，sticker-look.ts）。ghost：蓋著的貼紙，只看得到外框和主角的剪影。
  * fx：會動的特別貼紙（T-191，content/sticker-fx.ts、sticker-fx.css）。
+ * pal：朋友長大的樣子（T-206，ui/PalSticker.tsx）。
  * SVG 字串有快取，同一張貼紙在畫面上出現幾次都只產生一次。
  */
-export const ArtSticker = memo(function ArtSticker({ art, seed, ghost, fx, style, className }: { art: string; seed: number; ghost?: boolean; fx?: boolean; style?: CSSProperties; className?: string }) {
-  return <span className={`art-sticker${ghost ? ' is-ghost' : ''}${className ? ` ${className}` : ''}`} style={style} dangerouslySetInnerHTML={{ __html: stickerSvg(art, seed, ghost, fx) }} />
+export const ArtSticker = memo(function ArtSticker({ art, seed, ghost, fx, pal, style, className }: { art: string; seed: number; ghost?: boolean; fx?: boolean; pal?: PalLook; style?: CSSProperties; className?: string }) {
+  return <span className={`art-sticker${ghost ? ' is-ghost' : ''}${className ? ` ${className}` : ''}`} style={style} dangerouslySetInnerHTML={{ __html: stickerSvg(art, seed, ghost, fx, pal) }} />
 })
 
 /** 一張貼紙：白色的割線邊、淡色的底、中間是圖；遊戲徽章多一排星星。挑選式貼紙（def.art）畫成隨機外觀 */

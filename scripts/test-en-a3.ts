@@ -30,7 +30,6 @@ import {
   FRAME_W,
   MAKE_GAME,
   PLAY_LOOKS,
-  STAR_GAME,
   STRAIGHT,
   chooseToday,
   flipLetters,
@@ -44,7 +43,6 @@ import {
   pickReviews,
   playQs,
   previewLines,
-  starQ,
   taughtPool,
   type LetterCtx,
 } from '../src/lessons/english/today-plan'
@@ -147,12 +145,12 @@ const ctxOf = (states: Record<string, ConceptState> = {}, last: Record<string, s
 
 // ── 4. 骨架順序 ──────────────────────────────────────────
 {
-  assert.deepEqual([...LESSON_STEPS], ['meet', 'trace', 'words', 'play', 'make', 'star', 'write'])
+  assert.deepEqual([...LESSON_STEPS], ['meet', 'trace', 'words', 'play', 'make', 'write'])
   assert.ok(LESSON_STEPS.indexOf('trace') < LESSON_STEPS.indexOf('play') && LESSON_STEPS.at(-1) === 'write', '描字、寫寫看都在（家長要求不縮），寫寫看在最後')
   assert.deepEqual(previewLines('flip', 'maze'), ['en.preview.cards', 'en.preview.maze'])
   assert.deepEqual(previewLines('bubbles', 'frame'), ['en.preview.blocks'])
   assert.deepEqual(previewLines('feed', 'maze'), ['en.preview.maze'])
-  ok('骨架：認字母（打招呼＋玩法預告）→ 描字 → 單字 → 玩一玩 → 做出來 → 星星挑戰題 → 寫寫看')
+  ok('骨架：認字母（打招呼＋玩法預告）→ 描字 → 單字 → 玩一玩 → 做出來 → 寫寫看')
 }
 
 // ── 5. 舊進度換算 ────────────────────────────────────────
@@ -168,6 +166,8 @@ const ctxOf = (states: Record<string, ConceptState> = {}, last: Record<string, s
   assert.deepEqual(resumeStage({ stage: 'make', round: 0, pv: PV }), { stage: 'make', round: 0, same: true })
   assert.deepEqual(resumeStage({ stage: 'write', round: 0, pv: PV }), { stage: 'write', round: 0, same: true })
   assert.equal(resumeStage({ stage: 'nope' as never, pv: PV }), null)
+  // 停在星星挑戰題的舊進度（T-203 拿掉那一段）：接著上寫寫看，不從頭來
+  assert.deepEqual(resumeStage({ stage: 'star' as never, round: 0, pv: PV }), { stage: 'write', round: 0, same: false })
   const answers = [{ kind: 'big' as const, first: true, heard: true }]
   const oldQuiz = planFor({ idx: 4, seq: ORDER, date: d, done: false, good: false, stage: 'quiz' as never, round: 1, answers }, d)
   assert.deepEqual(oldQuiz.resume, { stage: 'play', round: 0 })
@@ -183,12 +183,13 @@ const ctxOf = (states: Record<string, ConceptState> = {}, last: Record<string, s
   assert.equal(rec.pv, PV)
   // 上完以後同一天回來：回到晚安道別（T-122 照舊）
   assert.deepEqual(planFor(doneRecord(oldQuiz, true, null, d), d).resume, { stage: 'end', round: 0 })
-  // 玩一玩的結果留著（上完時算隔天重不重上），挑戰題不算
+  // 玩一玩的結果留著（上完時算隔天重不重上）
   assert.equal(lessonGood([{ kind: 'big', first: false }, { kind: 'big', first: true }, { kind: 'big', first: true }]), true)
-  const withRs = planFor({ idx: 4, seq: ORDER, date: d, done: false, good: false, stage: 'star', round: 0, pv: PV, rs: answers }, d)
+  const withRs = planFor({ idx: 4, seq: ORDER, date: d, done: false, good: false, stage: 'star' as never, round: 0, pv: PV, rs: answers }, d)
+  assert.deepEqual(withRs.resume, { stage: 'write', round: 0 })
   assert.deepEqual(withRs.rs, answers)
   assert.deepEqual(startedRecord(withRs, null, d)!.rs, answers)
-  ok('舊進度：T-147 的段落換到新骨架（寫寫看、選擇題 → 玩一玩），新的照名字；欄位只加不刪；玩一玩的結果跨段落留著')
+  ok('舊進度：T-147 的段落換到新骨架（寫寫看、選擇題 → 玩一玩），新的照名字、停在星星挑戰題的接寫寫看；欄位只加不刪；玩一玩的結果跨段落留著')
 }
 
 // ── 6. 玩一玩：3 題、3 選 1、只用教過的字母 ───────────────
@@ -327,34 +328,14 @@ const ctxOf = (states: Record<string, ConceptState> = {}, last: Record<string, s
   ok('積木框：只出直線的字母（A～H 是 E、F、H），三個框都是直線字母；教過的不夠就用字母迷宮；每條積木在框裡')
 }
 
-// ── 9. 星星挑戰題：不算熟練 ───────────────────────────────
+// ── 9. 以前的星星挑戰題作答：照舊不算熟練 ─────────────────
 {
-  const kinds = new Set<string>()
-  for (let seed = 1; seed <= 40; seed++)
-    for (const L of 'ABCDEFGH') {
-      const q = starQ(L, [...'ABCDEFGH'], [], rng(seed))!
-      assert.ok(q, `${L} 要有挑戰題`)
-      assert.ok(q.skill.startsWith('stretch:'), q.skill)
-      assert.equal(q.game, STAR_GAME)
-      assert.equal(q.stretch, true)
-      assert.deepEqual(q.miss, ['en.star.miss'])
-      const ids = q.options.map((o) => o.id)
-      assert.ok(ids.includes(L) && new Set(ids).size === ids.length)
-      kinds.add(q.cue === 'little' ? 'case' : 'four')
-      if (q.cue === 'little') {
-        assert.equal(ids.length, 3)
-        assert.deepEqual(q.prompt, [`en.find.big.${L}`])
-      } else assert.equal(ids.length, 4)
-      for (const k of [...q.prompt, ...q.yes, ...(q.miss ?? [])]) assert.ok(hasLine(k), `沒有台詞 ${k}`)
-    }
-  assert.deepEqual([...kinds].sort(), ['case', 'four'], '小寫找大寫、4 選 1 兩種都會出')
-  assert.equal(starQ('A', ['A', 'B'], []), null, '湊不出 3 選 1：沒有挑戰題')
-  // 作答紀錄：metrics.stretch 不算新熟練的證據
+  // T-203 拿掉星星挑戰題，平板上以前的作答還在：metrics.stretch 不算新熟練的證據
   const a = { phase: 'quiz', options: ['C', 'A', 'D', 'H'], skill: 'stretch:letter:C', heard: true, metrics: { stretch: 1 }, game: 'en-star', station: 'english' } as unknown as Attempt
   assert.equal(countable(a), false)
   assert.equal(countable({ ...a, game: 'lesson-en-bubbles', skill: 'letter:C' }), false, '就算記在算的玩法裡，有 stretch 也不算')
-  for (const k of ['en.star', 'en.star.miss']) assert.ok(hasLine(k))
-  ok('星星挑戰題：小寫找大寫（3 選 1）、4 選 1；skill stretch:、game en-star、metrics.stretch，不算新熟練；答錯 Tricky! Let’s look together.')
+  for (const k of ['en.star', 'en.star.miss']) assert.ok(!hasLine(k), `${k} 已經拿掉`)
+  ok('以前的星星挑戰題作答：metrics.stretch 照舊不算新熟練；台詞拿掉了')
 }
 
 // ── 10. 小驚喜、讀狀態 ────────────────────────────────────
@@ -382,15 +363,13 @@ const ctxOf = (states: Record<string, ConceptState> = {}, last: Record<string, s
     'en.preview.maze',
     'en.preview.cards',
     'en.preview.blocks',
-    'en.star',
-    'en.star.miss',
     'listen.first.dodo',
     'en.abc.flip',
     ...[...ORDER].flatMap((L) => [`en.tap.${L}`, `en.maze.go.${L}`, `en.maze.not.${L}`, `en.maze.done.${L}`, `en.know.${L}`, `en.find.big.${L}`, `en.pop.${L.toLowerCase()}`]),
     ...[...STRAIGHT].flatMap((L) => [`en.build.${L}`, `en.here.${L}`]),
   ]
   for (const k of keys) assert.ok(hasLine(k), `沒有台詞 ${k}`)
-  ok(`台詞：預告、翻翻牌、字母迷宮、積木框、挑戰題、字母牆都有（${keys.length} 句）`)
+  ok(`台詞：預告、翻翻牌、字母迷宮、積木框、字母牆都有（${keys.length} 句）`)
 }
 
 console.log('ALL PASS')

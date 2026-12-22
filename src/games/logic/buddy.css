@@ -1,0 +1,10 @@
+/* 今天的夥伴站在返回鍵旁邊看他玩（遊戲的板子從 96px 以下開始，不會蓋到） */
+.lg-buddy {
+  position: absolute;
+  left: 122px;
+  top: 10px;
+  width: 84px;
+  height: 84px;
+  z-index: 4;
+  pointer-events: none;
+}

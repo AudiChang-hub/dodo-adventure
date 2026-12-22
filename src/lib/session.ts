@@ -62,6 +62,8 @@ function tick() {
 
 /** 超過每日上限幾秒；還沒到（或不限制）是 -1 */
 function overtime(): number {
+  // 放著過了一夜：昨天用掉的不算今天的（tick 在睡覺畫面不跑，不會自己歸零）
+  if (today() !== usageDate) return -1
   const limit = getSettings().dailyMinutes
   if (limit <= 0) return -1
   const over = usedToday - (limit + extraMinutes) * 60
@@ -97,7 +99,7 @@ export function holdBedtime(): () => void {
   }
 }
 
-/** 今天的時間用完了嗎（給冒險在兩站之間判斷） */
+/** 今天的時間用完了嗎（冒險在兩站之間、睡覺畫面能不能回首頁） */
 export const isTimeUp = () => overtime() >= 0
 
 /** 兩個遊戲之間呼叫：時間到了就去睡覺，回傳是否已經結束 */

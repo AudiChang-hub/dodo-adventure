@@ -21,12 +21,12 @@ const KV_KEY = 'lesson:math'
 export type Mode = 'new' | 'review' | 'mix'
 
 /**
- * 一堂課的六段（T-174 A2，設計稿第五節的新骨架；每天一樣的順序、每天換的玩法）：
+ * 一堂課的五段（T-174 A2，設計稿第五節的新骨架；每天一樣的順序、每天換的玩法）：
  * 玩著數數（warmup.ts）→ 數數 1 回合、數完問 How many?（學一學）→ 玩一玩 2 題（數字 1 題＋今天的小主題 1 題，topic-plan.ts）
- * → 做出來 1 回合（拿給波波、小火車、種花、積木蓋 N 層、賽跑棋走 N 步輪流，plays.ts）→ 星星挑戰題（答錯不算）→ 寫數字（描兩次，家長要求不縮）。
+ * → 做出來 1 回合（拿給波波、小火車、種花、積木蓋 N 層、賽跑棋走 N 步輪流，plays.ts）→ 寫數字（描兩次，家長要求不縮）。
  * T-147 的五段是 warm、count、give、game、write（PV 2）：give 改名 make、順序換到 game 後面。
  */
-export const PARTS = ['warm', 'count', 'game', 'make', 'star', 'write'] as const
+export const PARTS = ['warm', 'count', 'game', 'make', 'write'] as const
 export type Part = (typeof PARTS)[number]
 /** 進度格式的版本：3 是 T-174 A2 的 PARTS；2 是 T-147 的（partId 是那時候的名字） */
 const PV = 3
@@ -83,6 +83,8 @@ export function resumePart(p: SavedPart): number {
   const at = p.part ?? 0
   if (p.pv === PV) {
     if (p.partId === 'done') return PARTS.length
+    // 停在星星挑戰題的（T-203 拿掉，家長 2026-12-22）：接著上寫數字。段落記的是名字，所以不用換 PV
+    if ((p.partId as string) === 'star') return PARTS.indexOf('write')
     const i = p.partId ? PARTS.indexOf(p.partId as Part) : -1
     return i >= 0 ? i : Math.min(Math.max(0, at), PARTS.length)
   }
@@ -188,8 +190,8 @@ export const firmSaved = () => !!prog.firm
 
 /** 一段上完：記下上到哪裡（中途離開再進來就從下一段開始）和這一段的成績 */
 export function partDone(part: number, asked: number, missed: number) {
-  // 寫數字描得好不好不影響明天上什麼（A5）；星星挑戰題比他的程度難一點，答錯不算（T-174 A2）
-  const counted = PARTS[part] === 'write' || PARTS[part] === 'star' ? { asked: 0, missed: 0 } : { asked, missed }
+  // 寫數字描得好不好不影響明天上什麼（A5）
+  const counted = PARTS[part] === 'write' ? { asked: 0, missed: 0 } : { asked, missed }
   const at = part + 1
   prog = { ...prog, part: at, pv: PV, partId: at < PARTS.length ? PARTS[at] : 'done', asked: (prog.asked ?? 0) + counted.asked, missed: (prog.missed ?? 0) + counted.missed }
   // 新數字上完了：錯很多（一半以上、至少 3 題）就明天重上同一個數字，不然明天教下一個（5 之後要不要開 6，明天進教室時看熟練）
@@ -474,35 +476,8 @@ export function pilePos(n: number, rnd: () => number = Math.random, aspect = PIL
   }))
 }
 
-// ── 星星挑戰題（T-174 A2，設計稿 2-5）──────────────────────
-// 每堂一題，比他的程度難一點，但只出 3 歲範圍裡的樣子（ADAPT-5 第 3 步）：5 個打散的數一數、4 選 1 找數字。
-// 答錯不記進熟練、不影響明天上什麼（skill 是 stretch: 開頭，partDone 也不算這一段）。
-
-export interface StarQ {
-  kind: 'find4' | 'count5'
-  n: number
-  options: number[]
-  icon: string
+/** 今天上的數字（恐龍朋友圖鑑的數字印章用，T-203）：今天還沒開過數學課是 null */
+export async function todayNumber(d = today()): Promise<number | null> {
+  const p = await getKV<Progress | null>(KV_KEY, null).catch(() => null)
+  return p && p.day === d && typeof p.n === 'number' ? p.n : null
 }
-
-/** 今天的挑戰題；教過的數字不到 4 個（湊不出 4 選 1）就沒有 */
-export function starQ(l: Lesson, rnd: () => number = Math.random): StarQ | null {
-  const top = Math.min(FIRM, l.max)
-  if (top < 4) return null
-  const [icon] = countIcons(1)
-  if (top >= 5 && rnd() < 0.5) return { kind: 'count5', n: 5, options: shuffle([5, ...distractors(5, 3, top)]), icon }
-  const n = 1 + Math.floor(rnd() * top)
-  return { kind: 'find4', n, options: shuffle([n, ...distractors(n, 3, top)]), icon }
-}
-
-/** 這一堂有沒有星星挑戰題（T-197）：今天是出挑戰題的日子（../star-day.ts，隔天一次），而且教過的數字湊得出 4 選 1 */
-export const hasStar = (l: Pick<Lesson, 'max'>, starOn: boolean) => starOn && Math.min(FIRM, l.max) >= 4
-
-/**
- * 下一段要上第幾段（T-197）：沒有挑戰題的那一堂跳過 star（不停在空白的畫面等大箭頭）。
- * from 是本來要上的那一段（PARTS 的位置，PARTS.length 是上完了）
- */
-export const skipStar = (from: number, star: boolean) => (!star && PARTS[from] === 'star' ? from + 1 : from)
-
-/** 挑戰題的 skill：stretch: 開頭，只用來決定什麼時候加深（不算新熟練、不算 countReady） */
-export const starSkill = (q: StarQ) => (q.kind === 'find4' ? `stretch:num:${q.n}` : `stretch:count:${q.n}`)

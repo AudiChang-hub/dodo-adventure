@@ -16,10 +16,10 @@ import './sticker-ui.css'
 /**
  * 挑貼紙（2026-10-28 家長：「跳出很多的樣式讓他選，然後歸戶到貼紙本上」）。
  * T-184（T-181 設計稿 5-3 S2，家長 2026-12-15 同意）改成敲恐龍蛋：
- * - 豆豆先說他這堂做了什麼（did：You traced B, buddy!，lessons/did-line.ts），再請他敲蛋（Tap the egg!）。
+ * - 豆豆先說 You did it, buddy!，再請他敲蛋（Tap the egg!）。
  * - 蛋一出來就點得動：點一下裂一條、兩下裂開、三下蛋殼掀開，跳出 3 張（至少 2 張是恐龍、車子、動物，lib/sticker-pick.ts 的 eggOptions）。
  *   以前的「翻開蓋著的那一張、攤開 6 張、再看別的」拿掉了：驚喜在蛋裡，不換一批。
- * - 收下以後貼紙本那一頁滑上來、啪地貼上，接著**直接**到下課畫面（晚安道別；今天最後一堂是去遊戲角，LessonBye），不用再點箭頭。
+ * - 收下以後貼紙本那一頁滑上來、啪地貼上，就直接收起來，不用再點箭頭。
  * - 「等一下再選」照舊。下面是 T-184 以前的說明，挑、收下、示範的手、很久沒選的部分照舊。
  * 1. 蓋著的那一張翻開（集滿的卡片上就是它）→ 2. 攤開 6 張隨機的貼紙 → 3. 點一下聽名字、再點一下（或按打勾）收下
  * → 4. 貼紙飛到中間，貼紙本的那一頁滑上來，貼紙「啪」地貼上去。還有沒挑的就再來一次。
@@ -59,7 +59,7 @@ const keyOf = (s: Stk) => `${s.art}:${s.seed}`
 /** 每個位置固定一點點歪，像攤在桌上 */
 const TILT = [-4, 3, -2, 4, -3, 2]
 
-export function StickerPicker({ did, onDone }: { did?: string; onDone: () => void }) {
+export function StickerPicker({ onDone }: { onDone: () => void }) {
   const [pick, setPick] = useState(nextPick)
   const [phase, setPhase] = useState<Phase>('egg')
   /** 敲了幾下（0～EGG_TAPS） */
@@ -134,14 +134,14 @@ export function StickerPicker({ did, onDone }: { did?: string; onDone: () => voi
     setSel(null)
   }
 
-  // 1. 蛋出來：第一顆先說他這堂做了什麼，再請他敲蛋；之後的蛋說 One more sticker for you!。手來示範敲一下
+  // 1. 蛋出來：第一顆先說 You did it, buddy!，再請他敲蛋；之後的蛋說 One more sticker for you!。手來示範敲一下
   useEffect(() => {
     if (phase !== 'egg' || !pick) return
     let alive = true
     eggAt.current = performance.now()
     setCracks(0)
     sfx.pop()
-    if (first.current) void say(did ?? 'stk.did.any', 'stk.egg.tap')
+    if (first.current) void say('stk.did.any', 'stk.egg.tap')
     else void say('stk.pick.another', 'stk.egg.tap')
     first.current = false
     let my = 0
@@ -182,7 +182,7 @@ export function StickerPicker({ did, onDone }: { did?: string; onDone: () => voi
       newBatch(pick.feature)
       setPhase('choose')
       lastTouch.current = performance.now()
-      // 說他做了什麼的那一句還在說就不切掉；說完了才說 Pick one!
+      // 前一句還在說就不切掉；說完了才說 Pick one!
       if (!isSpeaking()) void say('stk.egg.open')
       // 跳出來：手在第一張上點一下、再點一下
       void showHand(0, 2, 3 * DEAL_S * 1000 + 700)
@@ -409,7 +409,8 @@ export function StickerPicker({ did, onDone }: { did?: string; onDone: () => voi
 }
 
 /** 恐龍蛋（T-184 S2）：淺色蛋殼、綠色斑點；敲一下一條裂縫、兩下裂開、三下上半截掀開 */
-function EggArt({ cracks }: { cracks: number }) {
+/** 恐龍蛋（敲三下裂開）。朋友圖鑑首頁今天的蛋也用它（T-203） */
+export function EggArt({ cracks }: { cracks: number }) {
   const INK = '#2E2A25'
   const shell = '#FBF5E6'
   const body = 'M60 8 C86 8 102 52 102 74 C102 100 84 114 60 114 C36 114 18 100 18 74 C18 52 34 8 60 8 Z'

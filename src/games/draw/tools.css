@@ -139,7 +139,7 @@
 }
 
 /* 畫完、慶祝完，停在作品上（T-110）：工具收起來，同一欄的正中間換成一顆大房子，點了才回首頁。
-   跟下課畫面的房子（lessons.css 的 .lb-home）同一種圓鈕；在畫面中段，不在最下面 2 cm（TOUCH-5） */
+   圓鈕；在畫面中段，不在最下面 2 cm（TOUCH-5） */
 .draw-home-col {
   position: absolute;
   right: 14px;

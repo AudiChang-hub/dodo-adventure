@@ -136,15 +136,13 @@ export interface FreeGeo {
   /** 完成（綠勾勾）、清空（垃圾桶） */
   check: Cell
   clear: Cell
-  /** 你一下、我一下（T-196，兩個人玩才有）：孩子的小手在底板左邊、大人的大手在底板右邊（按鍵下面） */
-  turn?: { kid: Cell; big: Cell }
 }
 
 /**
  * 自由蓋的版面：平板橫向左邊底板（cols×rows）、底板右上角兩個鍵（完成、清空）、最右邊工具欄（上面 nColors 個顏色 5×2，下面 nShapes 種積木 3×3）。
  * 手機直式：底板在上、鍵在底板下面、工具欄在最下面。
  */
-export function freeGeo(w: number, h: number, cols: number, rows: number, nColors: number, nShapes: number, two = false): FreeGeo | null {
+export function freeGeo(w: number, h: number, cols: number, rows: number, nColors: number, nShapes: number): FreeGeo | null {
   if (w < 120 || h < 120) return null
   const portrait = h > w * 1.05
   const gap = Math.max(12, Math.min(w, h) * 0.022)
@@ -153,15 +151,12 @@ export function freeGeo(w: number, h: number, cols: number, rows: number, nColor
   let panel: Box
   let check: Cell
   let clear: Cell
-  // 兩個人玩（T-196）：平板橫向底板左邊多留一欄給孩子的小手（工具欄窄一點、顏色格子照樣 ≥ TOUCH，底板一格照樣 ≥ 40 px）
-  const side = two && !portrait ? TOUCH + gap : 0
   if (!portrait) {
-    const pw0 = Math.min(w * 0.4, 500)
-    const pw = two ? Math.max(TOUCH * 5, pw0 - 24) : pw0
+    const pw = Math.min(w * 0.4, 500)
     panel = { x: w - pw - gap * 0.5, y: gap * 0.5, w: pw, h: h - gap }
     const bw = panel.x - gap * 2 - btn - gap
-    board = { x: gap + side, y: gap, w: bw - side, h: h - 2 * gap }
-    check = { x: board.x + board.w + gap + btn / 2, y: board.y + btn / 2 + gap, w: btn, h: btn }
+    board = { x: gap, y: gap, w: bw, h: h - 2 * gap }
+    check = { x: board.x + bw + gap + btn / 2, y: board.y + btn / 2 + gap, w: btn, h: btn }
     clear = { x: check.x, y: check.y + btn + gap * 1.5, w: btn, h: btn }
   } else {
     board = { x: gap, y: gap, w: w - 2 * gap, h: h * 0.3 }
@@ -187,20 +182,5 @@ export function freeGeo(w: number, h: number, cols: number, rows: number, nColor
   const sx0 = panel.x + (panel.w - sc * sw) / 2
   const colors = Array.from({ length: nColors }, (_, i) => ({ x: cx0 + (i % cc) * cw + cw / 2, y: y0 + Math.floor(i / cc) * cw + cw / 2, w: cw, h: cw }))
   const shapes = Array.from({ length: nShapes }, (_, i) => ({ x: sx0 + (i % sc) * sw + sw / 2, y: y0 + crow * cw + gap + Math.floor(i / sc) * sh + sh / 2, w: sw, h: sh }))
-  const geo: FreeGeo = { w, h, portrait, board, u, ox, gy, colors, shapes, check, clear }
-  if (two) geo.turn = turnCells(geo, gap, btn)
-  return geo
-}
-
-/** 兩隻手的位置：平板橫向在底板兩邊、跟底板差不多高（按鍵下面）；手機直式放在按鍵那一排的左邊（只要求不跑版） */
-function turnCells(g: FreeGeo, gap: number, btn: number): { kid: Cell; big: Cell } {
-  if (!g.portrait) {
-    const s = TOUCH
-    const low = g.clear.y + btn / 2 + gap + s / 2
-    const y = Math.min(g.h - s / 2 - 4, Math.max(low, g.gy - s / 2 - 0.2 * g.u))
-    return { kid: { x: gap + s / 2, y, w: s, h: s }, big: { x: g.check.x, y, w: s, h: s } }
-  }
-  const room = g.clear.x - g.clear.w / 2 - gap
-  const s = Math.min(TOUCH, (room - gap * 2) / 2)
-  return { kid: { x: gap + s / 2, y: g.check.y, w: s, h: s }, big: { x: gap * 2 + s * 1.5, y: g.check.y, w: s, h: s } }
+  return { w, h, portrait, board, u, ox, gy, colors, shapes, check, clear }
 }

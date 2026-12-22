@@ -4,7 +4,7 @@ import { shownFor, type Shown } from './shown'
 import type { Subject } from '../lessons/types'
 
 /** 遊戲角的邏輯遊戲：豆豆收拾、串珠珠（T-152）、拼圖、迷宮（T-156）、小熊野餐、鼓聲停、翻翻牌、影子配對、躲在哪裡、心情臉（T-160、T-161） */
-export type LogicGame = 'sort' | 'pattern' | 'puzzle' | 'maze' | 'picnic' | 'drum' | 'memory' | 'shadow' | 'where' | 'feel' | 'blocks' | 'race' | 'hide' | 'order' | 'listen' | 'seesaw' | 'fossil'
+export type LogicGame = 'sort' | 'pattern' | 'puzzle' | 'maze' | 'picnic' | 'drum' | 'memory' | 'shadow' | 'where' | 'feel' | 'blocks' | 'race' | 'hide' | 'order' | 'listen' | 'seesaw' | 'fossil' | 'drive' | 'fire'
 
 export type Route =
   | { name: 'home' }
@@ -14,17 +14,30 @@ export type Route =
   | { name: 'draw' }
   /** 著色本：幾張圖的縮圖，點一張開始塗（T-138） */
   | { name: 'coloring' }
-  /** 學校的一堂課（src/lessons/）：首頁的三個大門 */
-  | { name: 'lesson'; subject: Subject }
+  /** 學校的一堂課（src/lessons/）：孩子端只有朋友卡進來的中文「和大人一起讀」（T-203）；英文、數學在 friend 裡上 */
+  | { name: 'lesson'; subject: Subject; /** 從哪一張朋友卡進來：上完、返回都回那一張 */ via?: string }
+  /**
+   * 恐龍朋友圖鑑（T-203）：認識今天的新朋友（英文段 → 數字段 → 蓋印章 → 要不要和大人讀），src/lessons/friend/
+   */
+  | { name: 'friend' }
+  /** 朋友卡（T-203）：key 是圖鑑裡那位朋友（achievements 的 milestone id）。背面是印章和一起玩的小遊戲 */
+  | { name: 'friend-card'; key: string }
+  /** 朋友卡的一個小遊戲（T-203 A3）：翻翻牌、分組、躲貓貓、排隊、影子、詞的組合、複習 */
+  | { name: 'friend-play'; key: string; game: FriendGame }
+  /** 照顧朋友（T-206）：餵、洗、床邊小角落（大朋友） */
+  | { name: 'friend-care'; key: string; care: Care }
   | { name: 'storybook' }
-  /** 首頁牆上的貼紙板點進去：貼紙本，全部貼紙的格子（T-132；T-201 改回格子、貼貼樂取消，screens/StickerBook.tsx） */
-  | { name: 'stickers' }
   /** 遊戲角的「邏輯遊戲」進去：選豆豆收拾還是串珠珠（T-152，games/logic/index.tsx） */
   | { name: 'logic' }
   /** 邏輯遊戲的一種玩法：sort 豆豆收拾（分類）、pattern 串珠珠（規律）（T-152） */
   | { name: 'logic-play'; game: LogicGame }
   | { name: 'bedtime' }
   | { name: 'parent' }
+
+/** 朋友卡上的小遊戲（T-203，家長 2026-12-22 第 7 題）；review 是舊朋友出來問的複習題、zh-word 是中班的詞的組合 */
+export type FriendGame = 'flip' | 'sort' | 'hide' | 'order' | 'shadow' | 'review' | 'zh-word'
+
+export type Care = 'feed' | 'wash' | 'corner'
 
 /** 更新重新載入前記下的畫面，載入後回到同一頁（只會是沒有參數的安全畫面） */
 export const RESUME_KEY = 'dodo.resume'
@@ -34,8 +47,8 @@ function initialRoute(): Route {
   try {
     const r = sessionStorage.getItem(RESUME_KEY)
     sessionStorage.removeItem(RESUME_KEY)
-    // T-147：首頁拿掉故事門，更新前停在故事書的（舊的平板）回首頁，不再打開故事書
-    if (r === 'home' || r === 'storybook' || r === 'stickers' || r === 'parent' || r === 'draw' || r === 'coloring' || r === 'logic') return { name: r === 'storybook' ? 'home' : r }
+    // T-147：首頁拿掉故事門，更新前停在故事書的（舊的平板）回首頁，不再打開故事書。T-203：貼紙本就是首頁，記著 stickers 的也回首頁
+    if (r === 'home' || r === 'storybook' || r === 'parent' || r === 'draw' || r === 'coloring' || r === 'logic') return { name: r === 'storybook' ? 'home' : r }
   } catch {
     /* 讀不到就照網址 */
   }
@@ -106,7 +119,7 @@ export function useRoute(): Route {
 // 不跳出 App 交給 Android 的螢幕固定；App 裡的返回只回上一層，最上層（首頁）就停住。
 
 /**
- * 上一層：一堂課、畫畫（選白紙還是著色本）、故事書、貼紙本、家長區 → 首頁。首頁和睡覺畫面沒有上一層。
+ * 上一層：認識新朋友、朋友卡、畫畫（選白紙還是著色本）、故事書、家長區 → 首頁；朋友卡的小遊戲、照顧、和大人一起讀 → 那張朋友卡。首頁和睡覺畫面沒有上一層。
  * 畫畫裡（T-138）：自由畫畫、著色本 → 選白紙還是著色本；塗一張圖 → 著色本。
  * 邏輯遊戲裡（T-152）：玩到一半 → 選玩法 → 首頁。
  */
@@ -118,11 +131,17 @@ export function parentOf(r: Route): Route | null {
       return { name: 'draw' }
     case 'logic-play':
       return { name: 'logic' }
+    case 'friend-play':
+    case 'friend-care':
+      return { name: 'friend-card', key: r.key }
+    case 'friend':
+    case 'friend-card':
+      return { name: 'home' }
+    case 'lesson':
+      return r.via ? { name: 'friend-card', key: r.via } : { name: 'home' }
     case 'logic':
     case 'draw':
     case 'storybook':
-    case 'stickers':
-    case 'lesson':
     case 'parent':
       return { name: 'home' }
     case 'home':

@@ -7,7 +7,7 @@ import { FIX_STEPS, artSticker, fixSticker, stickerFor, thingPic, type Pic, type
 import { ACH_COUNT } from '../content/lines-achieve'
 import type { Speaker } from '../content/registry'
 import { eggOptions, featureFor, recommend, type Stk } from './sticker-pick'
-import { afterLesson, type LessonGap } from './lesson-sticker'
+import { palsForSync } from './pals-store'
 
 /**
  * 成就感強化：孩子看得見、會一直累積的進步（不是分數、不會被拿走）。
@@ -77,8 +77,8 @@ export interface Store {
    * 照樣放在貼紙本裡（舊貼紙不會消失）；這之後的里程碑改成給加速的星星，不再自動變成貼紙。
    */
   since: number
-  /** 學校的課：上次挑貼紙之後上了幾堂、這一輪第幾堂出現（lib/lesson-sticker.ts）。舊資料沒有，第一次上完課再抽 */
-  gap?: LessonGap
+  /** 舊的：下課不定時挑貼紙（A7）記的間隔。2026-12-22 起每天的朋友來自首頁的蛋，不再讀寫；平板上舊的留著不動 */
+  gap?: unknown
 }
 
 const KEY = 'achieve'
@@ -295,19 +295,6 @@ function addStars(gained: StarWhy[]): CardGain {
   return { before, gained: shown, full, feature, left: full ? 0 : CARD_GOAL - store.card.stars }
 }
 
-/**
- * 上完學校的一堂課（src/lessons/ 的 onDone）：這一堂有沒有挑貼紙。
- * 不是每堂都有（A7）：平均每 3～4 堂一次、間隔不固定、事先不說（規則在 lib/lesson-sticker.ts）。
- * 有的話給一張待挑的貼紙（不用集滿貼紙卡）；上次說「等一下再選」或按返回留著的那張還沒挑，這次就挑那一張，不再多給。
- */
-export function lessonDone(): boolean {
-  const { sticker, gap } = afterLesson(store.gap)
-  store.gap = gap
-  if (sticker && !store.picks.length) store.picks = [{ ts: Date.now(), why: { ...noWhy(), round: 1 }, feature: featureFor(history()) }]
-  save()
-  return sticker
-}
-
 function addMilestone(m: Milestone) {
   store.log.push(m)
   pending.push(m)
@@ -392,6 +379,30 @@ export const nextPick = (): PendingPick | null => store.picks[0] ?? null
 export const pickOptions = (seen: Set<string>, feature?: Stk): Stk[] => recommend(history(), seen, feature)
 /** 敲開恐龍蛋的 3 張（T-184 S2，sticker-pick.ts 的 eggOptions） */
 export const eggPick = (feature?: Stk): Stk[] => eggOptions(history(), feature)
+
+/**
+ * 恐龍朋友圖鑑（T-203）：今天的蛋孵出來，朋友直接進圖鑑（跟收下的貼紙同一種紀錄，T-201 的格子照樣畫得出來）。
+ * 不用待選的貼紙（picks）、不動貼紙卡：每天的蛋不看表現（lib/friend-dex.ts）。還沒點過，所以在圖鑑裡會輕輕發光。
+ * id 是蛋先取好的 key：已經在圖鑑裡就回那一筆，重做幾次都只有一位。
+ */
+export function hatchFriend(stk: Stk, id: string): Milestone {
+  const had = store.log.find((m) => m.id === id)
+  if (had) return had
+  const m = stickerMilestone(stk, noWhy(), { ...stamp(), id })
+  store.log = [...store.log, m]
+  save()
+  return m
+}
+
+/** 圖鑑裡的一位朋友（貼紙）：key 是 milestone 的 id；找不到是 null */
+export const friendByKey = (key: string): OwnedSticker | null => album().find((s) => s.key === key) ?? null
+
+/** 圖鑑裡每位朋友拿到的日子（key → date），複習的間隔用 */
+export function friendDates(): Record<string, string> {
+  const out: Record<string, string> = {}
+  for (const m of store.log) if (m.kind === 'sticker') out[m.id] = m.date
+  return out
+}
 
 /** 收下的那一筆：特別貼紙（fx === 1）才多記 fx，一般的跟 T-191 以前一模一樣 */
 export const stickerMilestone = ({ art, seed, fx }: Stk, why: Why, at = stamp()): Milestone => ({ ...at, kind: 'sticker', art, seed, why, ...(fx === 1 ? { fx: 1 as const } : {}) })
@@ -508,8 +519,8 @@ export const freshCount = () => [...album(), ...starBadges()].filter((s) => s.fr
 /** 今天（不含補發的）里程碑，由舊到新 */
 export const todayMilestones = (date = today()) => store.log.filter((m) => m.date === date && !m.backfill).sort((a, b) => a.ts - b.ts)
 
-/** 上傳雲端（sync.ts 的 meta/state）用：只放家長區需要的 */
-export const achieveForSync = () => ({ log: store.log.filter((m) => !m.backfill), fixes: store.fixes, card: localCard() })
+/** 上傳雲端（sync.ts 的 meta/state）用：只放家長區需要的。pals 是朋友的養成（T-206，lib/pals-store.ts），舊的欄位都不動 */
+export const achieveForSync = () => ({ log: store.log.filter((m) => !m.backfill), fixes: store.fixes, card: localCard(), pals: palsForSync() })
 
 /** 家長區：貼紙卡現在的進度 */
 export const localCard = (): CardProgress => ({ stars: store.card.stars, goal: CARD_GOAL, pending: store.picks.length })

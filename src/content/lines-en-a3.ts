@@ -1,6 +1,6 @@
-// T-174 A3 英文課（豆豆）新加的台詞：開場預告、翻翻牌、字母迷宮、積木框、挑戰題、字母牆。全部英文（en-US-AnaNeural）
+// T-174 A3 英文課（豆豆）新加的台詞：開場預告、翻翻牌、字母迷宮、積木框、字母牆。全部英文（en-US-AnaNeural）
 // 用到的地方：lessons/english/today-plan.ts（出題、預告）、LetterMaze.tsx、Frame.tsx、FlipMatch.tsx、KnowNow.tsx、index.tsx。
-// 已經有的沿用：Listen first!（listen.first.dodo）、Find big C!（en.find.big.C，挑戰題小寫找大寫）、Big C!（ph.c.big）。
+// 已經有的沿用：Listen first!（listen.first.dodo）、Find big C!（en.find.big.C）、Big C!（ph.c.big）。
 import { def } from './registry'
 
 const ABC = [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ']
@@ -11,10 +11,6 @@ const STRAIGHT = [...'EFHILT']
 def('en.preview.maze', 'dodo', 'Today: maze!')
 def('en.preview.cards', 'dodo', 'Today: cards!')
 def('en.preview.blocks', 'dodo', 'Today: blocks!')
-
-// 星星挑戰題（設計稿 2-5）
-def('en.star', 'dodo', 'A tricky one!')
-def('en.star.miss', 'dodo', "Tricky! Let's look together.")
 
 for (const L of ABC) {
   // 翻翻牌配完後問（今天的字母、複習字母都可能是任何一個教過的字母）
