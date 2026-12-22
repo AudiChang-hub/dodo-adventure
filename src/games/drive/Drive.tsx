@@ -274,6 +274,7 @@ function DriveRoundView({ onAgain }: { onAgain: () => void }) {
       setDoor(i / 8)
       await wait(still ? 10 : 90)
     }
+    if (!live.current) return
     record(true)
     await say('drv.night')
     if (!live.current) return

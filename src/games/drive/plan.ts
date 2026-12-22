@@ -1,4 +1,4 @@
-// 畫一條路給車開（T-188，家長 2026-12-22 選定，T-205 第 1 號）：純函式，scripts/test-drive.ts 直接測。
+// 畫一條路給車開（T-188，家長 2026-12-22 選定，T-205 第 1 號）：純函式，scripts/test-corner-new.ts 直接測。
 // 隨便畫都是一條路：從車子出發、最後一定接到車庫；沒有對錯、沒有關卡、不計時。座標是 kit/Board 的 1120×600。
 import type { Pt } from '../kit/Board'
 
@@ -9,6 +9,8 @@ export const NEAR_GARAGE = 110
 /** 至少畫這麼長才出現「出發」 */
 export const MIN_ROAD = 120
 export const ROAD_W = 74
+/** 一條路最長這麼長（大約橫的畫七趟）：一直亂畫也不會越來越卡。到了以後，路的尾巴跟著手指走，一樣接得到車庫 */
+export const MAX_ROAD = 8000
 
 /** 可以選的車（Fluent 圖，都朝左；開的時候翻過來朝右） */
 export const CARS = ['fire-engine', 'bus', 'tractor', 'police-car', 'racing-car', 'delivery-truck', 'automobile', 'ambulance', 'articulated-lorry'] as const
@@ -87,7 +89,8 @@ export const clampPt = (p: Pt): Pt => ({ x: Math.min(1070, Math.max(50, p.x)), y
 export function addPoint(road: readonly Pt[], p: Pt, min = 10): Pt[] {
   const base = road.length ? road : [START]
   const q = clampPt(p)
-  return dist(base[base.length - 1], q) < min ? [...base] : [...base, q]
+  if (dist(base[base.length - 1], q) < min) return [...base]
+  return [...(roadLength(base) >= MAX_ROAD ? base.slice(0, -1) : base), q]
 }
 export const atGarage = (road: readonly Pt[]) => road.length > 1 && dist(road[road.length - 1], GARAGE) < NEAR_GARAGE
 /** 出發的時候：還沒到車庫就自動接過去 */

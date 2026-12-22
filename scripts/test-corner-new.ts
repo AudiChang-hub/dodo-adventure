@@ -35,6 +35,20 @@ ok('路：隨便亂畫 300 條都從車子出發、接到車庫、平滑又不�
     for (const p of ps) assert.ok(p.x >= 40 && p.x <= 1080 && p.y >= 50 && p.y <= 560)
   }
 })
+ok('路：一直亂畫 5000 筆也有上限（不會越來越卡），還是從車子接到車庫', () => {
+  const r = rng(77)
+  let road: ReturnType<typeof D.addPoint> = []
+  let most = 0
+  for (let i = 0; i < 5000; i++) {
+    road = D.addPoint(road, { x: r() * 1100, y: r() * 600 })
+    most = Math.max(most, road.length)
+  }
+  assert.ok(D.roadLength(road) < D.MAX_ROAD + 2600, `${D.roadLength(road)}`)
+  assert.ok(most < 400, `${most} 點`)
+  const ps = D.smooth(D.finishRoad(road))
+  assert.deepEqual(ps[0], D.START)
+  assert.ok(Math.hypot(ps[ps.length - 1].x - D.GARAGE.x, ps[ps.length - 1].y - D.GARAGE.y) < 1)
+})
 ok('路：什麼都沒畫、只點一下也開得到車庫', () => {
   assert.ok(D.smooth(D.finishRoad([])).length > 50)
   assert.ok(D.smooth(D.finishRoad(D.addPoint([], D.STONES[0]))).length > 50)
