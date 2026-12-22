@@ -1,0 +1,509 @@
+// T-207 大改版驗收後的小問題：每一項的實機重現檢查。node scripts/check-polish.mjs [輸出資料夾]
+// ONLY=memory,choices,tabs,midnight,late,hold,first,phone,close 只跑幾段
+// 照時間點離開、點擊的都在頁面裡計時（不受 Playwright 來回快慢影響）。
+import fs from 'node:fs'
+import path from 'node:path'
+import { chromium } from '@playwright/test'
+import { startVite } from './devserver/start.mjs'
+import { baseKv, center, dragTo, getKv, go, noHScroll, open as openAt, overlap, pages, route, tapSel, todayStr, wait } from './devserver/dex-kit.mjs'
+
+const OUT = path.resolve(process.argv[2] ?? 'test-results/check-polish')
+fs.mkdirSync(OUT, { recursive: true })
+const vite = await startVite({ name: 'polish', portEnv: 'POLISH_PORT', tail: '不合格 ? 項' })
+const URL = `${vite.origin}/dodo-adventure/`
+const results = []
+const check = (name, pass, detail = '') => {
+  results.push(!!pass)
+  console.log(`${pass ? '✓' : '✗'} ${name}${detail ? `：${detail}` : ''}`)
+}
+const browser = await chromium.launch()
+const TAB = { width: 1200, height: 786 }
+const PHONE = { width: 390, height: 844 }
+const D = todayStr()
+const BABY = 'stk-test-13'
+const PAL = 'stk-test-5'
+const kvOf = (more = {}) => ({
+  ...baseKv(14, { freePlay: 'always' }),
+  'friend.today': { date: D, art: 'automobile', seed: 77, L: 'C', word: 'car', id: BABY, seg: 'done' },
+  'friend.stamps': { [BABY]: { L: ['C'], n: [3], g: [] } },
+  pals: { [BABY]: { together: 1, shownStage: 0 }, [PAL]: { together: 5, shownStage: 1 } },
+  buddy: { date: D, id: PAL },
+  'pals.grew': D,
+  ...more,
+})
+const open = (kv, vp = TAB, del = ['lesson.log', 'drive.state', 'fire.state']) => openAt(URL, browser, vp, kv, del)
+const shot = (page, name) => page.screenshot({ path: path.join(OUT, `${name}.png`) })
+const done = async (o, what) => {
+  check(`${what}：沒有錯誤`, o.errors.length === 0, o.errors.slice(0, 3).join(' | '))
+  await o.ctx.close()
+}
+
+/** 聲音都記下來：k 台詞或音效、left 是不是已經離開 from 那個畫面、t 時間；語音被切掉記 stop */
+const spy = (page, from) =>
+  page.evaluate(async (from) => {
+    const [a, g, f, n] = await Promise.all(['lib/audio.ts', 'games/kit/sound.ts', 'games/fossil/sound.ts', 'lib/nav.ts'].map((x) => import(`/dodo-adventure/src/${x}`).catch(() => ({}))))
+    window.__log = []
+    window.__to = (r, back) => n.go(r, back ? { back: true } : {})
+    const note = (k) => window.__log.push({ k, left: n.currentRoute().name !== from, t: performance.now() })
+    for (const [who, set] of Object.entries({ sfx: a.sfx, gameSfx: g.gameSfx, fossilSfx: f.fossilSfx }))
+      for (const k of Object.keys(set ?? {})) {
+        const fn = set[k]
+        if (typeof fn === 'function') set[k] = (...x) => (note(`${who}.${k}`), fn(...x))
+      }
+    a.onSpeech((e) => {
+      if (e.type === 'whole' || (e.type === 'seg' && e.seg === 0)) note(e.key)
+      if (e.type === 'stop') note('stop')
+      if (e.type === 'end') note(`end:${e.key}`)
+    })
+  }, from)
+const log = (page) => page.evaluate(() => window.__log)
+const heard = (page, k, n = 1) => page.waitForFunction(([k, n]) => window.__log.filter((x) => x.k === k).length >= n, [k, n], { timeout: 60_000 })
+/** 聽到第 n 次 k 之後 ms 毫秒，換到 to */
+const leaveAt = (page, k, ms, to, { n = 1, back = true } = {}) =>
+  page.evaluate(
+    ([k, ms, to, n, back]) => {
+      const id = setInterval(() => {
+        if (window.__log.filter((x) => x.k === k).length < n) return
+        clearInterval(id)
+        const at = window.__log.filter((x) => x.k === k)[n - 1].t
+        setTimeout(() => window.__to(to, back), Math.max(0, at + ms - performance.now()))
+      }, 5)
+    },
+    [k, ms, to, n, back],
+  )
+const gone = (page, name) => page.waitForFunction((n) => import('/dodo-adventure/src/lib/nav.ts').then((m) => m.currentRoute().name === n), name, { timeout: 60_000 })
+
+/** 翻翻牌：把每一對翻開（從第一對到最後一對） */
+const flipAll = async (page) => {
+  await page.waitForSelector('.mm[data-turn], .mm:not([data-hold])', { timeout: 20_000 })
+  const keys = await page.locator('.mm-card').evaluateAll((x) => x.map((e) => e.dataset.pair))
+  for (const p of new Set(keys))
+    for (const i of keys.flatMap((q, i) => (q === p ? [i] : []))) {
+      await tapSel(page, `.mm-card[data-card="${i}"]`)
+      await wait(160)
+    }
+}
+const memKv = (level) => ({ 'memory.progress': { level, recent: [], taught: [1], streak: 0, themes: [], backs: [], pics: [], deck: 'pics', decks: [] } })
+
+/** 1. 翻翻牌玩完：再一局、回首頁不蓋到牌 */
+const memory = async () => {
+  for (const [level, n] of [[1, 4], [2, 6], [3, 8], [4, 10], [5, 12]]) {
+    const o = await open(kvOf(memKv(level)))
+    const { page } = o
+    await go(page, { name: 'logic-play', game: 'memory' })
+    await page.waitForSelector('.mm-card', { timeout: 20_000 })
+    await wait(1500)
+    await flipAll(page)
+    await page.waitForSelector('[data-next="home"]', { timeout: 20_000 })
+    await wait(1400)
+    const r = await page.evaluate(() => {
+      const box = (e) => e.getBoundingClientRect()
+      const cards = [...document.querySelectorAll('.mm-card')].map(box)
+      const hit = []
+      for (const b of document.querySelectorAll('[data-next]')) {
+        const c = box(b)
+        // 圓鈕外面還有 10px 的黃圈、牌外面有 9px 的框
+        cards.forEach((k, i) => k.right + 9 > c.left - 10 && k.left - 9 < c.right + 10 && k.bottom + 9 > c.top - 10 && k.top - 9 < c.bottom + 10 && hit.push(`${b.dataset.next}×${i}`))
+      }
+      const apart = cards.every((a, i) => cards.every((b, j) => i === j || a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top))
+      return { n: cards.length, hit, apart, min: Math.round(Math.min(...cards.map((c) => c.width))), out: cards.some((c) => c.left < 0 || c.top < 0) }
+    })
+    await shot(page, `01-翻翻牌-玩完-${n}張`)
+    check(`翻翻牌 ${n} 張玩完：再一局、回首頁沒有蓋到牌`, r.n === n && !r.hit.length, r.hit.join(' '))
+    check(`翻翻牌 ${n} 張玩完：牌不互相疊、在畫面裡、還有 100px 寬`, r.apart && !r.out && r.min >= 100, `${r.min}px`)
+    check(`翻翻牌 ${n} 張玩完：牌不壓返回鍵`, (await overlap(page, '.back-btn', '.mm-card')) !== true)
+    await done(o, `翻翻牌 ${n} 張`)
+  }
+}
+
+/** 2. 玩完停在「再玩一次／回首頁」：離開之後不再接著說；沒離開的照舊 */
+const choices = async () => {
+  for (const [how, to] of [['點小房子', null], ['返回', { name: 'logic' }]]) {
+    const o = await open(kvOf(memKv(1)))
+    const { page } = o
+    await go(page, { name: 'logic-play', game: 'memory' })
+    await page.waitForSelector('.mm-card', { timeout: 20_000 })
+    await wait(1500)
+    await spy(page, 'logic-play')
+    if (to) await leaveAt(page, 'mm.again', 350, to)
+    await flipAll(page)
+    if (!to) {
+      await heard(page, 'mm.again')
+      await wait(350)
+      await tapSel(page, '[data-next="home"]')
+    }
+    await gone(page, to?.name ?? 'home')
+    await wait(2500)
+    const l = await log(page)
+    check(`玩完畫面${how}：第一句真的說到一半`, l.some((x) => x.k === 'mm.again' && !x.left) && !l.some((x) => x.k === 'end:mm.again'))
+    check(`玩完畫面${how}離開：不再說 Or go home?`, !l.some((x) => x.k === 'd.next.home'), l.filter((x) => x.left).map((x) => x.k).join())
+    await done(o, `玩完畫面${how}`)
+  }
+  // 沒離開：兩句照順序說，9 秒沒選再說一次、只再說一次；點畫面再說一次；再一局照舊
+  const o = await open(kvOf(memKv(1)))
+  const { page } = o
+  await go(page, { name: 'logic-play', game: 'memory' })
+  await page.waitForSelector('.mm-card', { timeout: 20_000 })
+  await wait(1500)
+  await spy(page, 'logic-play')
+  await flipAll(page)
+  await heard(page, 'd.next.home', 2)
+  await wait(13_000)
+  const said = (await log(page)).filter((x) => x.k === 'mm.again' || x.k === 'd.next.home').map((x) => x.k)
+  check('玩完畫面沒離開：兩句照順序，9 秒後再說一次，不一直唸', said.join() === 'mm.again,d.next.home,mm.again,d.next.home', said.join())
+  await page.touchscreen.tap(600, 700)
+  await heard(page, 'd.next.home', 3)
+  check('玩完畫面沒離開：點畫面再說一次', true)
+  await wait(1500)
+  await tapSel(page, '[data-next="again"]')
+  await wait(900)
+  check('玩完畫面：再一局照舊', (await page.locator('.mm').getAttribute('data-matched')) === '0')
+  await done(o, '玩完畫面沒離開')
+}
+
+/** 3. 兩個分頁同時開：誰後寫都不能蓋掉另一邊的 */
+const mod = (page, file, fn, arg) => page.evaluate(`(async (arg) => { const m = await import('/dodo-adventure/src/${file}'); return (${fn})(m, arg) })(${JSON.stringify(arg ?? null)})`)
+const tabs = async () => {
+  const kv = kvOf()
+  delete kv['friend.today']
+  kv.achieve = { ...kv.achieve, seen: kv.achieve.seen.slice(0, 13) }
+  const o = await open(kv, TAB, ['lesson.log', 'friend.today', 'friend.days'])
+  const A = o.page
+  const B = await o.ctx.newPage()
+  B.on('pageerror', (e) => o.errors.push(String(e)))
+  await B.goto(URL)
+  await B.waitForSelector('.fh')
+  await wait(900)
+  const id = await mod(A, 'lessons/friend/today.ts', 'async (m) => (await m.hatch(await m.ensureToday())).id')
+  await mod(A, 'lib/pals-store.ts', '(m, k) => { m.together(k, "play"); m.together(k, "feed") }', PAL)
+  await wait(400)
+  // B 還是舊的記憶體：點一張發光的貼紙、陪伴別人、也陪同一位
+  await mod(B, 'lib/achievements.ts', '(m) => m.markSeen(m.album().find((s) => s.fresh))')
+  await mod(B, 'lib/pals-store.ts', '(m, k) => { m.together(k, "feed"); m.together("stk-test-3", "play") }', PAL)
+  await wait(500)
+  let a = await getKv(A, 'achieve')
+  let p = await getKv(A, 'pals')
+  check('兩個分頁：A 孵的朋友，B 寫入之後還在', a.log.some((m) => m.id === id) && a.log.length === 15, `${a.log.length} 位`)
+  check('兩個分頁：B 點過的貼紙記下來', a.seen.includes(BABY))
+  check('兩個分頁：A 孵的寶寶養成紀錄還在', p[id]?.shownStage === 0)
+  check('兩個分頁：同一位朋友兩邊的陪伴都算；餵一天只算一次', p[PAL].together === 7 && p[PAL].togetherDay?.n === 2, `陪伴 ${p[PAL].together}、今天 ${p[PAL].togetherDay?.n}`)
+  check('兩個分頁：B 陪的另一位也在', p['stk-test-3']?.together === 4)
+  // 反過來：B 再寫，A 再寫；一天最多 3 次照舊
+  await mod(B, 'lib/pals-store.ts', '(m, k) => { m.together(k, "play"); m.together(k, "play") }', PAL)
+  await wait(300)
+  await mod(A, 'lib/pals-store.ts', '(m, k) => { m.together(k, "play"); m.together(k, "play") }', PAL)
+  await mod(A, 'lib/pals-store.ts', '(m, k) => m.setAcc(k, "crown")', 'stk-test-3')
+  await wait(300)
+  p = await getKv(A, 'pals')
+  check('兩個分頁：同一位一天還是最多 3 次', p[PAL].together === 8 && p[PAL].togetherDay?.n === 3, `陪伴 ${p[PAL].together}、今天 ${p[PAL].togetherDay?.n}`)
+  check('兩個分頁：挑配件不蓋掉陪伴', p['stk-test-3'].together === 4 && p['stk-test-3'].acc === 'crown')
+  // 兩邊同時（不等對方寫完）
+  await Promise.all([A, B].map((pg, i) => mod(pg, 'lib/pals-store.ts', '(m, k) => m.together(k, "play")', `stk-test-${8 + i}`)))
+  await wait(300)
+  p = await getKv(A, 'pals')
+  check('兩個分頁：同時寫，兩位都在', p['stk-test-8']?.together === 4 && p['stk-test-9']?.together === 4)
+  a = await getKv(A, 'achieve')
+  check('存檔格式不變', a.v === 2 && Object.keys(a).sort().join() === Object.keys(kv.achieve).sort().join(), Object.keys(a).sort().join())
+  await A.reload()
+  await A.waitForSelector('.fh')
+  await wait(900)
+  check('重新整理：剛孵的朋友在圖鑑裡', (await A.locator('.sb-slot').count()) === 15, `${await A.locator('.sb-slot').count()} 位`)
+  await done(o, '兩個分頁')
+}
+
+/** 4. 時間用完停在睡著畫面，螢幕亮著過午夜 */
+const midnight = async () => {
+  const o = await open({ ...kvOf(), settings: { ...kvOf().settings, dailyMinutes: 1 }, [`usage:${D}`]: 3600 }, TAB, ['lesson.log'])
+  const { page } = o
+  await page.waitForSelector('.bedtime', { timeout: 15_000 })
+  await wait(1200)
+  // 家長按住右上角 3 秒 → 算一題 → 選單
+  const c = await page.locator('.parent-corner').boundingBox()
+  await page.mouse.move(c.x + c.width / 2, c.y + c.height / 2)
+  await page.mouse.down()
+  await page.waitForSelector('.gate .q', { timeout: 8000 })
+  await page.mouse.up()
+  const [x, y] = (await page.locator('.gate .q').innerText()).match(/\d+/g).map(Number)
+  for (const k of String(x + y)) await page.locator(`.keypad button[aria-label="${k}"]`).click()
+  await page.locator('.keypad button', { hasText: '確定' }).click()
+  await page.waitForSelector('.gate .stack')
+  const menu = () => page.locator('.gate').innerText()
+  check('過午夜以前：沒有房子、選單寫用完、可以延長', (await page.locator('.bedtime .back-btn').count()) === 0 && /已經用完/.test(await menu()) && /再玩 10 分鐘/.test(await menu()))
+  const now = await page.evaluate(() => Date.now())
+  const next = new Date(now)
+  next.setHours(24, 0, 30, 0)
+  await page.clock.setFixedTime(next)
+  await wait(12_000)
+  check('過午夜：選單自己換成還沒用完', /還沒用完/.test(await menu()) && !/再玩 10 分鐘/.test(await menu()), (await menu()).replace(/\s+/g, ' '))
+  await page.getByRole('button', { name: '維持休息' }).click()
+  await wait(700)
+  check('過午夜：回首頁的房子出來了、下面的小字也換了', (await page.locator('.bedtime .back-btn').count()) === 1 && /還有時間/.test(await page.locator('.bedtime .note').innerText()))
+  await shot(page, '04-睡著畫面-過午夜')
+  if (await page.locator('.bedtime .back-btn').count()) {
+    await tapSel(page, '.bedtime .back-btn')
+    await wait(1500)
+  }
+  check('過午夜：點房子回得去首頁', (await route(page)).name === 'home', (await route(page)).name)
+  await done(o, '過午夜')
+}
+
+/** 5. 推倒塔、挖化石：等待之後已經離開就不出聲 */
+const lateFossil = async (what, act) => {
+  const o = await open(kvOf())
+  const { page } = o
+  await page.evaluate(() => (Math.random = ((n) => () => [0.9, 0.3, 0.6][n++ % 3])(0)))
+  await go(page, { name: 'logic-play', game: 'fossil' })
+  await page.waitForSelector('.fs[data-items]:not([data-items="0"])', { timeout: 20_000 })
+  await wait(1500)
+  await spy(page, 'logic-play')
+  await act(page)
+  const b = await page.locator('.fs-world').boundingBox()
+  const pts = []
+  for (let y = b.y + 30, i = 0; y < b.y + b.height - 10; y += 48, i++) pts.push(...(i % 2 ? [[b.x + b.width - 20, y], [b.x + 20, y]] : [[b.x + 20, y], [b.x + b.width - 20, y]]))
+  await dragTo(page, pts, 4)
+  await gone(page, 'logic')
+  await wait(3000)
+  const l = await log(page)
+  const bad = l.filter((x) => x.left && /^(sfx|gameSfx|fossilSfx|fs)\./.test(x.k)).map((x) => x.k)
+  check(`挖化石${what}離開：不再出聲`, !bad.length, bad.join() || `離開前 ${l.filter((x) => !x.left).length} 聲`)
+  await done(o, `挖化石${what}`)
+}
+const late = async () => {
+  await lateFossil('骨頭飛過去時', (page) => leaveAt(page, 'fossilSfx.click', 200, { name: 'logic' }, { n: 2 }))
+  await lateFossil('拼好了要說 Who is it 之前', (page) =>
+    page.evaluate(() => {
+      const id = setInterval(() => {
+        if (document.querySelector('.fs')?.dataset.phase !== 'show') return
+        clearInterval(id)
+        window.__to({ name: 'logic' }, true)
+      }, 5)
+    }),
+  )
+  const o = await open(kvOf({ 'blocks.topple': { recent: [], lastSurprise: false, rounds: 3 } }))
+  const { page } = o
+  await go(page, { name: 'logic-play', game: 'blocks' })
+  await page.waitForSelector('[data-blocks-pick] [data-pick="free"]', { timeout: 20_000 })
+  await wait(1200)
+  await tapSel(page, '[data-blocks-pick] [data-pick="free"]')
+  await page.waitForSelector('[data-logic-game="blocks-free"]', { timeout: 15_000 })
+  await wait(2500)
+  for (const [s, at] of [['brick-2', 0.3], ['brick-3', 0.55]]) {
+    const g = await page.evaluate(() => {
+      const r = document.querySelector('.bk-free .bk-board > g').getBoundingClientRect()
+      return { x: r.left, w: r.width, y: r.bottom - Math.min(60, r.height * 0.5) }
+    })
+    await tapSel(page, `[data-shape="${s}"]`)
+    await wait(250)
+    await page.touchscreen.tap(g.x + g.w * at, g.y)
+    await wait(500)
+  }
+  await spy(page, 'logic-play')
+  // 這一輪固定是打嗝：恐龍 0.05、驚喜 0.05（有）、0.9（打嗝）
+  await page.evaluate(() => (Math.random = ((n) => () => [0.05, 0.05, 0.9][n++ % 3])(0)))
+  await tapSel(page, '.bk-free [aria-label="完成"]')
+  await page.waitForSelector('[data-topple="ready"]', { timeout: 20_000 })
+  check('推倒塔：這一輪是打嗝', (await page.locator('.tp').getAttribute('data-topple-surprise')) === 'hiccup')
+  // 第二聲嗝說完：停 0.45 秒、擺姿勢 0.35 秒，第三聲之前離開
+  await leaveAt(page, 'end:bk.tp.hic', 600, { name: 'logic' }, { n: 2 })
+  await wait(500)
+  await tapSel(page, '[data-topple-dino] .tp-dino-art')
+  await gone(page, 'logic')
+  await wait(3000)
+  const l = await log(page)
+  const bad = l.filter((x) => x.left && /^(sfx\.|bk\.)/.test(x.k)).map((x) => x.k)
+  check('推倒塔第三聲嗝之前離開：不再出聲', !bad.length, bad.join() || `離開前 ${l.filter((x) => !x.left).length} 聲`)
+  await done(o, '推倒塔')
+}
+
+/** 6. 手還按著就離開：在淡出的舊畫面放開、移動都不算 */
+const holdOne = async (name, game, ready, from, moves) => {
+  const o = await open(kvOf({ 'drive.state': { cars: [], weather: 'sun', rounds: 3 }, 'fire.state': { place: null, rounds: 3 } }), TAB, ['lesson.log'])
+  const { page } = o
+  await page.evaluate(() => (Math.random = () => 0.1))
+  await go(page, { name: 'logic-play', game })
+  await ready(page)
+  await spy(page, 'logic-play')
+  const [x, y] = await from(page)
+  const cdp = await o.ctx.newCDPSession(page)
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y, id: 1 }] })
+  await wait(150)
+  await page.evaluate(() => window.__to({ name: 'logic' }, true))
+  await gone(page, 'logic')
+  const still = await page.locator('.drv-view, .fr-view').count()
+  for (const p of moves ? await moves(page) : []) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: p[0], y: p[1], id: 1 }] })
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+  const phase = await page.evaluate(() => document.querySelector('.drv-view, .fr-view')?.dataset.phase)
+  await wait(2500)
+  const l = await log(page)
+  const bad = l.filter((x) => x.left && /^(sfx|gameSfx|drv|fr)\./.test(x.k)).map((x) => x.k)
+  check(`${name}：手還按著就離開，放開不算`, still === 1 && !bad.length, `${bad.join() || '安靜'}（放開時舊畫面${still ? `還在 ${phase}` : '不在了'}）`)
+  await done(o, name)
+}
+const pt = async (page, x, y) => {
+  const b = await page.locator('.gb').boundingBox()
+  return [b.x + (x / 1120) * b.width, b.y + (y / 600) * b.height]
+}
+const hold = async () => {
+  const cars = async (page) => (await page.waitForSelector('.drv-card'), await wait(1500))
+  const drawing = async (page) => (await cars(page), await tapSel(page, '.drv-card'), await page.waitForSelector('.drv-prop'), await wait(400))
+  const road = async (page) => {
+    await drawing(page)
+    for (const s of [[330, 300], [540, 390]]) (await page.touchscreen.tap(...(await pt(page, ...s))), await wait(150))
+    await wait(300)
+  }
+  await holdOne('畫路：選車', 'drive', cars, (p) => center(p, '.drv-card'))
+  await holdOne('畫路：畫到車庫', 'drive', road, (p) => pt(p, 740, 260), async (p) => [await pt(p, 860, 220), await pt(p, 940, 200), await pt(p, 985, 190), await pt(p, 1010, 190)])
+  await holdOne('畫路：放小橋', 'drive', road, (p) => center(p, '[data-prop-btn="bridge"]'))
+  await holdOne('畫路：重畫', 'drive', road, (p) => center(p, '.drv-redo'))
+  await holdOne('畫路：出發', 'drive', road, (p) => center(p, '.drv-go'))
+  const station = async (page) => (await page.waitForSelector('.fr-truck-btn'), await wait(1500))
+  const spraying = async (page) => (await station(page), await tapSel(page, '.fr-truck-btn'), await page.waitForSelector('.fr-view[data-phase="spray"]'), await wait(1500))
+  await holdOne('消防車：出發', 'fire', station, (p) => center(p, '.fr-truck-btn'))
+  await holdOne('消防車：噴水拖到煙', 'fire', spraying, (p) => pt(p, 1080, 560), async (p) => {
+    const s = await p.evaluate(() => import('/dodo-adventure/src/games/fire/plan.ts').then((m) => m.SCENES[document.querySelector('.fr-view').dataset.place].smokes))
+    return Promise.all(s.map((q) => pt(p, q.x, q.y - 50)))
+  })
+  await holdOne('消防車：梯子', 'fire', async (page) => {
+    await spraying(page)
+    const s = await page.evaluate(() => import('/dodo-adventure/src/games/fire/plan.ts').then((m) => m.SCENES[document.querySelector('.fr-view').dataset.place].smokes))
+    for (const q of s) for (let j = 0; j < 7; j++) (await page.touchscreen.tap(...(await pt(page, q.x, q.y - 50))), await wait(130))
+    await page.waitForSelector('.fr-ladder')
+    await wait(800)
+  }, (p) => center(p, '.fr-ladder'))
+}
+
+/** 7. 新畫面的第一句不能被舊畫面卸載時切掉 */
+const firstLine = async (name, kv, from, to, key, back) => {
+  const o = await open(kvOf(kv))
+  const { page } = o
+  await go(page, from.route)
+  await page.waitForSelector(from.sel, { timeout: 30_000 })
+  await wait(2500)
+  await spy(page, from.route.name)
+  await page.evaluate(([to, back]) => window.__to(to, back), [to, back])
+  await heard(page, key)
+  await wait(2500)
+  const l = await log(page)
+  const at = l.findIndex((x) => x.k === key && x.left)
+  const cut = l.slice(at + 1).find((x) => x.k === 'stop')
+  check(`${name}：第一句沒有被切掉`, at >= 0 && !cut && l.some((x) => x.k === `end:${key}`), cut ? `說了 ${Math.round(cut.t - l[at].t)} 毫秒就停` : '')
+  await done(o, name)
+}
+const first = async () => {
+  const seen = { 'corner.seen': ['blocks', 'fossil', 'drive', 'fire', 'maze', 'memory'], 'drive.state': { cars: [], weather: 'sun', rounds: 3 }, 'fire.state': { place: null, rounds: 3 } }
+  await firstLine('中文課回朋友卡', {}, { route: { name: 'lesson', subject: 'chinese', via: BABY }, sel: '.zh-buddy' }, { name: 'friend-card', key: BABY }, 'fd.card.hi', true)
+  await firstLine('遊戲角進畫路開車', seen, { route: { name: 'logic' }, sel: '[data-pick]' }, { name: 'logic-play', game: 'drive' }, 'drv.pick', false)
+  await firstLine('遊戲角進消防車', seen, { route: { name: 'logic' }, sel: '[data-pick]' }, { name: 'logic-play', game: 'fire' }, 'fr.bell', false)
+  // 選單說 Pick a game! 的時候就走：Something new! 不能跑到首頁說
+  const o = await open(kvOf({ 'corner.seen': ['blocks', 'fossil', 'maze', 'memory'] }))
+  const { page } = o
+  await spy(page, 'logic')
+  await leaveAt(page, 'lg.pick.intro', 300, { name: 'home' })
+  await go(page, { name: 'logic' })
+  await heard(page, 'lg.pick.intro')
+  await gone(page, 'home')
+  await wait(2500)
+  const l = (await log(page)).map((x) => x.k)
+  check('選單說到一半回首頁：不說 Something new!', !l.includes('lg.pick.new'), l.join())
+  await done(o, '選單說到一半回首頁')
+}
+
+/** 8. 手機直式首頁：字幕折兩行也不壓到下面的東西 */
+const phone = async () => {
+  for (const vp of [PHONE, { width: 360, height: 760 }]) {
+    const o = await open(kvOf(), vp)
+    const { page } = o
+    await page.waitForSelector('.sb-grid')
+    await wait(3500)
+    // 首頁會說的，挑最長的幾句
+    const keys = await page.evaluate(() =>
+      Promise.all(['content/lines.ts'].map((f) => import(`/dodo-adventure/src/${f}`))).then(([m]) => {
+        const len = (k) => m.plainText(m.line(k)).length
+        return ['fd.home.hello', 'fd.egg.hi', 'pal.egg.who', 'fd.meet.go', 'fd.corner.first', 'home.corner.open', 'fd.sleep.ask', 'fd.hatch'].sort((a, b) => len(b) - len(a))
+      }),
+    )
+    const bad = []
+    let max = 0
+    for (const k of keys) {
+      await page.evaluate((k) => void import('/dodo-adventure/src/lib/audio.ts').then((m) => m.say(k)), k)
+      await wait(700)
+      const r = await page.evaluate(() => {
+        const p = [...document.querySelectorAll('.sub-pill:not([data-gone])')].at(-1)?.getBoundingClientRect()
+        if (!p) return null
+        const hit = [...document.querySelectorAll('.fh-today, .fh-door, .fh-pal, .sb-slot')].filter((e) => {
+          const b = e.getBoundingClientRect()
+          return !(b.right <= p.left || p.right <= b.left || b.bottom <= p.top || p.bottom <= b.top)
+        })
+        return { h: Math.round(p.height), bottom: Math.round(p.bottom), hit: hit.map((e) => `${e.className}@${Math.round(e.getBoundingClientRect().top)}`) }
+      })
+      if (!r) bad.push(`${k}：沒有字幕`)
+      else {
+        if (r.h > max) (max = r.h, await shot(page, `08-手機-首頁-${vp.width}`))
+        if (r.hit.length) bad.push(`${k}（到 ${r.bottom}）壓到 ${r.hit.join()}`)
+      }
+    }
+    check(`手機直式 ${vp.width}：首頁的字幕不壓到遊戲、畫畫、今天的朋友`, !bad.length, bad.join('；') || `最高 ${max}px`)
+    check(`手機直式 ${vp.width}：量到折兩行的`, max > 55, `${max}px`)
+    check(`手機直式 ${vp.width}：沒有水平捲動`, await noHScroll(page))
+    await done(o, `手機直式 ${vp.width}`)
+  }
+}
+
+/** 9. 上課中直接關 App：待了一會兒的那一段照樣算陪伴，不重複算 */
+const close = async () => {
+  const lesson = { ...kvOf(), 'friend.today': { date: D, art: 'automobile', seed: 77, L: 'C', word: 'car', id: BABY, seg: 'en' } }
+  const enter = async () => {
+    const o = await open(lesson, TAB, ['lesson.log', 'lesson.english'])
+    await go(o.page, { name: 'friend' })
+    await o.page.waitForSelector('.fm[data-seg="en"]', { timeout: 30_000 })
+    return o
+  }
+  const n = async (page) => (await getKv(page, 'pals'))[BABY]
+  const hide = (page, on) =>
+    page.evaluate((on) => {
+      Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => (on ? 'hidden' : 'visible') })
+      Object.defineProperty(document, 'hidden', { configurable: true, get: () => on })
+      document.dispatchEvent(new Event('visibilitychange'))
+    }, on)
+  const o = await enter()
+  await wait(3000)
+  await hide(o.page, true)
+  await wait(400)
+  check('上課 3 秒就切走：還不算', (await n(o.page)).together === 1)
+  await hide(o.page, false)
+  await wait(8500)
+  await hide(o.page, true)
+  await wait(400)
+  check('上課超過 10 秒切到背景（關 App 前一定會經過）：算一次', (await n(o.page)).together === 2 && (await n(o.page)).togetherDay?.k.join() === 'en', JSON.stringify(await n(o.page)))
+  await hide(o.page, false)
+  await wait(300)
+  await hide(o.page, true)
+  await hide(o.page, false)
+  await go(o.page, { name: 'home' })
+  await wait(1500)
+  check('切走又回來、再離開：同一段還是一次', (await n(o.page)).together === 2 && (await n(o.page)).togetherDay?.n === 1)
+  await done(o, '上課切到背景')
+
+  // 真的把分頁關掉
+  const c = await enter()
+  await wait(11_500)
+  await c.page.close({ runBeforeUnload: true })
+  await wait(600)
+  const again = await c.ctx.newPage()
+  await again.goto(URL)
+  await again.waitForSelector('.screen')
+  await wait(500)
+  check('上課超過 10 秒直接關掉：再打開已經算了一次', (await n(again)).together === 2, `陪伴 ${(await n(again)).together}`)
+  await c.ctx.close()
+}
+
+const only = process.env.ONLY?.split(',')
+const parts = { memory, choices, tabs, midnight, late, hold, first, phone, close }
+for (const [k, f] of Object.entries(parts)) if (!only || only.includes(k)) await f().catch((e) => check(`${k} 跑完`, false, String(e).slice(0, 300)))
+let k = 0
+for (const p of pages) await p.screenshot({ path: path.join(OUT, `沒跑完-${++k}.png`) }).catch(() => {})
+await browser.close()
+vite.kill()
+const bad = results.filter((r) => !r).length
+console.log(`\n共 ${results.length} 項，不合格 ${bad} 項。截圖在 ${OUT}`)
+process.exit(bad ? 1 : 0)
