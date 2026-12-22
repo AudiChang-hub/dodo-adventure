@@ -1,5 +1,5 @@
 // 重置學習進度（家長區「設定與同步」）：清掉家長測試留下的學習狀態，回到「第一次玩、從頭教」
-import { db } from './db'
+import { RESET_MARK, db, uid } from './db'
 import { RESUME_KEY } from './nav'
 import { startSession, stopSession } from './session'
 import { wipeCloud } from './sync'
@@ -15,6 +15,7 @@ import { UNKNOWN_KV } from './words'
  *   words:unknown（家長在「單字清單」勾的「他不認得」）、
  *   profile（生日年月）、growth（家長的年段覆寫、支線鎖定，和照生日算的年段、跨段放寬；都跟學習紀錄無關。
  *   corner.pin（家長釘在遊戲角的那一個遊戲，T-205）；
+ *   reset.mark（重置的記號，T-207：重置時換成新的，不是清掉；還開著的舊分頁靠它知道資料已經重置）；
  *   年段 T-76 第 3 層起固定小班段，App 不再讀這兩個，舊裝置上的照舊留著）
  * - 清掉（成長系統 v3）：story（故事進度）、houseSeen（魔法屋上次看到幾樣東西）；growthLog、chapters 兩張表整張清掉
  * - 清掉（成長系統 G-2）：ladder（每條支線在第幾階、回補）、engine:transfer（遷移：哪些遊戲第一次就答對過）
@@ -24,7 +25,7 @@ import { UNKNOWN_KV } from './words'
  *   outing.ticks（出門任務卡勾選）、outing.recall（回到 App 的回想題紀錄）、phonics:migrated（舊字母熟練度的一次性換算）、
  *   cues:seen（比較題的題目徽章教過了沒）、check:learned（家長在「真的學會了嗎？」按的他會／還不會，T-109）
  */
-export const KEEP_KV = new Set(['settings', UNKNOWN_KV, 'profile', 'growth', 'corner.pin'])
+export const KEEP_KV = new Set(['settings', UNKNOWN_KV, 'profile', 'growth', 'corner.pin', RESET_MARK])
 
 /** 只存在這次分頁：重置後重新載入，家長區顯示「已重置」 */
 export const RESET_DONE_KEY = 'dodo.resetDone'
@@ -69,6 +70,8 @@ export async function wipeLocal(opts: { keepDrawings: boolean }) {
     ])
     const keys = await db.kv.toCollection().primaryKeys()
     await db.kv.bulkDelete(keys.filter((k) => !KEEP_KV.has(k)))
+    // 同一個交易裡換記號：別的分頁看到資料清掉的時候，一定也看得到新的記號
+    await db.kv.put({ key: RESET_MARK, value: uid() })
   })
 }
 

@@ -223,14 +223,22 @@ export const setKV = (key: string, value: unknown) => db.kv.put({ key, value })
 
 /**
  * 讀平板上最新的那一份、改、寫回去，三步在同一個交易裡（T-207）：兩個分頁同時存，後寫的看得到先寫的。
- * 整份存的資料（achieve、pals）用這個，不要用 setKV 蓋過去。fn 只收得到最新的值，不能等別的東西（沒有存過是 undefined）
+ * 整份存的資料（achieve、pals）用這個（lib/tab-keep.ts），不要用 setKV 蓋過去。fn 只收得到最新的值，不能等別的東西（沒有存過是 undefined）；
+ * mark 是最近一次重置的記號（RESET_MARK）。回傳 undefined 就不寫
  */
-export async function updateKV(key: string, fn: (disk: unknown) => unknown) {
-  const n = await db.kv.where('key').equals(key).modify((row) => {
-    row.value = fn(row.value)
+export async function updateKV(key: string, fn: (disk: unknown, mark: unknown) => unknown) {
+  await db.transaction('rw', db.kv, async () => {
+    const [row, mark] = await Promise.all([db.kv.get(key), db.kv.get(RESET_MARK)])
+    const value = fn(row?.value, mark?.value)
+    if (value !== undefined) await db.kv.put({ key, value })
   })
-  if (!n) await setKV(key, fn(undefined))
 }
+
+/**
+ * 重置學習進度的記號（T-207）：每重置一次換一個新的（lib/reset.ts 的 wipeLocal），沒重置過就沒有。只在這台平板，不上傳。
+ * 還開著的舊分頁靠它知道自己手上的是重置以前的資料（lib/tab-keep.ts）
+ */
+export const RESET_MARK = 'reset.mark'
 
 export const uid = () => (crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(36).slice(2) + Date.now().toString(36))
 
