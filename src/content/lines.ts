@@ -59,6 +59,8 @@ import '../games/listen/lines'
 import '../games/seesaw/lines'
 // T-186 挖恐龍化石
 import '../games/fossil/lines'
+import '../games/drive/lines'
+import '../games/fire/lines'
 
 export { def, defBridge, isBridge, line, hasLine, allLines, segments, plainText, type Speaker, type Line, type Segment } from './registry'
 

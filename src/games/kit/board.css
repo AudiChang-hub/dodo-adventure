@@ -1,0 +1,47 @@
+/* 遊戲角新遊戲共用的板子（kit/Board.tsx） */
+.gb-box {
+  position: absolute;
+  inset: 4px 24px 28px;
+}
+.gb {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform-origin: 50% 50%;
+  border-radius: 44px;
+  overflow: hidden;
+  touch-action: none;
+  user-select: none;
+  box-shadow: 0 0 0 6px rgba(46, 42, 37, 0.12);
+}
+.gb > svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.gb-pal {
+  position: absolute;
+  display: block;
+  pointer-events: none;
+}
+/* 板子上的大按鈕：板子縮放後在平板上仍 ≥ 90px */
+.gb-btn {
+  appearance: none;
+  border: 0;
+  position: absolute;
+  width: 112px;
+  height: 112px;
+  padding: 18px;
+  border-radius: 34px;
+  background: #fbf8f2;
+  box-shadow:
+    0 0 0 5px rgba(46, 42, 37, 0.14),
+    0 8px 0 rgba(46, 42, 37, 0.18);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.gb-btn:focus-visible {
+  outline: 5px solid #2e2a25;
+  outline-offset: 4px;
+}

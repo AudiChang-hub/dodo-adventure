@@ -124,6 +124,9 @@ const SCENES = [
   // ── T-189 補上的畫面
   // 挖恐龍化石：挖開每一塊骨頭（沙是一整張畫布）→ 骨頭飛去拼成恐龍 → 再挖一次／回首頁
   { name: '遊戲-挖恐龍化石', go: { name: 'logic-play', game: 'fossil' }, m: { content: 'button, [role=button], .tile, canvas, .fs-thumb, [data-content]' }, ms: 150_000, until: (s) => s.rest },
+  // T-205：車子開在路上、夥伴坐在車上本來就疊著（只看按鈕、石頭、大圖示）
+  { name: '遊戲-畫路開車', go: { name: 'logic-play', game: 'drive' }, m: { content: 'button, [role=button], [data-stone]' }, ms: 150_000, until: (s) => s.rest },
+  { name: '遊戲-消防車救援', go: { name: 'logic-play', game: 'fire' }, m: { content: 'button, [role=button], .fr-friend' }, ms: 150_000, until: (s) => s.rest },
   // 恐龍推倒塔：積木選「自由蓋」、蓋 6 塊、按完成 → 拍照 → 恐龍走進來等他點 → 倒下來 → 再蓋一個／回首頁。
   // 推倒塔的時候積木交給 ToppleStage 畫（.tp-brick），倒下來疊在一起、疊在底板上本來就會疊
   {
@@ -276,6 +279,19 @@ function nextMove(mode) {
       const pb = b && shown(b)
       if (pa && pb) return { kind: 'taps', pts: [pa, pb], label: `翻一對 ${key(a)}` }
     }
+  }
+  // 畫路開車：選車 → 點石頭 → 放一個東西 → 出發
+  const drv = document.querySelector('.drv-view')
+  if (drv) {
+    const len = Number(drv.getAttribute('data-len'))
+    const r = first('.drv-card', '選車') ?? (len < 500 ? first('[data-stone][opacity="1"]', '點石頭') : null) ?? (document.querySelector('[data-prop]') ? null : first('.drv-prop', '放東西')) ?? first('.drv-go', '出發')
+    if (r) return r
+  }
+  // 消防車：出發 → 噴每個煙 → 升梯子
+  const frv = document.querySelector('.fr-view')
+  if (frv && frv.getAttribute('data-phase') !== 'leave') {
+    const r = first('.fr-truck-btn', '出發') ?? (frv.getAttribute('data-phase') === 'spray' ? first('[data-smoke]', '噴水') : null) ?? first('.fr-ladder', '升梯子')
+    if (r) return r
   }
   // 遊戲角迷宮：從現在的格子拉到下一格
   const mz = document.querySelector('[data-logic-game="maze"]:not([data-done="1"])')

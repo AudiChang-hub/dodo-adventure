@@ -3,7 +3,7 @@
 //   egg-fx（T-191）：跟 egg-cheer 一樣，check-overlap-corner 敲第三下時讓蛋裡一定有一張會動的特別貼紙
 //   每堂課的下課畫面（play、egg、egg-math、egg-zh）2026-12-22 拿掉（T-203）
 //   maze-size：迷宮先選大小（遊戲角迷宮，等級 10 才會問）
-//   pick：遊戲角選單（今天的樣子）；pick-hand：選單上有一張新的，手指著它（kv corner.seen 少了挖化石）
+//   pick：遊戲角選單（今天的樣子）；pick-hand：選單上有一張新的，手指著它（kv corner.seen 少了消防車）
 // window.cornerSay(key)：說一句（字幕跟著出來）；window.longestLines(prefixes)：這幾類台詞裡字幕最寬的兩句
 // （40 個字以內最長的那句字最大、膠囊最寬；超過 40 個字的字變小但可能折兩行，兩種都量）。
 // 不進 App 的打包（vite 只打包 index.html）。
@@ -85,6 +85,7 @@ async function main() {
     )
   } else if (s === 'pick' || s === 'pick-hand') {
     // pick：每一張都看過（不指）；pick-hand：最後一張（挖化石）還沒看過，豆豆說 Something new!、手指著它
+    // 少了消防車（T-205 起的新遊戲）：手會指那一張
     await setKV(CORNER_SEEN_KEY, s === 'pick' ? [...CORNER_GAMES] : CORNER_GAMES.slice(0, -1))
     el = (
       <div className="screen" style={{ position: 'fixed', inset: 0 }}>

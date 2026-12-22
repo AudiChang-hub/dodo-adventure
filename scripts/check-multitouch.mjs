@@ -57,6 +57,12 @@ const SCREENS = [
   // 遊戲玩完的「再蓋一個／回首頁」：多指碰到的是小房子（回首頁鍵），不是返回鍵
   { name: '玩完回首頁鍵', route: { name: 'logic-play', game: 'blocks' }, pick: 'free', topple: true, rest: true, key: 'home', all: true },
   { name: '挖化石', route: { name: 'logic-play', game: 'fossil' } },
+  // T-205、T-206：新遊戲、照顧朋友、晚安
+  { name: '畫路開車', route: { name: 'logic-play', game: 'drive' }, wait: '.drv-card', all: true },
+  { name: '消防車', route: { name: 'logic-play', game: 'fire' }, wait: '.fr-truck-btn' },
+  { name: '請朋友吃飯', route: { name: 'friend-care', key: 'mt-5', care: 'feed' }, wait: '.care-plate' },
+  { name: '幫朋友洗澡', route: { name: 'friend-care', key: 'mt-5', care: 'wash' }, wait: '.care-shower' },
+  { name: '床邊小角落', route: { name: 'friend-care', key: 'mt-5', care: 'corner' }, wait: '.cp-opt' },
   { name: '畫畫選紙', route: { name: 'draw' } },
   { name: '自由畫畫', route: { name: 'play', game: 'd-free', station: 'draw' } },
   { name: '著色本', route: { name: 'coloring' } },

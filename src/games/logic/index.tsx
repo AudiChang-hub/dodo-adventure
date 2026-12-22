@@ -31,9 +31,17 @@ import { FOSSIL_DINOS } from '../fossil/plan'
 import { BACK_STYLES } from '../memory/backs'
 import { db, getKV, setKV, today } from '../../lib/db'
 import { Hand } from '../Demo'
+import { Drive } from '../drive/Drive'
+import { DrivePickArt } from '../drive/art'
+import { loadDrive } from '../drive/progress'
+import { Fire } from '../fire/Fire'
+import { FirePickArt } from '../fire/art'
+import { GameBuddy } from './GameBuddy'
+import { loadCorner } from './corner-rota'
 import { cornerLook } from './day-look'
 import type { LogicGame } from '../../lib/nav'
 import { CORNER_GAMES, CORNER_SEEN_KEY, cornerLayout, newCornerGame, type CornerGame } from './pick-grid'
+import { within } from '../lines'
 import '../draw/coloring.css'
 import './logic.css'
 
@@ -42,27 +50,36 @@ import './logic.css'
 // T-171（家長 2026-12-14，T-15 檢查點：選項太多反而無聊，要「少而精」）：孩子端只留他最常選、玩最久的四個：
 // 迷宮、翻翻牌、積木（./pick-grid 的 CORNER_GAMES），平板橫向三張大卡排一排（每張 ≥ 4 cm）。
 // T-179（家長 2026-12-15：他不愛擲骰子）恐龍賽跑棋從選單拿掉，程式、進度、路由留著（LogicPlay 還開得起來）。
+// T-205（家長 2026-12-22）：上線的四張是積木、挖化石、畫路開車、消防車救援；迷宮、翻翻牌先休息，每兩週自動輪一張（./pick-grid.ts、./corner-rota.ts）。
 // 其他 12 個遊戲的程式、進度、路由都還在（LogicPlay 照樣開得起來），只是選單不放；PICK_GROUPS、groupLayout 留著，之後要放回來再用。
 // 每一層返回鍵點一下回上一層：玩到一半 → 選玩法 → 首頁（lib/nav.ts 的 parentOf）。
 // 上次玩的那一個不另外標記（不暗示該玩哪個）。
 
 /**
- * 選玩法：迷宮、翻翻牌、積木三張大圖示（CORNER_GAMES）。進來說一句 Pick a game!。
+ * 選玩法：四張大圖示（積木、挖化石、畫路開車、消防車；每兩週換一張）。進來說一句 Pick a game!。
  * 連點、兩根手指同時點兩張：只照第一下換畫面。時間到了（從一局回到這裡）：去睡覺，不再開新的一局。
  */
 export function LogicPick() {
   const tap = useTaps()
   const gone = useRef(false)
+  /** 今天的四張（每兩週自動換一張，./corner-rota.ts）；讀好才畫，不會先畫舊的再換 */
+  const [games, setGames] = useState<readonly CornerGame[]>([])
   /** 新放上來的那一張（T-184 G3）：豆豆說 Something new!，手在那張卡上點一下（只有第一次看到時） */
   const [fresh, setFresh] = useState<{ id: CornerGame; tap: number } | null>(null)
   useEffect(() => {
     if (bedtimeIfDue()) return
     let on = true
     const seen = getKV<string[] | null>(CORNER_SEEN_KEY, null).catch(() => null)
+    const now = within(
+      loadCorner().then((r): readonly CornerGame[] => r.games),
+      1500,
+      CORNER_GAMES,
+    )
+    void now.then((g) => on && setGames(g))
     const t = window.setTimeout(async () => {
       await say('lg.pick.intro')
-      const id = newCornerGame(await seen)
-      void setKV(CORNER_SEEN_KEY, [...new Set([...((await seen) ?? []), ...CORNER_GAMES])]).catch(() => {})
+      const id = newCornerGame(await seen, await now)
+      void setKV(CORNER_SEEN_KEY, [...new Set([...((await seen) ?? []), ...(await now)])]).catch(() => {})
       if (!on || !id || gone.current) return
       setFresh({ id, tap: 0 })
       void say('lg.pick.new')
@@ -78,6 +95,7 @@ export function LogicPick() {
   // 卡片今天的樣子（T-184 G3）：迷宮的顏色、翻翻牌的牌背、露出哪一隻恐龍；積木是他上次自由蓋的作品
   const look = useMemo(() => cornerLook(today(), BACK_STYLES, FOSSIL_DINOS.length), [])
   const lastBuild = useLastBuild()
+  const lastCar = useLastCar()
   const open = (game: LogicGame) => {
     if (gone.current) return
     gone.current = true
@@ -92,13 +110,16 @@ export function LogicPick() {
     blocks: { label: '積木蓋蓋看', art: lastBuild ? <img className="lg-pick-thumb" src={lastBuild} alt="" draggable={false} data-last-build="" /> : <BlocksPickArt /> },
     // T-186（家長 2026-12-15）：挖恐龍化石；露出今天那一隻的頭骨（T-184 G3）
     fossil: { label: '挖恐龍化石', art: <FossilPickArt dino={FOSSIL_DINOS[look.fossil]} /> },
+    // T-205（家長 2026-12-22）：畫路開車（上次開的那一台車）、消防車救援
+    drive: { label: '畫路開車', art: <DrivePickArt car={lastCar} /> },
+    fire: { label: '消防車救援', art: <FirePickArt /> },
   }
   // 幾張排幾欄（logic.css 用）：不留空格
   const grid = cornerLayout(CORNER_GAMES.length)
   return (
     <Shell station="logic" mood="idle" onExit={() => go({ name: 'home' }, { back: true })} hideHost hintText={LOGIC_PICK_HINT}>
       <div className="draw-pick lg-pick is-corner" data-logic-pick="" style={{ '--cols': grid.cols, '--rows': grid.rows, '--pcols': grid.pcols, '--prows': grid.prows } as CSSProperties}>
-        {CORNER_GAMES.map((id, k) => (
+        {games.map((id, k) => (
           <motion.button
             key={id}
             type="button"
@@ -124,6 +145,21 @@ export function LogicPick() {
   )
 }
 
+/** 上次開的那一台車（沒開過是小汽車） */
+function useLastCar(): string | undefined {
+  const [car, setCar] = useState<string>()
+  useEffect(() => {
+    let on = true
+    void loadDrive()
+      .then((s) => on && s.cars[0] && setCar(s.cars[0]))
+      .catch(() => {})
+    return () => {
+      on = false
+    }
+  }, [])
+  return car
+}
+
 /** 上次自由蓋的積木作品縮圖（draw/save.ts 存在 drawings，game 是 blocks-free）；沒有、讀不到是 null */
 function useLastBuild(): string | null {
   const [thumb, setThumb] = useState<string | null>(null)
@@ -143,8 +179,16 @@ function useLastBuild(): string | null {
   return thumb
 }
 
-/** 一種玩法（16 種；選單上只有 CORNER_GAMES）；返回鍵回到選玩法（lib/nav.ts 的 parentOf） */
+/** 一種玩法，今天的夥伴跟著進去；返回鍵回到選玩法（lib/nav.ts 的 parentOf） */
 export function LogicPlay({ game }: { game: LogicGame }) {
+  return (
+    <>
+      <GamePlay game={game} />
+      <GameBuddy key={game} game={game} />
+    </>
+  )
+}
+function GamePlay({ game }: { game: LogicGame }) {
   if (game === 'puzzle') return <Puzzle />
   if (game === 'maze') return <Maze />
   if (game === 'picnic') return <Picnic />
@@ -160,5 +204,7 @@ export function LogicPlay({ game }: { game: LogicGame }) {
   if (game === 'listen') return <Listen />
   if (game === 'seesaw') return <Seesaw />
   if (game === 'fossil') return <Fossil />
+  if (game === 'drive') return <Drive />
+  if (game === 'fire') return <Fire />
   return game === 'sort' ? <Sort /> : <Pattern />
 }

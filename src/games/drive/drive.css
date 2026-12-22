@@ -1,0 +1,164 @@
+/* 畫路開車（T-188）。板子的座標見 kit/Board.tsx（1120×600） */
+.drv-view,
+.fr-view {
+  position: absolute;
+  inset: 0;
+}
+/* 玩完：右邊讓出「再玩一次／回首頁」的位置 */
+.is-rest > .gb-box {
+  right: 248px;
+}
+.drv-car {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
+.drv-body {
+  position: absolute;
+  left: -62px;
+  top: -92px;
+  width: 124px;
+  height: 124px;
+}
+.drv-seat {
+  position: absolute;
+  left: -42px;
+  top: -146px;
+  width: 84px;
+  height: 84px;
+  transform-origin: 50% 170%;
+}
+.drv-rider {
+  position: absolute;
+  left: 56px;
+  top: 18px;
+  width: 62px;
+  height: 62px;
+}
+.drv-light {
+  position: absolute;
+  left: 40px;
+  top: -62px;
+  width: 210px;
+  height: 110px;
+  background: linear-gradient(90deg, rgba(250, 232, 160, 0.75), rgba(250, 232, 160, 0));
+  clip-path: polygon(0 38%, 100% 0, 100% 100%, 0 62%);
+}
+.drv-car[data-left='1'] .drv-light {
+  left: auto;
+  right: 40px;
+  transform: scaleX(-1);
+}
+.drv-guest {
+  position: absolute;
+  width: 76px;
+  height: 76px;
+  pointer-events: none;
+}
+.drv-pick {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  gap: 26px;
+  padding-top: 130px;
+  background: rgba(251, 248, 242, 0.55);
+}
+.drv-card {
+  appearance: none;
+  border: 0;
+  width: 224px;
+  height: 214px;
+  padding: 26px;
+  border-radius: 48px;
+  background: #fbf8f2;
+  box-shadow:
+    0 0 0 5px rgba(46, 42, 37, 0.14),
+    0 10px 0 rgba(46, 42, 37, 0.16);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.drv-card:focus-visible {
+  outline: 5px solid #2e2a25;
+  outline-offset: 4px;
+}
+.drv-flip {
+  display: block;
+  width: 100%;
+  height: 100%;
+  transform: scaleX(-1);
+}
+.drv-tray {
+  position: absolute;
+  left: 288px;
+  top: 18px;
+  display: flex;
+  gap: 30px;
+}
+.drv-prop {
+  position: relative;
+  padding: 10px;
+}
+.drv-redo {
+  left: 772px;
+  bottom: 18px;
+}
+.drv-go {
+  right: 30px;
+  bottom: 22px;
+  width: 146px;
+  height: 146px;
+  padding: 32px;
+  border-radius: 50%;
+  background: #5fa883;
+}
+/* 水坑濺水、小橋、山坡：散開一次就不見 */
+.drv-bang {
+  position: absolute;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
+.drv-bang i {
+  position: absolute;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #7db3da;
+  transform: rotate(var(--a)) translateX(20px);
+  animation: drv-out 0.7s ease-out both;
+}
+.drv-bang.is-bridge i {
+  background: #f1d27c;
+}
+.drv-bang.is-ramp i {
+  background: #efc36a;
+}
+@keyframes drv-out {
+  to {
+    transform: rotate(var(--a)) translateX(110px);
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .drv-bang {
+    display: none;
+  }
+}
+@media (max-width: 760px) {
+  .is-rest > .gb-box {
+    right: 24px;
+    bottom: 240px;
+  }
+}
+.drv-thumb-car {
+  display: none;
+}
+/* 賽車很矮：夥伴坐低一點 */
+.drv-car[data-car='racing-car'] .drv-seat {
+  top: -112px;
+}

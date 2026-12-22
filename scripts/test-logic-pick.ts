@@ -7,13 +7,13 @@
 // T-186（家長 2026-12-15）：加挖恐龍化石，只放進遊戲角選單（CORNER_GAMES）；16 張的舊分類排法不動（放進去卡片會小於 2.5 公分）。
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { CARD_RATIO, CORNER_GAMES, PICK_GAP, PICK_GROUPS, TABLET_BOX, groupLayout } from '../src/games/logic/pick-grid'
+import { CARD_RATIO, CORNER_GAMES, CORNER_POOL, PICK_GAP, PICK_GROUPS, TABLET_BOX, groupLayout } from '../src/games/logic/pick-grid'
 
 // LogicGame 是型別，執行時讀原始碼取出全部的遊戲
 const nav = fs.readFileSync('src/lib/nav.ts', 'utf8')
 const union = /export type LogicGame =([^\n]+)/.exec(nav)?.[1] ?? ''
-// 只在遊戲角選單、不在舊分類的新遊戲（T-186）
-const CORNER_ONLY = ['fossil']
+// 只在遊戲角選單、不在舊分類的新遊戲（T-186、T-205）
+const CORNER_ONLY = ['fossil', 'drive', 'fire']
 const ALL = [...union.matchAll(/'([a-z-]+)'/g)].map((m) => m[1]).filter((id) => !CORNER_ONLY.includes(id))
 
 {
@@ -68,21 +68,22 @@ const ALL = [...union.matchAll(/'([a-z-]+)'/g)].map((m) => m[1]).filter((id) => 
 
 {
   // T-171：孩子端選單只有他選得最多、玩得最久的幾個（迷宮在左上），選單畫面照 CORNER_GAMES 畫、不再用 16 張的分類；拿掉的遊戲程式還在
-  // T-179：賽跑棋拿掉；T-186：加挖化石，四張
-  assert.deepEqual([...CORNER_GAMES], ['maze', 'memory', 'blocks', 'fossil'])
-  assert.ok(!(CORNER_GAMES as readonly string[]).includes('race'), '賽跑棋不在選單（T-179）')
-  for (const id of CORNER_GAMES) assert.ok(ALL.includes(id) || CORNER_ONLY.includes(id), `${id} 是 LogicGame`)
+  // T-179：賽跑棋拿掉；T-186：加挖化石，四張；T-205（家長 2026-12-22 第 9 題）：換成積木、挖化石、畫路開車、消防車，迷宮、翻翻牌休息等輪替
+  assert.deepEqual([...CORNER_GAMES], ['blocks', 'fossil', 'drive', 'fire'])
+  assert.deepEqual([...CORNER_POOL], ['blocks', 'fossil', 'drive', 'fire', 'maze', 'memory'], '輪替只有這六張')
+  assert.ok(!(CORNER_POOL as readonly string[]).includes('race'), '賽跑棋不在選單，也不參加輪替（T-179）')
+  for (const id of CORNER_POOL) assert.ok(ALL.includes(id) || CORNER_ONLY.includes(id), `${id} 是 LogicGame`)
   const pick = fs.readFileSync('src/games/logic/index.tsx', 'utf8')
   const body = pick.slice(pick.indexOf('export function LogicPick'), pick.indexOf('export function LogicPlay'))
-  assert.ok(body.includes('CORNER_GAMES.map'), '選單照 CORNER_GAMES 畫')
+  assert.ok(body.includes('games.map') && body.includes('loadCorner()'), '選單照今天的四張畫（corner-rota.ts，上線時是 CORNER_GAMES）')
   assert.ok(!body.includes('PICK_GROUPS'), '選單不再畫 16 張的分類')
   for (const f of ['src/games/logic/Sort.tsx', 'src/games/logic/Pattern.tsx', 'src/games/puzzle/Puzzle.tsx']) assert.ok(fs.existsSync(f), `${f} 留著`)
-  for (const c of ['<Sort />', '<Pattern />', '<Puzzle />', '<Picnic />', '<Race />']) assert.ok(pick.includes(c), `${c} 還開得起來（LogicPlay）`)
+  for (const c of ['<Sort />', '<Pattern />', '<Puzzle />', '<Picnic />', '<Race />', '<Maze />', '<Memory />']) assert.ok(pick.includes(c), `${c} 還開得起來（LogicPlay）`)
   assert.ok(fs.existsSync('src/games/race/Race.tsx') && fs.existsSync('src/games/race/progress.ts'), '賽跑棋的程式和進度留著')
   // 幾張排幾欄由 cornerLayout 給（T-186 改排法；3 張一排、4 張 2×2 在 test-fossil ok 8 測），CSS 照 --cols 排、不留空格
   const css = fs.readFileSync('src/games/logic/logic.css', 'utf8')
   assert.match(css, /var\(--cols/, '選單欄數照 cornerLayout 的 --cols')
-  console.log('ok 5 孩子端選單只有迷宮、翻翻牌、積木、挖化石四張（T-171、T-179、T-186）；賽跑棋、串珠珠、拼圖、野餐等的程式和路由留著')
+  console.log('ok 5 孩子端選單四張：積木、挖化石、畫路開車、消防車（T-205），迷宮、翻翻牌休息中會輪回來；賽跑棋、串珠珠、拼圖、野餐等的程式和路由留著')
 }
 
 console.log('ALL PASS')

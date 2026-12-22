@@ -1,0 +1,58 @@
+/* 消防車救援。板子的座標見 kit/Board.tsx（1120×600） */
+.fr-truck-btn {
+  appearance: none;
+  border: 0;
+  padding: 0;
+  background: none;
+  position: absolute;
+  left: 366px;
+  top: 262px;
+  width: 400px;
+  height: 236px;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.fr-truck-btn:focus-visible {
+  outline: 5px solid #2e2a25;
+  border-radius: 24px;
+}
+.fr-friend {
+  position: absolute;
+  width: 150px;
+  height: 150px;
+  pointer-events: none;
+  transition:
+    left 1s cubic-bezier(0.5, 0, 0.6, 1),
+    top 1s cubic-bezier(0.5, 0, 0.6, 1);
+}
+.fr-spark {
+  position: absolute;
+  inset: -20px;
+}
+.fr > .fr-front {
+  pointer-events: none;
+}
+.fr-flow {
+  animation: fr-flow 0.35s linear infinite;
+}
+@keyframes fr-flow {
+  to {
+    stroke-dashoffset: -38;
+  }
+}
+.fr-ladder {
+  left: 96px;
+  top: 214px;
+  width: 150px;
+  height: 150px;
+  box-shadow:
+    0 0 0 8px #f1d27c,
+    0 10px 0 rgba(46, 42, 37, 0.18);
+}
+/* 梯子：收在車頂 ↔ 升到朋友旁邊 */
+.fr-lad {
+  transition: transform 0.9s cubic-bezier(0.4, 0, 0.3, 1);
+}
+.fr-lad.is-still {
+  transition: none;
+}

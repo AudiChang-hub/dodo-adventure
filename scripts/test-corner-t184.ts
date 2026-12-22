@@ -127,7 +127,9 @@ ok('G3：選單卡片今天的樣子都在範圍內，隔天卡片會換', () =>
 ok('G3：新的遊戲第一次出現才指（第一次跑、都看過了都不指）', () => {
   assert.equal(newCornerGame(null), null)
   assert.equal(newCornerGame([...CORNER_GAMES]), null)
-  assert.equal(newCornerGame(['maze', 'memory', 'blocks']), 'fossil')
+  // T-205：現在的新遊戲是畫路開車、消防車；挖化石、迷宮是以前就有的，輪回來不說 Something new!
+  assert.equal(newCornerGame(['maze', 'memory', 'blocks', 'fossil']), 'drive')
+  assert.equal(newCornerGame(['maze', 'memory', 'blocks']), 'drive')
   assert.match(line('lg.pick.new').text, /Something new!/)
 })
 ok('G3：積木卡是上次自由蓋的作品，沒有作品用原本的圖', () => {
