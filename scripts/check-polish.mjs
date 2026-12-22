@@ -1,5 +1,5 @@
 // T-207 大改版驗收後的小問題：每一項的實機重現檢查。node scripts/check-polish.mjs [輸出資料夾]
-// ONLY=memory,choices,tabs,midnight,late,hold,first,phone,close 只跑幾段
+// ONLY=memory,choices,tabs,midnight,late,hold,first,phone,close,maze 只跑幾段
 // 照時間點離開、點擊的都在頁面裡計時（不受 Playwright 來回快慢影響）。
 import fs from 'node:fs'
 import path from 'node:path'
@@ -508,8 +508,21 @@ const close = async () => {
   await c.ctx.close()
 }
 
+/** 11. 字母迷宮看今天上的字母（學校的字母輪流時記在 L，不是順序裡的那一個）；迷宮的進度不動 */
+const maze = async () => {
+  const mz = { level: 9, recent: ['a'], taught: [1], sigs: ['s'], theme: 'fish', goal: 'apple' }
+  const en = { idx: 0, seq: 'ABCDEFGH', date: D, done: true, good: true, L: 'C' }
+  const o = await open(kvOf({ 'maze.progress': mz, 'lesson.english': en }))
+  const read = () => mod(o.page, 'games/maze/progress.ts', 'async (m) => (await m.loadMazeLinks()).letter ?? null')
+  check('字母迷宮：今天上 C，迷宮就放 C', (await read()) === 'C', String(await read()))
+  await o.page.evaluate((v) => import('/dodo-adventure/src/lib/db.ts').then((m) => m.setKV('lesson.english', v)), { ...en, date: todayStr(1) })
+  check('字母迷宮：今天還沒上課就不指定', (await read()) === null)
+  check('字母迷宮：迷宮的進度原封不動', JSON.stringify(await getKv(o.page, 'maze.progress')) === JSON.stringify(mz))
+  await done(o, '字母迷宮')
+}
+
 const only = process.env.ONLY?.split(',')
-const parts = { memory, choices, tabs, midnight, late, hold, first, phone, close }
+const parts = { memory, choices, tabs, midnight, late, hold, first, phone, close, maze }
 for (const [k, f] of Object.entries(parts)) if (!only || only.includes(k)) await f().catch((e) => check(`${k} 跑完`, false, String(e).slice(0, 300)))
 let k = 0
 for (const p of pages) await p.screenshot({ path: path.join(OUT, `沒跑完-${++k}.png`) }).catch(() => {})

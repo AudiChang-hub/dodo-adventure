@@ -17,6 +17,7 @@ import { freeProblems } from '../src/games/puzzle/coverage-free'
 import { HAND_PICS } from '../src/games/puzzle/pics-hand'
 import { FREE_PICS } from '../src/games/puzzle/pics-free'
 import { geometry } from '../src/games/puzzle/geometry'
+import { savedL } from '../src/lessons/english/plan'
 import {
   DETOUR,
   DONE_RING,
@@ -801,6 +802,13 @@ function main() {
     // 版面：boardLayout 跟以前 Maze.tsx 的算法一樣（平板 1200×558 的作答區：10×7 一格約 74px）
     assert.ok(Math.abs(boardLayout(TABLET_PLAY.w, TABLET_PLAY.h, 10, 7).cs - 538 / 7.24) < 1e-6)
     console.log('ok 18 外形輪流（方形也在裡面、最高級有出的 6 種照順序輪一圈）、數字小路和字母迷宮不套外形、放不下的換下一個、舊進度從方形開始')
+  }
+
+  // T-207：字母迷宮的「今天的字母」是英文課記的 L（學校的字母輪流），不是順序裡的那一個；舊進度沒有 L 照順序
+  {
+    assert.equal(savedL({ idx: 0, seq: 'ABCD', L: 'C' }), 'C')
+    assert.equal(savedL({ idx: 1, seq: 'ABCD' }), 'B')
+    console.log('ok 19 字母迷宮用今天上的字母')
   }
 
   console.log('ALL PASS')
