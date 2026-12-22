@@ -173,6 +173,14 @@ ok('一般貼紙的 SVG 跟 T-191 以前一模一樣（72 個主角 × 5 個種�
   // 改之前（main 86cd86bb 的 sticker-look.ts）算出來的
   assert.equal(all.digest('hex').slice(0, 32), '9fde7604a6131068265e74878e54c120')
 })
+ok('朋友圖鑑加的主角（第 73 個以後，T-203）：SVG 固定下來，以後改畫法不會不小心動到孩子的朋友', () => {
+  const added = STICKER_ART.slice(72)
+  assert.equal(added.length, 17, '主角只加在後面；再加新的，這裡的個數和 hash 要一起補')
+  const all = createHash('sha256')
+  for (const a of added) for (const sd of [1, 5, 77, 123456, 4294967295]) all.update(stickerSvg(a.id, sd)).update(stickerSvg(a.id, sd, true))
+  // T-203（2026-12-22）加的時候算出來的
+  assert.equal(all.digest('hex').slice(0, 32), 'ecf3c826b305da422575ed721c660fab')
+})
 ok('特別的貼紙：外框、底色、主角都一樣，只多包一層會動的；蓋著的不會動', () => {
   for (const a of STICKER_ART) {
     const plain = stickerSvg(a.id, 321)
