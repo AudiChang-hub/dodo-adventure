@@ -1,9 +1,10 @@
 // 貼貼樂（T-187）的實機檢查和截圖：node scripts/sticker-play-shots.mjs [網址] [輸出資料夾]
 // 先自己開 dev server（npx vite --host 127.0.0.1 --port 5391 --strictPort），再跑這支。用 Playwright 的觸控（CDP 的 touch 事件，跟平板一樣）照三歲的操作：
 // 舊資料打開（貼紙一張不少）、拖一張到場景（拖著時貼紙在手指下面、放開的地方就是手指放開的地方）、點一下再點場景、移動、拖回口袋、
-// 拖到一半放手、兩根手指一起拖、容器被縮放位移時拖、亂點連點、換場景、重新載入位置還在、返回鍵一步回首頁、紀錄有寫、按鈕沒被蓋住，
+// 拖到一半放手、兩根手指一起拖、容器被縮放位移時拖、亂點連點、換場景、重新載入位置還在、返回鍵一步回貼紙本（T-201）、紀錄有寫、按鈕沒被蓋住，
 // 平板橫向 1200×786 和手機直式 390×844（只看不跑版）、沒有貼紙的那一頁。
 // 預設寫到主 repo 的 docs/T-187/（worktree 裡的 docs/ 不會留下來）。有任何一項不合格就 exit 1。
+// T-201 起貼貼樂是路由 sticker-play（貼紙本的格子裡的入口進去）；貼紙本的格子另外由 scripts/check-sticker-book.mjs 檢查。
 import fs from 'node:fs'
 import path from 'node:path'
 import { chromium } from 'playwright'
@@ -60,7 +61,7 @@ async function seed(page, n, keepBoard) {
           tx.onerror = () => rej(tx.error)
         }
       })
-      sessionStorage.setItem('dodo.resume', 'stickers')
+      sessionStorage.setItem('dodo.resume', 'sticker-play')
     },
     { n, ARTS, keepBoard },
   )
@@ -110,7 +111,7 @@ const state = (page) =>
       pocket: [...document.querySelectorAll('[data-pocket]')].map((e) => ({ key: e.dataset.pocket, ...mid(e) })),
       placed: [...document.querySelectorAll('[data-placed]')].map((e) => ({ key: e.dataset.placed, ...mid(e) })),
       ghost: [...document.querySelectorAll('.sp-ghost')].map(mid),
-      route: document.querySelector('.screen.home') && !document.querySelector('.sticker-play') ? 'home' : 'stickers',
+      route: document.querySelector('.sb-grid') && !document.querySelector('.sticker-play') ? 'stickers' : document.querySelector('.screen.home') && !document.querySelector('.sticker-play') ? 'home' : 'sticker-play',
     }
   })
 
@@ -304,7 +305,7 @@ try {
   await wait(800)
   s = await state(page)
   const board11 = await kv(page, 'stickerPlay')
-  check('亂點 60 下、連點 10 下、拖一小段、多指之後：還在貼紙本、貼紙 14 張不多不少、沒有錯誤', s.route === 'stickers' && s.pocket.length + board11.placed.length === N && new Set(board11.placed.map((p) => p.key)).size === board11.placed.length && !s.ghost.length && !errors.length, `口袋 ${s.pocket.length} + 場景 ${board11.placed.length}；錯誤 ${errors.length} ${[...new Set(errors)].slice(0, 3).join(' | ')}`)
+  check('亂點 60 下、連點 10 下、拖一小段、多指之後：還在貼紙本、貼紙 14 張不多不少、沒有錯誤', s.route === 'sticker-play' && s.pocket.length + board11.placed.length === N && new Set(board11.placed.map((p) => p.key)).size === board11.placed.length && !s.ghost.length && !errors.length, `口袋 ${s.pocket.length} + 場景 ${board11.placed.length}；錯誤 ${errors.length} ${[...new Set(errors)].slice(0, 3).join(' | ')}`)
 
   // 12. 按鈕沒被蓋住（返回鍵、場景小圖、口袋裡看得到的貼紙）
   const covered = await page.evaluate(() => {
@@ -327,7 +328,7 @@ try {
   // 13. 重新載入：位置還在、還在上次的場景
   const saved = await kv(page, 'stickerPlay')
   const shown = (await state(page)).placed.map((p) => [p.key, Math.round(p.x), Math.round(p.y)])
-  await page.evaluate(() => sessionStorage.setItem('dodo.resume', 'stickers'))
+  await page.evaluate(() => sessionStorage.setItem('dodo.resume', 'sticker-play'))
   await page.reload()
   await page.waitForSelector('.sticker-play', { timeout: 60_000 })
   await wait(1200)
@@ -335,13 +336,13 @@ try {
   const shown2 = (await state(page)).placed.map((p) => [p.key, Math.round(p.x), Math.round(p.y)])
   check('重新載入：貼的位置一模一樣、還在上次的場景', JSON.stringify(again.placed) === JSON.stringify(saved.placed) && JSON.stringify(shown2) === JSON.stringify(shown) && (await state(page)).scene === saved.scene, `場景上 ${shown2.length} 張`)
 
-  // 14. 返回鍵點一下回首頁；離開時寫一筆紀錄
+  // 14. 返回鍵點一下回貼紙本（T-201：貼貼樂是貼紙本的下一層）；離開時寫一筆紀錄
   const back = await page.locator('.back-btn').boundingBox()
   await t.tap([back.x + back.width / 2, back.y + back.height / 2])
-  await page.waitForSelector('.screen.home', { timeout: 10_000 }).catch(() => {})
+  await page.waitForSelector('.sb-grid', { timeout: 10_000 }).catch(() => {})
   await wait(800)
-  const home = (await state(page)).route === 'home'
-  check('返回鍵點一下 → 首頁', home)
+  const home = (await state(page)).route === 'stickers'
+  check('返回鍵點一下 → 貼紙本（格子）', home)
   const logs = await attempts(page)
   const last = logs.at(-1)
   check('離開時記一筆（貼紙本 sticker-play、explore、待幾秒、貼了幾張）', !!last && last.phase === 'explore' && last.station === 'sticker' && last.metrics.sec >= 1 && last.metrics.owned === N && 'placed' in last.metrics, last ? JSON.stringify(last.metrics) : '沒有紀錄')
@@ -351,7 +352,7 @@ try {
   // ── 新拿到一張：口袋最前面、亮一下 ──
   {
     const { page, errors } = await open(browser, { width: 1200, height: 786 }, N)
-    await page.evaluate(() => (history.back(), 0))
+    await page.evaluate(async () => (await import('/dodo-adventure/src/lib/nav.ts')).go({ name: 'home' }))
     await page.waitForSelector('.screen.home', { timeout: 20_000 })
     await seed(page, N + 1, true)
     await page.reload()

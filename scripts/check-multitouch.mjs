@@ -13,7 +13,7 @@
 // 也量：捏合之後畫面有沒有被縮放（visualViewport.scale）。
 //
 // 每個畫面都做 6 種（3 指同按、手掌、4 指一起滑、系統接走、單指點的對照、畫面中間 5 指亂按）；
-// 數學課、迷宮、玩完回首頁鍵、貼貼樂（返回鍵、小房子各種寫法的代表）做全部。--full：每個畫面都做全部。
+// 數學課、迷宮、玩完回首頁鍵、貼貼樂（返回鍵、小房子各種寫法的代表）做全部。貼紙本、貼貼樂先寫進 6 張貼紙（T-201）。--full：每個畫面都做全部。
 // 英文課、數學課用 localStorage 的 dodo:toy=off 走原本的開場；請他去拿玩具的開場（T-194）另外是「英文課拿玩具」「數學課拿玩具」兩項（T-198）。
 //
 // 用法：node scripts/check-multitouch.mjs [--full] [--only 畫面名,…] [--verbose]
@@ -58,7 +58,9 @@ const SCREENS = [
   { name: '畫畫選紙', route: { name: 'draw' } },
   { name: '自由畫畫', route: { name: 'play', game: 'd-free', station: 'draw' } },
   { name: '著色本', route: { name: 'coloring' } },
-  { name: '貼貼樂', route: { name: 'stickers' }, all: true },
+  // 貼紙本、貼貼樂：先寫進 6 張貼紙（T-201：貼紙本一進來是格子，貼貼樂從格子旁邊的入口進去，返回回貼紙本）
+  { name: '貼紙本', route: { name: 'stickers' }, stickers: true, wait: '.sb-grid .sb-item' },
+  { name: '貼貼樂', route: { name: 'sticker-play' }, stickers: true, all: true, wait: '.sticker-play [data-pocket]' },
 ].filter((s) => !only || only.includes(s.name))
 
 const browser = await chromium.launch({ channel: 'chromium' })
@@ -70,7 +72,10 @@ const note = (screen, op, ok, why, info = false, setup = false) => {
 }
 
 /** 開一個乾淨的分頁：遊戲角一直開著、不限時；local 是先寫好的 localStorage */
-async function newPage(local = {}) {
+/** 貼紙本、貼貼樂用的 6 張貼紙（舊 → 新，跟 lib/achievements 存的一樣） */
+const STICKER_LOG = ['t-rex', 'bus', 'lion', 'rocket', 'dolphin', 'fire-engine'].map((art, i) => ({ id: `mt-${i}`, ts: 1765000000000 + i * 3_600_000, date: '2026-12-01', kind: 'sticker', art, seed: 700 + i * 11, why: { round: 1, learn: 0, fix: 0, level: 0 } }))
+
+async function newPage(local = {}, stickers = false) {
   const ctx = await browser.newContext({ viewport: VIEWPORT, hasTouch: true, isMobile: false, serviceWorkers: 'block', locale: 'zh-TW', timezoneId: 'Asia/Taipei' })
   const page = await ctx.newPage()
   await page.addInitScript((local) => {
@@ -78,18 +83,19 @@ async function newPage(local = {}) {
   }, local)
   await page.goto(base)
   await page.waitForSelector('.scene', { timeout: 120_000 })
-  await page.evaluate(async () => {
+  await page.evaluate(async (log) => {
     await new Promise((res, rej) => {
       const rq = indexedDB.open('dodo-adventure')
       rq.onerror = () => rej(rq.error)
       rq.onsuccess = () => {
         const tx = rq.result.transaction('kv', 'readwrite')
         tx.objectStore('kv').put({ key: 'settings', value: { freePlay: 'always', eyeBreakEvery: 60, dailyMinutes: 0, defaultsV: 5 } })
+        if (log) tx.objectStore('kv').put({ key: 'achieve', value: { v: 2, best: {}, fixes: 0, picks: [], card: { stars: 0, why: { round: 0, learn: 0, fix: 0, level: 0 }, feature: { art: 't-rex', seed: 1 } }, log, seen: log.map((m) => m.id), since: 0 } })
         tx.oncomplete = () => (rq.result.close(), res())
         tx.onerror = () => rej(tx.error)
       }
     })
-  })
+  }, stickers ? STICKER_LOG : null)
   await page.reload()
   await page.waitForFunction(() => typeof window.__go === 'function', null, { timeout: 60_000 })
   const cdp = await ctx.newCDPSession(page)
@@ -148,6 +154,7 @@ async function enter(t, s) {
     await sleep(400)
     if (await t.page.$('[data-toy-ask]')) return '出現拿玩具的開場（應該是原本的開場）'
   }
+  if (s.wait && !(await t.page.waitForSelector(s.wait, { timeout: 15_000 }).catch(() => null))) return `畫面沒有出來（${s.wait}）`
   if (s.pick) {
     const p = await t.page.waitForSelector(`[data-blocks-pick] [data-pick="${s.pick}"]`, { timeout: 15_000 }).catch(() => null)
     if (!p) return '找不到積木的選項'
@@ -461,7 +468,7 @@ const MID_OPS = [
 ]
 
 const ancestors = (name) =>
-  ({ lesson: ['home'], logic: ['home'], 'logic-play': ['logic', 'home'], draw: ['home'], play: ['draw', 'coloring', 'home'], coloring: ['draw', 'home'], stickers: ['home'] })[name] ?? []
+  ({ lesson: ['home'], logic: ['home'], 'logic-play': ['logic', 'home'], draw: ['home'], play: ['draw', 'coloring', 'home'], coloring: ['draw', 'home'], stickers: ['home'], 'sticker-play': ['stickers', 'home'] })[name] ?? []
 
 /** 往上跳了嗎：離開 App、回到上一層（路由的祖先）、積木回到選玩法 */
 function jumped(before, after, s) {
@@ -492,7 +499,7 @@ for (const s of SCREENS) {
           await t.ctx.close().catch(() => {})
           t = null
         }
-        if (!t) t = await newPage(s.local)
+        if (!t) t = await newPage(s.local, !!s.stickers)
         else {
           await t.page.evaluate(() => window.__go({ name: 'home' }))
           await sleep(700)

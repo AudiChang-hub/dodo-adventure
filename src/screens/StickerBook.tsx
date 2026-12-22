@@ -17,7 +17,7 @@ import { artOf } from '../content/sticker-art'
 import { zhClipReady } from '../lib/words'
 import { say, sfx } from '../lib/audio'
 import { HomeIcon } from '../games/Shell'
-import { BOARD_PEEK, newestFirst, reactionOf, tiltOf, type Move, type Reaction } from './sticker-book'
+import { BOARD_PEEK, nextToShow, newestFirst, reactionOf, tiltOf, trayOf, type Move, type Reaction } from './sticker-book'
 import {
   DRAG_SLOP_PX,
   SCENES,
@@ -42,8 +42,23 @@ import './stickers.css'
 /**
  * 貼紙本（T-132，2026-11-11 家長：「要有貼紙本，這樣才可以回頭去看現在自己有哪些貼紙了」）。首頁牆上的貼紙板點進去。
  *
- * 有貼紙時是「貼貼樂」（T-187，家長 2026-12-15 同意，T-181 設計稿第五節 S1、第六節第 4 題）：
- * - 上面一張場景大圖（恐龍谷、馬路、海邊、天空、花園，左邊的小圖點一下就換；全部一開始就有，不解鎖、不累積，準則 FB-6）。
+ * 有貼紙時，第一個畫面就是全部貼紙的格子（T-201，家長 2026-12-22：他只喜歡貼紙本，而且喜歡舊版「點進去就看到所有貼紙」；
+ * 跟 T-187 以前一樣，StickerGrid）：
+ * - 他拿到的每一張都在，最新的在最前面（左上角），一張張大大的，像貼在一本有活頁圈的本子上。
+ *   上一次打開以後才拿到的（貼貼樂 kv 的 known 裡沒有的）一進來彈出來、一圈暖光亮兩下（T-201）。
+ * - 點一張：每一類有自己的小動作（恐龍踩踩、車子開、動物跳…），豆豆念它的名字，有中文音檔的詞念單字三明治（獅子 → Lion.）。
+ *   同一張再點換一個反應：轉一圈＋狀聲詞（Vroom, vroom!），再點是不說話的亮晶晶（T-139，sticker-book.ts 的 reactionOf）。
+ * - 一進來（T-140）：豆豆說「Look! Your stickers! Tap one!」（有新的就說「A new sticker for you!」），最新的那張亮起來，
+ *   說完示範的手指過來點它一下（它就照第一下的樣子動、念名字）。
+ * - 點下去有累積（T-141、T-143）：這一趟點過的貼紙角上有一顆小星星（只在畫面上，不寫資料）；亮光跟著他走，永遠在下一張還沒點過的上面，
+ *   隔幾秒輕輕彈一下；他點了別張，手指 2.5 秒後回到亮的那張等他，照著點過兩次就不再回來；照著點了噴出一圈大星星。
+ *   豆豆頭上有星星盒：每點一張新的，一顆星星飛進去、叮一聲一格比一格高；5 格滿了大家一起跳、豆豆說 Hooray，清空再來一輪。
+ * - 會動的特別貼紙（T-191，存檔 fx:1）在格子裡照常會動，減少動態時不動（ui/sticker-fx.css）。
+ * - 返回鍵下面一張小小的恐龍谷是貼貼樂的入口（T-201）：點一下進貼貼樂，貼貼樂的返回回到這裡。
+ * - 返回鍵點一下回首頁（NAV-1）。
+ *
+ * 貼貼樂（T-187，家長 2026-12-15 同意，T-181 設計稿第五節 S1、第六節第 4 題；T-201 起從貼紙本進去，StickerPlay）：
+ * - 上面一張場景大圖（恐龍谷、馬路、海邊、天空、花園，右邊的小圖點一下就換；全部一開始就有，不解鎖、不累積，準則 FB-6）。
  * - 下面一排是他的貼紙口袋：還沒貼的貼紙都在這裡，一張都不少（screens/sticker-play.ts 的 pocketOf）。新拿到的排最前面、亮一下。
  * - 貼上去：口袋裡的貼紙往上拖到場景上放開；或點一下拿起來、再點場景上的哪裡（準則 TOUCH-2：拖曳也一定能用點的）。
  * - 貼上去的可以再拖著移動；拖回口袋就拿下來。拖到一半放手、拖到場景外面放手：回到原來的地方，什麼都不會壞。
@@ -52,7 +67,7 @@ import './stickers.css'
  * - 拖曳的座標：拖著的那一張畫在 document.body 上（createPortal，position: fixed），中心就在手指下面；
  *   放開時用場景「當下」的 getBoundingClientRect() 換算，不受容器縮放、transform、捲動影響（T-178 積木對不準是這一類）。
  * - 一次只認一根手指：拖著一張時，第二根手指、手掌都不會拿起別張（準則 TOUCH-3）。
- * - 返回鍵點一下回首頁（NAV-1）。
+ * - 返回鍵點一下回貼紙本（T-201）。
  *
  * 還沒有貼紙：照舊是三張虛線剪影＋三堂課的門（T-135、T-141），豆豆帶他去玩。
  */
@@ -95,6 +110,12 @@ const TINT: Record<Speaker, { door: string; deep: string; glass: string }> = {
 const SCENE_ZH: Record<SceneId, string> = { dino: '恐龍谷', road: '馬路', beach: '海邊', sky: '天空', garden: '花園' }
 
 export function StickerBook() {
+  const list = useStickers()
+  return list.length ? <StickerGrid list={list} /> : <EmptyBook />
+}
+
+/** 貼貼樂（路由 sticker-play，貼紙本裡的入口進去）。還沒有貼紙（重置過進度、更新前停在這裡）：跟貼紙本一樣是空的那一頁 */
+export function StickerPlayScreen() {
   const list = useStickers()
   return list.length ? <StickerPlay list={list} /> : <EmptyBook />
 }
@@ -160,6 +181,387 @@ function EmptyBook() {
         <EmptyPage poke={poke} onPoke={nudge} hand={goHand} />
       </motion.section>
     </div>
+  )
+}
+
+// ── 貼紙本：全部貼紙的格子（T-132、T-139、T-140、T-141、T-143；T-201 放回來當主畫面）─────────────
+
+/** 格子：介紹句說完多久手指出現 */
+const GRID_DEMO_IN_MS = 250
+/**
+ * T-143（盲測 9231aa6：亮的那張他一直沒去點，點了 10 下說「一直點都不知道要幹嘛」）：
+ * 他點了別張，手指過這麼久就回到亮的那一張、一直輕輕點著等他（不說話，不蓋過他點的那張）；
+ * 他照著點了亮的那一張這麼多次，就是懂了，手指不再回來（亮光和晃動還在）
+ */
+const LEAD_BACK_MS = 2500
+const LEAD_UNTIL = 2
+/** 星星從貼紙飛進星星盒要多久（毫秒） */
+const FLY_MS = 650
+
+/** 示範的手指：0 沒有、1 過來、2 點下去、3 輕輕點著等他（不算示範中） */
+type HandPhase = 0 | 1 | 2 | 3
+
+/** 飛進星星盒的星星：從那一張貼紙的中間飛到第 slot 格（座標是貼紙本畫面裡的） */
+interface Flight {
+  id: number
+  from: { x: number; y: number }
+  to: { x: number; y: number }
+}
+
+function StickerGrid({ list }: { list: OwnedSticker[] }) {
+  const tap = useTaps()
+  const root = useRef<HTMLDivElement>(null)
+
+  // T-201：上一次打開貼紙本（或貼貼樂）以後才拿到的：這一次彈出來、亮一下；一進來就記成看過，下次不再亮
+  const [fresh] = useState(() => freshOf(list, getBoard()))
+  // 這一趟點過的貼紙（只在畫面上，不寫資料）；亮光、示範都跟著「下一張還沒點過的」
+  const [seen, setSeen] = useState<ReadonlySet<string>>(() => new Set())
+  const target = nextToShow(list, seen)
+  // 星星盒（T-143）：每點一張新的亮一格，滿了慶祝、清空再來一輪；cleared 是清空時點過幾張
+  const [cleared, setCleared] = useState(-1)
+  const tray = trayOf(seen.size, list.length, cleared)
+  const [flights, setFlights] = useState<Flight[]>([])
+  // 示範的手指在哪一張、第幾個動作；demo.n 每加 1，那一張就照第一下的樣子動一次
+  const [hand, setHand] = useState<{ key: string | null; p: HandPhase }>({ key: null, p: 0 })
+  const [demo, setDemo] = useState<{ key: string | null; n: number }>({ key: null, n: 0 })
+  // 豆豆跳一下（星星盒滿了、同一張點到第二輪）；cheer：星星盒滿了，大家一起跳
+  const [hop, setHop] = useState(0)
+  const [cheer, setCheer] = useState(0)
+
+  const touched = useRef(false)
+  const followed = useRef(0)
+  const timers = useRef<number[]>([])
+  const targetRef = useRef(target)
+  targetRef.current = target
+  const handRef = useRef(hand)
+  handRef.current = hand
+
+  const later = (ms: number, fn: () => void) => timers.current.push(window.setTimeout(fn, ms))
+  // 點貼紙的回饋（星星飛、歡呼、叮叮）：他碰本子也不收，離開畫面才收
+  const fxTimers = useRef<number[]>([])
+  const fx = (ms: number, fn: () => void) => fxTimers.current.push(window.setTimeout(fn, ms))
+  const clearTimers = () => {
+    timers.current.forEach(clearTimeout)
+    timers.current = []
+  }
+
+  /** 一進來示範一次：手指過來 → 點下去（那一張動、念名字）→ 一直輕輕點著等他（他一碰本子才收） */
+  const runDemo = () => {
+    const key = targetRef.current
+    if (!key) return
+    clearTimers()
+    setHand({ key, p: 1 })
+    later(DEMO_TAP_MS, () => {
+      setHand({ key, p: 2 })
+      setDemo((d) => ({ key, n: d.n + 1 }))
+    })
+    later(DEMO_TAP_MS + DEMO_OUT_MS, () => setHand({ key, p: 3 }))
+  }
+
+  useEffect(() => {
+    let alive = true
+    // 看過了：貼貼樂的口袋也不再把它們當新的（screens/sticker-play.ts 的 known）
+    setBoard(markKnown(getBoard(), list.map((s) => s.key)))
+    // 介紹那一句說完，手指才過來（不跟豆豆搶）；他已經自己點了就不示範，手指等一下會自己回到亮的那張。
+    // 有新拿到的：先說有新的（最新的排最前面，亮的、手指點的就是它）
+    void say(fresh.size ? 'stk.play.new' : 'stk.book.hi').then(() => {
+      if (alive && !touched.current) later(GRID_DEMO_IN_MS, runDemo)
+    })
+    return () => {
+      alive = false
+      clearTimers()
+      fxTimers.current.forEach(clearTimeout)
+    }
+    // 進來說一次就好
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  /**
+   * 孩子碰了本子（點、捲、手掌壓都算）：示範的手指馬上收起來；過一下手指回到（那時候）亮的那一張，輕輕點著等他，不說話。
+   * 他照著點過亮的那張 LEAD_UNTIL 次就不再回來
+   */
+  const grab = () => {
+    touched.current = true
+    clearTimers()
+    if (handRef.current.p) setHand({ key: null, p: 0 })
+    later(LEAD_BACK_MS, () => {
+      const key = targetRef.current
+      if (key && followed.current < LEAD_UNTIL) setHand({ key, p: 3 })
+    })
+  }
+
+  /**
+   * 孩子自己點了一張（n：這一張他點過幾下；lit：點的是亮的那一張）：記號、亮光往下走；
+   * 新的一張：一顆星星從它飛進星星盒，叮一聲一格比一格高；星星盒滿了大家一起跳、豆豆說 Hooray，再清空來一輪。
+   * 同一張點到第二輪豆豆也跟著跳
+   */
+  const onTap = (key: string, n: number, lit: boolean) => {
+    if (lit) followed.current++
+    if (n >= 3) setHop((h) => h + 1)
+    if (seen.has(key)) return
+    const next = new Set(seen).add(key)
+    setSeen(next)
+    const t = trayOf(next.size, list.length, cleared)
+    // 星星從貼紙飛進那一格
+    const box = root.current?.getBoundingClientRect()
+    const from = root.current?.querySelector(`[data-sticker="${CSS.escape(key)}"]`)?.getBoundingClientRect()
+    const to = root.current?.querySelectorAll('.sb-tray-slot')[t.filled - 1]?.getBoundingClientRect()
+    // 手機直式沒有星星盒（藏起來了）：不飛
+    if (box && from && to?.width) {
+      const id = performance.now()
+      const mid = (r: DOMRect) => ({ x: r.left + r.width / 2 - box.left, y: r.top + r.height / 2 - box.top })
+      setFlights((f) => [...f, { id, from: mid(from), to: mid(to) }])
+      fx(FLY_MS + 50, () => setFlights((f) => f.filter((x) => x.id !== id)))
+    }
+    fx(FLY_MS, () => sfx.chime(Math.min(9, t.filled * 2)))
+    if (t.full) {
+      // 讓這一張自己的名字先念完再歡呼，歡呼完星星盒清空（全部都點過了就留著滿滿的）
+      fx(1600, () => {
+        setCheer((c) => c + 1)
+        setHop((h) => h + 1)
+        sfx.milestone()
+        void say('stk.book.all')
+      })
+      if (next.size < list.length) fx(4200, () => setCleared(next.size))
+    }
+  }
+
+  /** 去貼貼樂（T-201：從貼紙本進去，返回回到貼紙本） */
+  const openPlay = () => {
+    sfx.pop()
+    go({ name: 'sticker-play' })
+  }
+
+  // 入口上那一張：最新的貼紙，不會動（特別貼紙在入口上也不動，入口不搶格子的眼）
+  const { fx: _fx, ...doorDef } = list[0].def
+
+  return (
+    <div ref={root} className="screen sticker-book" data-cheer={cheer || undefined}>
+      <div className="sb-back">
+        <BackButton label="回首頁">
+          <HomeIcon />
+        </BackButton>
+      </div>
+
+      {/* 貼貼樂的入口：返回鍵下面一張小小的恐龍谷，貼著他最新的那一張 */}
+      <button type="button" className="sb-play-door" data-play-door="" aria-label="貼貼樂：把貼紙貼在場景上" {...tap('play-door', openPlay)}>
+        <span className="sb-play-scene">
+          <SceneArt scene="dino" uid="door" />
+        </span>
+        <span className="sb-play-stk">
+          <Sticker def={doorDef} />
+        </span>
+      </button>
+
+      <motion.div key={hop} className="sb-host" aria-hidden="true" data-hop={hop || undefined} animate={hop ? { y: [0, -30, 0, -10, 0], rotate: [0, -5, 4, 0] } : {}} transition={{ duration: 0.75, ease: 'easeOut' }}>
+        <Dino who="dodo" mood={cheer ? 'cheer' : 'happy'} size="100%" />
+      </motion.div>
+
+      {/* 星星盒（T-143）：豆豆頭上一排格子，每點一張新的貼紙飛進一顆星（從下往上），滿了慶祝、清空再來 */}
+      {tray.size > 0 && (
+        <div className={`sb-tray${tray.full ? ' is-full' : ''}`} data-round={tray.round} aria-hidden="true">
+          {Array.from({ length: tray.size }, (_, i) => (
+            <span key={`${tray.round}-${i}`} className={`sb-tray-slot${i < tray.filled ? ' is-on' : ''}`}>
+              <AnimatePresence>
+                {i < tray.filled && (
+                  <motion.span
+                    className="sb-tray-star"
+                    initial={{ scale: 0, rotate: -60 }}
+                    animate={tray.full ? { scale: [1, 1.3, 1], rotate: [0, 15, 0] } : { scale: 1, rotate: 0 }}
+                    transition={tray.full ? { duration: 0.7, delay: 1.6 + i * 0.08 } : { type: 'spring', stiffness: 380, damping: 13, delay: FLY_MS / 1000 - 0.08 }}
+                  >
+                    <StarIcon />
+                  </motion.span>
+                )}
+              </AnimatePresence>
+            </span>
+          ))}
+        </div>
+      )}
+      {flights.map((f) => (
+        <motion.span
+          key={f.id}
+          className="sb-fly"
+          aria-hidden="true"
+          initial={{ x: f.from.x, y: f.from.y, scale: 0.4, opacity: 0 }}
+          animate={{ x: [f.from.x, (f.from.x + f.to.x) / 2, f.to.x], y: [f.from.y, Math.min(f.from.y, f.to.y) - 90, f.to.y], scale: [0.4, 1.5, 1], opacity: [0, 1, 1] }}
+          transition={{ duration: FLY_MS / 1000, ease: 'easeInOut' }}
+        >
+          <StarIcon />
+        </motion.span>
+      ))}
+
+      <motion.section className="sb-album" aria-label="貼紙本" initial={{ y: 28, opacity: 0 }} animate={{ y: 0, opacity: 1 }} transition={{ type: 'spring', stiffness: 140, damping: 20 }}>
+        <span className="sb-rings" aria-hidden="true">
+          {Array.from({ length: 6 }, (_, i) => (
+            <i key={i} />
+          ))}
+        </span>
+        {/* 給大人看的小字：孩子看貼紙就好 */}
+        <p className="sb-count" aria-hidden="true">
+          貼紙本<b>{list.length}</b>張
+        </p>
+        <div className="sb-scroll" onPointerDownCapture={grab}>
+          <ul className="sb-grid">
+            {list.map((s, i) => (
+              <Item
+                key={s.key}
+                s={s}
+                i={i}
+                onTap={(n, lit) => onTap(s.key, n, lit)}
+                seen={seen.has(s.key)}
+                glow={s.key === target}
+                fresh={fresh.has(s.key)}
+                hand={hand.key === s.key ? hand.p : 0}
+                demo={demo.key === s.key ? demo.n : 0}
+                cheer={cheer}
+              />
+            ))}
+          </ul>
+        </div>
+      </motion.section>
+    </div>
+  )
+}
+
+/** 照著點了亮的那一張：十顆大一點的星星噴得更遠（T-143） */
+const BURST = Array.from({ length: 10 }, (_, i) => {
+  const a = (i / 10) * Math.PI * 2 - Math.PI / 2
+  return { x: Math.cos(a) * 140, y: Math.sin(a) * 140, d: (i % 2) * 0.05 }
+})
+
+/** 星星（星星盒、飛進去的那一顆） */
+function StarIcon() {
+  return (
+    <svg viewBox="0 0 24 24" width="100%" aria-hidden="true">
+      <path d="M12 2.6l2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 16.4l-5.4 2.9 1.1-6.1L3.2 9l6.1-.8z" fill="currentColor" strokeLinejoin="round" />
+    </svg>
+  )
+}
+
+/** 一張貼紙：點了照 reactionOf 換著動、念名字或狀聲詞。手指按下、放開就算（ui/tap.ts），滑動捲本子不算點 */
+interface ItemProps {
+  s: OwnedSticker
+  i: number
+  /** 孩子自己點了（不是示範）；n 是點這一下之前他點過這一張幾下，lit 是點的時候它是亮的那一張 */
+  onTap: (n: number, lit: boolean) => void
+  /** 這一趟點過了：角上一顆小星星（T-141） */
+  seen?: boolean
+  /** 下一張還沒點過的：亮起來（T-140、T-141），點了就換下一張亮 */
+  glow?: boolean
+  /** 上一次打開以後才拿到的（T-201）：一進來彈出來、一圈暖光亮兩下 */
+  fresh?: boolean
+  /** 示範的手指：0 沒有、1 過來、2 點下去、3 輕輕點著等他 */
+  hand?: number
+  /** 示範點了幾下：每加 1 就照第一下的樣子動、念名字一次（不算進孩子自己的三下一輪） */
+  demo?: number
+  /** 全部點過一次的慶祝：每加 1 大家依序跳一下（不說話，豆豆說 Hooray） */
+  cheer?: number
+}
+
+function Item({ s, i, onTap, seen, glow, fresh, hand = 0, demo = 0, cheer = 0 }: ItemProps) {
+  // 孩子自己點了幾下（三下一輪，sticker-book.ts 的 reactionOf）
+  const [n, setN] = useState(0)
+  // 正在播的反應：k 每次加 1 重播一次（孩子點的、示範點的都算）
+  const [play, setPlay] = useState<{ k: number; r: Reaction | null; delay?: number }>({ k: 0, r: null })
+  // 照著點了亮的那一張（T-143）：多一圈大星星往外噴，跟點別張不一樣
+  const [popN, setPopN] = useState(0)
+  const tap = useTaps()
+  const art = s.def.art
+  const cat = art ? artOf(art)?.cat : undefined
+  const now = play.r
+  const react = (r: Reaction) => {
+    MOVE_SFX[r.move]()
+    setPlay((p) => ({ k: p.k + 1, r }))
+    const keys = voiceOf(s, r)
+    if (keys.length) void say(...keys)
+  }
+  const pop = () => {
+    onTap(n, !!glow)
+    if (glow) setPopN((x) => x + 1)
+    react(reactionOf(cat, n))
+    setN((x) => x + 1)
+  }
+  // 示範的手指點下去：照孩子點第一下的樣子動、念名字（他跟著點，會得到一樣的回應）
+  useEffect(() => {
+    if (demo) react(reactionOf(cat, 0))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [demo])
+  // 慶祝：從第一張開始依序跳一下（跳的聲音由貼紙本統一放一次）
+  useEffect(() => {
+    if (cheer) setPlay((p) => ({ k: p.k + 1, r: { move: 'bounce', voice: 'none' }, delay: Math.min(i, 15) * 0.06 }))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cheer])
+  return (
+    <li className={`sb-slot${seen ? ' is-seen' : ''}${glow ? ' is-target' : ''}${fresh ? ' is-fresh' : ''}`} style={{ '--tilt': `${tiltOf(s.key)}deg` } as CSSProperties}>
+      {glow && <span className="sb-new" aria-hidden="true" />}
+      {fresh && <span className="sb-glint" aria-hidden="true" />}
+      <motion.button
+        className="sb-item"
+        data-sticker={s.key}
+        data-ts={s.ts}
+        data-fresh={fresh ? '1' : undefined}
+        data-move={now?.move}
+        // 示範中只標手指過來、點下去那一下（T-141：以前示範完還一直標著，探針把整段都當成示範中）
+        data-demo={hand === 1 || hand === 2 ? '1' : undefined}
+        data-demos={demo || undefined}
+        data-pop={popN || undefined}
+        aria-label={s.def.zh}
+        initial={{ scale: fresh ? 0.5 : 0.6, opacity: 0 }}
+        animate={fresh ? { scale: [0.5, 1.14, 1], opacity: 1 } : { scale: 1, opacity: 1 }}
+        transition={fresh ? { duration: 0.7, delay: 0.2 + Math.min(i, 15) * 0.03 } : { type: 'spring', stiffness: 300, damping: 20, delay: 0.15 + Math.min(i, 15) * 0.03 }}
+        {...tap(s.key, pop)}
+      >
+        {play.k > 0 && <motion.span key={`r${play.k}`} className="sb-ring" aria-hidden="true" initial={{ scale: 0.7, opacity: 0 }} animate={{ scale: [0.7, 1.32], opacity: [0, 0.8, 0] }} transition={{ duration: 0.65, ease: 'easeOut', delay: play.delay ?? 0 }} />}
+        {now?.move === 'sparkle' &&
+          SPARKS.map((p, k) => (
+            <motion.span
+              key={`${play.k}-${k}`}
+              className="sb-spark"
+              aria-hidden="true"
+              initial={{ x: 0, y: 0, scale: 0.3, opacity: 0 }}
+              animate={{ x: p.x, y: p.y, scale: [0.3, 1, 0.6], opacity: [0, 1, 0], rotate: 90 }}
+              transition={{ duration: 0.8, delay: p.d, ease: 'easeOut' }}
+            />
+          ))}
+        {popN > 0 &&
+          BURST.map((p, k) => (
+            <motion.span
+              key={`p${popN}-${k}`}
+              className="sb-spark is-big"
+              aria-hidden="true"
+              initial={{ x: 0, y: 0, scale: 0.3, opacity: 0 }}
+              animate={{ x: p.x, y: p.y, scale: [0.3, 1.3, 0.7], opacity: [0, 1, 0], rotate: 120 }}
+              transition={{ duration: 0.9, delay: p.d, ease: 'easeOut' }}
+            />
+          ))}
+        <motion.span
+          key={play.k}
+          className="sb-sticker"
+          animate={now ? MOVES[now.move].a : {}}
+          transition={{ duration: now ? MOVES[now.move].dur : 0, ease: 'easeInOut', delay: play.delay ?? 0 }}
+        >
+          <Sticker def={s.def} />
+        </motion.span>
+      </motion.button>
+      {/* 這一趟點過了：角上一顆小星星（只在畫面上，不寫資料） */}
+      <AnimatePresence>
+        {seen && (
+          <motion.span className="sb-seen" aria-hidden="true" initial={{ scale: 0, rotate: -40 }} animate={{ scale: 1, rotate: 0 }} transition={{ type: 'spring', stiffness: 420, damping: 14, delay: 0.25 }}>
+            <svg viewBox="0 0 24 24" width="100%">
+              <path d="M12 2.6l2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 16.4l-5.4 2.9 1.1-6.1L3.2 9l6.1-.8z" fill="currentColor" strokeLinejoin="round" />
+            </svg>
+          </motion.span>
+        )}
+      </AnimatePresence>
+      <AnimatePresence>
+        {hand > 0 && (
+          <span className="sb-hand" aria-hidden="true">
+            <Hand x={54} y={50} tap={hand === 1 ? 0 : 1} beckon={hand === 3} size="54%" cuff="#F2C9A8" />
+          </span>
+        )}
+      </AnimatePresence>
+    </li>
   )
 }
 
@@ -462,8 +864,8 @@ function StickerPlay({ list }: { list: OwnedSticker[] }) {
   return (
     <div ref={root} className="screen sticker-book sticker-play" data-scene={scene} data-held={held ?? undefined} data-dragging={drag ? drag.key : undefined}>
       <div className="sb-back">
-        <BackButton label="回首頁">
-          <HomeIcon />
+        <BackButton label="回貼紙本">
+          <BookIcon />
         </BackButton>
       </div>
 
@@ -745,6 +1147,18 @@ function EmptyPage({ poke, onPoke, hand }: { poke: { n: number; g: number }; onP
         </div>
       </div>
     </div>
+  )
+}
+
+/** 貼貼樂的返回鍵：一本小小的貼紙本（回貼紙本，T-201） */
+function BookIcon() {
+  return (
+    <svg viewBox="0 0 48 48" width={42} aria-hidden="true">
+      <rect x={9} y={7} width={30} height={35} rx={4} fill="#FFFDF8" stroke="#2E2A25" strokeWidth={3} />
+      <path d="M15 7 V42" stroke="#2E2A25" strokeWidth={3} />
+      <path d="M27 15.5l2 4.1 4.5.6-3.3 3.1.8 4.5-4-2.1-4 2.1.8-4.5-3.3-3.1 4.5-.6z" fill="#F1D27C" stroke="#2E2A25" strokeWidth={1.8} strokeLinejoin="round" />
+      <circle cx={30} cy={35} r={3.2} fill="#E99A84" />
+    </svg>
   )
 }
 

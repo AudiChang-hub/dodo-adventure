@@ -40,9 +40,13 @@ def('stk.did.any', 'dodo', 'You did it, buddy!')
 def('stk.egg.tap', 'dodo', 'Tap the egg!')
 def('stk.egg.open', 'dodo', 'Ooh! || Pick one!')
 
-// ── 貼紙本（T-132，首頁牆上的貼紙板點進去）：還沒有貼紙的那一頁 ──────────────────
+// ── 貼紙本（T-132，首頁牆上的貼紙板點進去）──────────────────
+// T-201（家長 2026-12-22：他喜歡舊版）：有貼紙時一進來又是全部貼紙的格子，stk.book.hi、stk.book.all 跟著星星盒放回來；
+// 有新拿到的那一次說 stk.play.new。貼貼樂（下面的 stk.play.*）從格子旁邊的小場景圖進去
+def('stk.book.hi', 'dodo', 'Look! || Your stickers! Tap one!')
+// 貼紙本裡每一張都點過一次（T-141：點了好多次都一樣）：大家一起跳一下
+def('stk.book.all', 'dodo', 'Hooray! || So many stickers!')
 // 還沒有貼紙時不說「上完課就有」：貼紙是不定時出現的，事先不說（T-87）
-// （T-187 起有貼紙時是貼貼樂，台詞在下面的 stk.play.*；以前的 stk.book.hi、stk.book.all 跟著星星盒一起拿掉）
 def('stk.book.empty', 'dodo', 'Your stickers will go here!')
 // 空的貼紙本：帶他回去玩（T-135，AI 小男生盲測：點灰貼紙沒回應就走了）。只說「去玩」，不說哪一堂、什麼時候會有
 def('stk.book.go', 'dodo', "Let's go play! Stickers come when you play!")

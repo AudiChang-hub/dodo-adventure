@@ -139,7 +139,7 @@ const SCENES = [
   // 貼貼樂：口袋裡 8 張貼紙，拖 4 張到場景上，再換一個場景（貼紙可以疊貼，貼上去的疊在一起、疊在場景上本來就會疊）
   {
     name: '貼紙本-貼貼樂',
-    go: { name: 'stickers' },
+    go: { name: 'sticker-play' },
     kv: { stickerPlay: null, achieve: '@stickers' },
     mode: 'sticker',
     m: { root: '.screen', chrome: [{ name: '主持恐龍', sel: '.sb-host svg' }], ignore: ['.sp-demo'], together: [['[data-placed]', '[data-placed]'], ['[data-placed]', '.sp-scene-art'], ['[data-placed]', '.sp-scene']] },

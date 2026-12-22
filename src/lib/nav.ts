@@ -17,8 +17,10 @@ export type Route =
   /** 學校的一堂課（src/lessons/）：首頁的三個大門 */
   | { name: 'lesson'; subject: Subject }
   | { name: 'storybook' }
-  /** 首頁牆上的貼紙板點進去：貼紙本（T-132；T-187 起是貼貼樂，screens/StickerBook.tsx） */
+  /** 首頁牆上的貼紙板點進去：貼紙本，全部貼紙的格子（T-132；T-201 改回格子，screens/StickerBook.tsx） */
   | { name: 'stickers' }
+  /** 貼紙本裡的小場景圖進去：貼貼樂，把貼紙貼在場景上（T-187；T-201 起從貼紙本進去，返回回貼紙本） */
+  | { name: 'sticker-play' }
   /** 遊戲角的「邏輯遊戲」進去：選豆豆收拾還是串珠珠（T-152，games/logic/index.tsx） */
   | { name: 'logic' }
   /** 邏輯遊戲的一種玩法：sort 豆豆收拾（分類）、pattern 串珠珠（規律）（T-152） */
@@ -35,7 +37,7 @@ function initialRoute(): Route {
     const r = sessionStorage.getItem(RESUME_KEY)
     sessionStorage.removeItem(RESUME_KEY)
     // T-147：首頁拿掉故事門，更新前停在故事書的（舊的平板）回首頁，不再打開故事書
-    if (r === 'home' || r === 'storybook' || r === 'stickers' || r === 'parent' || r === 'draw' || r === 'coloring' || r === 'logic') return { name: r === 'storybook' ? 'home' : r }
+    if (r === 'home' || r === 'storybook' || r === 'stickers' || r === 'sticker-play' || r === 'parent' || r === 'draw' || r === 'coloring' || r === 'logic') return { name: r === 'storybook' ? 'home' : r }
   } catch {
     /* 讀不到就照網址 */
   }
@@ -109,6 +111,7 @@ export function useRoute(): Route {
  * 上一層：一堂課、畫畫（選白紙還是著色本）、故事書、貼紙本、家長區 → 首頁。首頁和睡覺畫面沒有上一層。
  * 畫畫裡（T-138）：自由畫畫、著色本 → 選白紙還是著色本；塗一張圖 → 著色本。
  * 邏輯遊戲裡（T-152）：玩到一半 → 選玩法 → 首頁。
+ * 貼紙本裡（T-201）：貼貼樂 → 貼紙本 → 首頁。
  */
 export function parentOf(r: Route): Route | null {
   switch (r.name) {
@@ -118,6 +121,8 @@ export function parentOf(r: Route): Route | null {
       return { name: 'draw' }
     case 'logic-play':
       return { name: 'logic' }
+    case 'sticker-play':
+      return { name: 'stickers' }
     case 'logic':
     case 'draw':
     case 'storybook':
