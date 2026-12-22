@@ -15,16 +15,12 @@ import { leaveLesson } from '../LessonScreen'
 import type { LessonProps } from '../types'
 import { firmSaved, hasStar, openLesson, partDone, PARTS, skipStar, type CompareAsk, type Lesson } from './plan'
 import { pickStarDay } from '../star-day'
-import { openToy, type ToyChoice, type ToyPlan } from '../toy/plan'
-import { ToyAsk } from '../toy/ToyAsk'
-import { ToyLine, lineCount } from '../toy/ToyLine'
-import { askTip, lineTip } from '../toy/coplay'
 import { Fade, useLive, type PartCtx } from './kit'
 import { loadFormats } from '../formats'
 import { CountPart } from './Count'
 import { GivePart } from './Give'
 import { WritePart } from './Write'
-import { GamePart, fewer, playKinds } from './Game'
+import { GamePart, playKinds } from './Game'
 import { StarPart } from './Star'
 import { HopPart, StackPart } from './MakeCount'
 import { pickTopic, type TopicQ } from './topic-plan'
@@ -142,13 +138,6 @@ export function MathLesson({ onDone, friend }: LessonProps) {
   const known = useRef<Set<string> | null>(null)
   /** 這一堂有沒有星星挑戰題（T-197：隔天一次，../star-day.ts） */
   const star = useRef(true)
-  /**
-   * 去拿你的恐龍來（T-194，../toy/plan.ts）：今天第一堂從頭上的課，開場說今天的數字以前先請他拿玩具（asking）；
-   * 玩一玩前面多一段把玩具排在平板前面數（toyDone 以前），玩一玩少一題
-   */
-  const [toy, setToy] = useState<ToyPlan | null>(null)
-  const [asking, setAsking] = useState(false)
-  const [toyDone, setToyDone] = useState(false)
   /** 下課時亮的數字（今天剛學會的）；null 是照舊亮今天的數字 */
   const [knowN, setKnowN] = useState<number | null>(null)
   /** -1 是開場；PARTS.length 是下課 */
@@ -179,10 +168,7 @@ export function MathLesson({ onDone, friend }: LessonProps) {
       known.current = await masteredNow('math', ['qty:', 'num:'])
       // 朋友圖鑑（T-203，家長 2026-12-22 第 6 題）：不出星星挑戰題（不算熟練），也不動星星日的輪替
       star.current = friend ? false : hasStar(l, await pickStarDay('math'))
-      const tp = await openToy('math', l.part === 0)
       if (!live.current) return
-      setToy(tp)
-      setAsking(tp.ask)
       setTopic(tq)
       setBaseSet(base)
       setCmpAsk(ask)
@@ -208,8 +194,7 @@ export function MathLesson({ onDone, friend }: LessonProps) {
   // 只說一句（T-108：以前複習、混合複習還先說 Let's practice again! 等等，輪到孩子之前話太多）；
   // 開場時點大數字：停掉語音、直接開始（三歲等不及）
   useEffect(() => {
-    // 先請他拿玩具（T-194）：點了「拿來了」或畫面上的恐龍才開場
-    if (!lesson || asking) return
+    if (!lesson) return
     const ok = flow.begin(live)
     const at = performance.now()
     let went = false
@@ -265,7 +250,7 @@ export function MathLesson({ onDone, friend }: LessonProps) {
       skipOpen.current = null
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [lesson, asking])
+  }, [lesson])
 
   const finish = async () => {
     skipOpen.current = null
@@ -320,15 +305,6 @@ export function MathLesson({ onDone, friend }: LessonProps) {
   const View = name === 'make' ? GIVE_VIEW[play] : name && name !== 'warm' && name !== 'game' ? PART_VIEW[name] : null
   const opening = part < 0
   const over = part >= PARTS.length
-  const asked = opening && asking && !!toy
-  /** 玩一玩前面用玩具排一排的那一段（T-194） */
-  const toyNow = name === 'game' && !!toy?.active && !toy.done && !toyDone
-  const toyChoice: ToyChoice = toy?.choice ?? 'dino'
-  /** 排好了：照舊停住等「下一步」，點了才開始玩一玩 */
-  const toyLined = () =>
-    void nextStep().then((ok) => {
-      if (ok && live.current) setToyDone(true)
-    })
   return (
     <Shell
       station="math"
@@ -345,20 +321,16 @@ export function MathLesson({ onDone, friend }: LessonProps) {
       hintText={
         pending
           ? NEXT_HINT
-          : asked
-            ? askTip(toy!.kind)
-            : toyNow
-              ? lineTip(toy!.kind, lineCount(lesson.n), toyChoice)
-              : name === 'make'
+          : name === 'make'
             ? GIVE_HINT[play](lesson.n)
             : name === 'warm'
               ? WARM_HINT[warm](lesson.n)
               : name === 'game'
-                ? gameHint(fewer(playKinds(gameKinds(lesson.max >= 3, today4.sub ? gameSet : null, baseSet), topic), !!toy?.active), topic)
+                ? gameHint(playKinds(gameKinds(lesson.max >= 3, today4.sub ? gameSet : null, baseSet), topic), topic)
                 : HINT[name ?? 'open'](lesson.n)
       }
     >
-      <div className={`ma-lesson ma-${name ?? (over ? 'over' : 'open')}`} data-lesson-part={name ?? (over ? 'over' : 'open')} data-give-play={play} data-warm-play={warm} data-topic-kind={topic?.kind} data-toy={asked ? 'ask' : toyNow ? 'line' : undefined}>
+      <div className={`ma-lesson ma-${name ?? (over ? 'over' : 'open')}`} data-lesson-part={name ?? (over ? 'over' : 'open')} data-give-play={play} data-warm-play={warm} data-topic-kind={topic?.kind}>
         <WorldBackdrop />
         {/* 右上角：今天的數字（開場在正中間，開始上課就掛到這裡；數到最後一個、寫好一次就跳一下） */}
         <AnimatePresence>
@@ -371,29 +343,15 @@ export function MathLesson({ onDone, friend }: LessonProps) {
             </motion.div>
           )}
         </AnimatePresence>
-        <Fade id={asked ? 'toy-ask' : toyNow ? 'toy-line' : (name ?? (over ? 'over' : 'open'))}>
-          {asked ? (
-            <ToyAsk
-              subject="math"
-              host="bobo"
-              kind={toy!.kind}
-              demo={toy!.demo}
-              onDone={(c) => {
-                if (!live.current) return
-                setToy((x) => (x ? { ...x, choice: c } : x))
-                setAsking(false)
-              }}
-            />
-          ) : toyNow ? (
-            <ToyLine ctx={ctx} kind={toy!.kind} choice={toyChoice} demo={toy!.lineDemo} onDone={toyLined} />
-          ) : name === 'warm' ? (
+        <Fade id={name ?? (over ? 'over' : 'open')}>
+          {name === 'warm' ? (
             warm === 'path' ? (
               <PathPart ctx={ctx} />
             ) : (
               <WarmPart ctx={ctx} play={warm} />
             )
           ) : name === 'game' ? (
-            <GamePart ctx={ctx} today4={today4} set={gameSet} base={baseSet} ask={cmpAsk} topic={topic} few={!!toy?.active} />
+            <GamePart ctx={ctx} today4={today4} set={gameSet} base={baseSet} ask={cmpAsk} topic={topic} />
           ) : View ? (
             <View ctx={ctx} />
           ) : (

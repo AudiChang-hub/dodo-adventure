@@ -8,7 +8,6 @@ import { conceptReport } from '../src/lib/concept'
 import { chooseStar, dayBefore, starDay, type StarDays } from '../src/lessons/star-day'
 import { LESSON_STEPS } from '../src/lessons/english/plan'
 import { PLAY_N, flipLetters, playQs, starQ, taughtPool } from '../src/lessons/english/today-plan'
-import { playCount } from '../src/lessons/toy/plan'
 import { PARTS, countReady, hasStar, skipStar, starQ as mathStarQ, type Lesson } from '../src/lessons/math/plan'
 
 let n = 0
@@ -103,7 +102,7 @@ const days = (d: string, k: number) => {
       }
     }
   }
-  // n 給 1：只剩今天的字母（函式本身。用真玩具那一堂 T-198 起照舊 2 題、不疊加少一題，見 scripts/test-toy.ts 的 5b）
+  // n 給 1：只剩今天的字母（函式本身）
   assert.deepEqual(
     playQs('C', ['A', 'H'], pool, [], 'bubbles', rng(1), PLAY_N - 1).qs.map((q) => q.L),
     ['C'],
@@ -150,7 +149,6 @@ const days = (d: string, k: number) => {
   assert.ok(en('meet') < en('trace') && en('trace') < en('play') && en('play') < en('write'))
   const ma = (s: string) => (PARTS as readonly string[]).indexOf(s)
   assert.ok(ma('count') < ma('game') && ma('game') < ma('write'))
-  assert.ok(playCount(PLAY_N, true) >= 1, '用真玩具那一堂玩一玩也還有題目（考）')
   ok('描字（英文描大小寫、寫寫看；數學寫數字）一段都沒拿掉；教 → 練 → 考的順序不變，每堂都有考的題目')
 }
 

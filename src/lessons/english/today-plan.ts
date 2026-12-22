@@ -142,7 +142,7 @@ export function flipLetters(L: string, reviews: readonly string[], pool: readonl
   return [...base, ...shuf(fill, rnd)].slice(0, 3)
 }
 
-/** 一堂的玩一玩出幾題（T-197，T-193D：從 3 題改 2 題，太長先縮玩一玩、不縮描字）；用真玩具那一堂也是 2 題，不再疊加少一題（T-198，toy/plan.ts 的 playCount） */
+/** 一堂的玩一玩出幾題（T-197，T-193D：從 3 題改 2 題，太長先縮玩一玩、不縮描字） */
 export const PLAY_N = 2
 
 /**

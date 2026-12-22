@@ -57,8 +57,6 @@ import '../games/listen/lines'
 import '../games/seesaw/lines'
 // T-186 挖恐龍化石
 import '../games/fossil/lines'
-// T-194 去拿你的恐龍來（英文、數學課開場請他拿真的玩具）
-import '../lessons/toy/lines'
 
 export { def, defBridge, isBridge, line, hasLine, allLines, segments, plainText, type Speaker, type Line, type Segment } from './registry'
 

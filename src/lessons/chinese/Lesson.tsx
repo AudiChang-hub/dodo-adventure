@@ -23,7 +23,6 @@ import { PLAY_VARIETY, ZH_PLAYS, bookUsable, glyphSaves } from './play'
 import { pickVariety } from '../../lib/variety'
 import { getSettings } from '../../lib/settings'
 import { firstFinger } from '../../games/NotYet'
-import { ZH_TOY_TIP } from '../toy/coplay'
 import './chinese.css'
 import './zh-play.css'
 
@@ -87,8 +86,7 @@ function hintOf(s: Step | 'intro', talk: boolean, demo: boolean, hadOld: boolean
   // 加長版（T-150）：多了「先……然後……」和一個原因，念完聊一聊多一題
   if (s.part === 'old' && s.t.long) return '這次念長一點的版本，多了「先……然後……」：你念這一行，他點亮的圖就翻下一行（你也可以按下一行）'
   if (s.part === 'old') return '他聽過這篇了：你念這一行，他點亮的圖就翻下一行（你也可以按下一行）'
-  // T-194：念新的一篇時，可以讓他拿玩具把課文演出來（App 照舊不出聲）
-  return `${hadOld ? '新的一篇：' : ''}念到這行時，請他點亮起來的圖（點了圖會動、不出聲）。指著字一行一行念，念完一行按右下「下一行」。${ZH_TOY_TIP}`
+  return `${hadOld ? '新的一篇：' : ''}念到這行時，請他點亮起來的圖（點了圖會動、不出聲）。指著字一行一行念，念完一行按右下「下一行」。`
 }
 
 /**
