@@ -7,6 +7,7 @@ import { loadChecks, onChecks } from './lib/parent-check'
 import { loadWords, loadZhAudio } from './lib/words'
 import { loadReview } from './lib/review'
 import { loadAchievements } from './lib/achievements'
+import { loadPals } from './lib/pals-store'
 import { startSession } from './lib/session'
 import { installGuards } from './lib/lock'
 import { installFirstGesture } from './lib/boot'
@@ -38,6 +39,7 @@ const checksReady = (async () => {
   applyChecks(await loadChecks())
   onChecks(applyChecks)
   await loadAchievements()
+  await loadPals()
 })()
 Promise.all([loadSettings(), checksReady, loadWords(), loadZhAudio(), loadReview()])
   .then(async () => {

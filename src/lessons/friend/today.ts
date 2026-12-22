@@ -1,6 +1,7 @@
 // 今天的蛋（T-203）：讀或建立今天的那一顆、孵出來、往下一段、蓋印章。規則在 lib/friend-dex.ts（純函式）。
 import { today } from '../../lib/db'
 import { hatchFriend } from '../../lib/achievements'
+import { bornPal } from '../../lib/pals-store'
 import { EGG_FX, FAV_CATS } from '../../lib/sticker-pick'
 import { advance, eggFor, favFriend, friendWord, loadToday, saveToday, stamp, stkOf, type FriendToday, type Seg } from '../../lib/friend-dex'
 import { artOf } from '../../content/sticker-art'
@@ -40,6 +41,8 @@ export async function ensureToday(): Promise<FriendToday> {
 export async function hatch(t: FriendToday): Promise<FriendToday> {
   if (t.id) return t
   const m = hatchFriend(stkOf(t))
+  // 從寶寶開始養（T-206）
+  bornPal(m.id)
   const next = advance({ ...t, id: m.id }, 'en')
   await saveToday(next).catch(() => {})
   return next

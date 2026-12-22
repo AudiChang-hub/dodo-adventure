@@ -7,6 +7,7 @@ import { FIX_STEPS, artSticker, fixSticker, stickerFor, thingPic, type Pic, type
 import { ACH_COUNT } from '../content/lines-achieve'
 import type { Speaker } from '../content/registry'
 import { eggOptions, featureFor, recommend, type Stk } from './sticker-pick'
+import { palsForSync } from './pals-store'
 
 /**
  * 成就感強化：孩子看得見、會一直累積的進步（不是分數、不會被拿走）。
@@ -515,8 +516,8 @@ export const freshCount = () => [...album(), ...starBadges()].filter((s) => s.fr
 /** 今天（不含補發的）里程碑，由舊到新 */
 export const todayMilestones = (date = today()) => store.log.filter((m) => m.date === date && !m.backfill).sort((a, b) => a.ts - b.ts)
 
-/** 上傳雲端（sync.ts 的 meta/state）用：只放家長區需要的 */
-export const achieveForSync = () => ({ log: store.log.filter((m) => !m.backfill), fixes: store.fixes, card: localCard() })
+/** 上傳雲端（sync.ts 的 meta/state）用：只放家長區需要的。pals 是朋友的養成（T-206，lib/pals-store.ts），舊的欄位都不動 */
+export const achieveForSync = () => ({ log: store.log.filter((m) => !m.backfill), fixes: store.fixes, card: localCard(), pals: palsForSync() })
 
 /** 家長區：貼紙卡現在的進度 */
 export const localCard = (): CardProgress => ({ stars: store.card.stars, goal: CARD_GOAL, pending: store.picks.length })
