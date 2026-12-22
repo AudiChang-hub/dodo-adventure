@@ -454,6 +454,7 @@ function FossilView({ resting, onDone, onAgain }: { resting: boolean; onDone: ()
       if (!live.current) return
       setFlown((f) => [...f, k])
       await wait(ms(560))
+      if (!live.current) return
       fossilSfx.click()
     }
     await within(speech.current, 3000, undefined)
@@ -461,6 +462,7 @@ function FossilView({ resting, onDone, onAgain }: { resting: boolean; onDone: ()
     setPhase('show')
     setLookOf('skeleton')
     await wait(ms(300))
+    if (!live.current) return
     await within(talk('fs.who'), 4000, undefined)
     if (!live.current) return
     setLookOf('color')

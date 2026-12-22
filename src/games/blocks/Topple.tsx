@@ -262,6 +262,7 @@ export function ToppleStage({ geo, bricks, buildMs, onEnd }: { geo: FreeGeo; bri
         }
         setAct((a) => ({ ...a, mom: 'windup' }))
         await wait(350)
+        if (!ok()) return
         await within(say('bk.tp.hic'), 2000, undefined)
       } else {
         // 擺好姿勢、說話（Roar!、Ah… ah… ah-choo! …），說完一下子推

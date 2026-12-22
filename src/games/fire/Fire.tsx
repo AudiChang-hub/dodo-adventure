@@ -107,7 +107,8 @@ function FireView({ onAgain }: { onAgain: () => void }) {
   useEffect(() => () => recordRef.current(false), [])
 
   const leave = async () => {
-    if (phaseRef.current !== 'station' || !round) return
+    // 手還按著、另一隻手已經離開：在淡出的舊畫面放開、移動都不算（T-207，下面每個動作都一樣）
+    if (!live.current || phaseRef.current !== 'station' || !round) return
     idle.stop()
     setHand(null)
     setPhase('leave')
@@ -162,7 +163,7 @@ function FireView({ onAgain }: { onAgain: () => void }) {
     idle.start({ repeat: () => live.current && void say('fr.ladder'), hint: () => setHand({ x: 170, y: 300 }) }, { repeat: 9000, hint: 4000 })
   }
   const climb = async () => {
-    if (phaseRef.current !== 'ladder' || !round) return
+    if (!live.current || phaseRef.current !== 'ladder' || !round) return
     idle.stop()
     setHand(null)
     setPhase('save')
@@ -213,6 +214,7 @@ function FireView({ onAgain }: { onAgain: () => void }) {
     setAim(aimRef.current)
   }
   const press = (e: RPointerEvent<HTMLDivElement>) => {
+    if (!live.current) return
     if (phaseRef.current === 'rest') return setPoke((k) => k + 1)
     if (phaseRef.current !== 'spray' || !firstFinger(e)) return
     finger.current = e.pointerId
@@ -228,7 +230,7 @@ function FireView({ onAgain }: { onAgain: () => void }) {
     if (aimRef.current) wet(aimRef.current, WET_TAP)
   }
   const drag = (e: RPointerEvent<HTMLDivElement>) => {
-    if (finger.current !== e.pointerId || phaseRef.current !== 'spray') return
+    if (!live.current || finger.current !== e.pointerId || phaseRef.current !== 'spray') return
     idle.poke()
     water(e)
   }

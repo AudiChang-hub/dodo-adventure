@@ -1,10 +1,11 @@
 // 朋友會長大（T-206）的存檔：kv 的 pals、buddy、pals.grew，開機時載入到記憶體，畫面用 onPals 訂閱。規則在 lib/pals.ts。
 import { useSyncExternalStore } from 'react'
-import { getKV, setKV, today } from './db'
+import { getKV, setKV, today, updateKV } from './db'
 import { requestSync } from './sync'
 import { album } from './achievements'
 import { todayFriend } from './friend-dex'
 import { addTogether, grown, newborn, palOf, pickBuddy, type Buddy, type Corner, type Pal, type Pals, type Together } from './pals'
+import { mergePals } from './tab-merge'
 
 export const PALS_KEY = 'pals'
 export const BUDDY_KEY = 'buddy'
@@ -12,6 +13,9 @@ export const BUDDY_KEY = 'buddy'
 export const GREW_KEY = 'pals.grew'
 
 let pals: Pals = {}
+/** 上次跟平板上的存檔對齊時的那一份：比它多的，就是這個分頁自己改的（lib/tab-merge.ts） */
+let base: Pals = {}
+const isPals = (p: unknown): p is Pals => !!p && typeof p === 'object' && !Array.isArray(p)
 let buddy: Buddy | null = null
 let grew: string | null = null
 /** 今天孵的寶寶（friend.today 的那一位） */
@@ -38,7 +42,8 @@ export async function loadPals() {
     getKV<string | null>(GREW_KEY, null),
     todayFriend(),
   ])
-  pals = p && typeof p === 'object' && !Array.isArray(p) ? p : {}
+  pals = isPals(p) ? mergePals(base, pals, p) : {}
+  base = isPals(p) ? p : {}
   buddy = b && typeof b.id === 'string' && typeof b.date === 'string' ? b : null
   grew = typeof g === 'string' ? g : null
   baby = t?.id ? { date: t.date, id: t.id } : null
@@ -54,7 +59,17 @@ export const palsForSync = () => pals
 
 function put(key: string, p: Pal) {
   pals = { ...pals, [key]: p }
-  void setKV(PALS_KEY, pals)
+  // 另一個分頁剛寫的先合進來再存，誰的陪伴都不會被蓋掉（T-207）
+  let more = false
+  let saved = pals
+  void updateKV(PALS_KEY, (disk) => {
+    saved = isPals(disk) ? mergePals(base, pals, disk) : pals
+    more = saved !== pals
+    return (pals = saved)
+  }).then(() => {
+    base = saved
+    if (more) tell()
+  })
   requestSync()
   tell()
 }

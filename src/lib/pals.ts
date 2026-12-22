@@ -19,14 +19,14 @@ export const GROW_AT = [3, 11] as const
 /** 同一位朋友一天最多算幾次陪伴（家長第 1 題） */
 export const DAY_MAX = 3
 /** 每位朋友記住最近玩過的幾天 */
-const DAYS_KEEP = 60
+export const DAYS_KEEP = 60
 /** 遊戲玩到一半離開：待了這麼久就算一起玩過（毫秒） */
 export const STAY_MS = 10_000
 
 /** 陪伴做的事：認識的英文段、數字段；遊戲角、朋友卡的小遊戲；餵、洗、哄睡；恐龍動一動 */
 export type Together = 'en' | 'math' | 'play' | 'feed' | 'wash' | 'bed' | 'move'
 /** 一天只算一次的（照顧、上課）；玩可以算好幾次，一樣受 DAY_MAX 限制 */
-const ONCE: readonly Together[] = ['en', 'math', 'feed', 'wash', 'bed', 'move']
+export const ONCE: readonly Together[] = ['en', 'math', 'feed', 'wash', 'bed', 'move']
 
 export interface Corner {
   bed: number

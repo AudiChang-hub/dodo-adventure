@@ -1,4 +1,4 @@
-import { db, getKV, setKV, today, uid, type Attempt } from './db'
+import { db, getKV, setKV, today, uid, updateKV, type Attempt } from './db'
 import { level, plays } from './adaptive'
 import { requestSync } from './sync'
 import { rand } from './random'
@@ -8,6 +8,7 @@ import { ACH_COUNT } from '../content/lines-achieve'
 import type { Speaker } from '../content/registry'
 import { eggOptions, featureFor, recommend, type Stk } from './sticker-pick'
 import { palsForSync } from './pals-store'
+import { mergeAchieve } from './tab-merge'
 
 /**
  * 成就感強化：孩子看得見、會一直累積的進步（不是分數、不會被拿走）。
@@ -95,11 +96,27 @@ export function restoreStore(base: Store, saved: SavedStore, now = Date.now()): 
   return { store: { ...merged, v: 2, since: now, card: newCard(), picks: [] }, upgraded: true }
 }
 const newCard = (history: string[] = []): Card => ({ stars: 0, why: noWhy(), feature: featureFor(history) })
-let store: Store = { v: 2, log: [], best: {}, fixes: 0, seen: [], card: newCard(), picks: [], since: 0 }
+const emptyStore = (): Store => ({ v: 2, log: [], best: {}, fixes: 0, seen: [], card: newCard(), picks: [], since: 0 })
+let store: Store = emptyStore()
+/** 上次跟平板上的存檔對齊時的那一份：比它多的，就是這個分頁自己改的（lib/tab-merge.ts） */
+let base: Store = structuredClone(store)
 const subs = new Set<() => void>()
 
 function save() {
-  void setKV(KEY, store)
+  // 另一個分頁剛寫的先合進來再存：貼紙、朋友、點過的都只增不減（T-207）
+  let more = false
+  let saved = store
+  void updateKV(KEY, (disk) => {
+    const d = disk as SavedStore | undefined
+    const next = d?.v === 2 && Array.isArray(d.log) ? mergeAchieve(base, store, { ...emptyStore(), ...d } as Store) : store
+    more = next !== store
+    store = next
+    saved = structuredClone(next)
+    return next
+  }).then(() => {
+    base = saved
+    if (more) subs.forEach((f) => f())
+  })
   requestSync()
   subs.forEach((f) => f())
 }
@@ -123,6 +140,7 @@ export async function loadAchievements() {
   if (saved) {
     const r = restoreStore(store, saved)
     store = r.store
+    base = structuredClone(store)
     if (r.upgraded) await setKV(KEY, store)
     return
   }
@@ -140,6 +158,7 @@ export async function loadAchievements() {
   for (const n of FIX_STEPS) if (fixed >= n) store.log.push({ ...stamp(), kind: 'fixes', n, backfill: 1 })
   // 補發的都算「以前的貼紙」（這台裝置在貼紙功能出現前就學會的東西）；重置後的空資料庫什麼都不會補
   store.since = Date.now() + 1
+  base = structuredClone(store)
   await setKV(KEY, store)
 }
 
