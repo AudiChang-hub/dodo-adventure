@@ -115,7 +115,8 @@ function DriveRoundView({ onAgain }: { onAgain: () => void }) {
   useEffect(() => () => recordRef.current(false), [])
 
   const choose = (c: string) => {
-    if (phaseRef.current !== 'pick' || !round) return
+    // 手還按著、另一隻手已經離開：在淡出的舊畫面放開、移動都不算（T-207，下面每個動作都一樣）
+    if (!live.current || phaseRef.current !== 'pick' || !round) return
     carRef.current = c
     setCar(c)
     setPhase('draw')
@@ -145,6 +146,7 @@ function DriveRoundView({ onAgain }: { onAgain: () => void }) {
   }
   const locked = () => phaseRef.current !== 'draw' || atGarage(roadRef.current)
   const down = (e: RPointerEvent<HTMLDivElement>) => {
+    if (!live.current) return
     if (phaseRef.current === 'rest') return setPoke((k) => k + 1)
     if ((e.target as Element).closest('button') || !firstFinger(e) || locked()) return
     drawing.current = e.pointerId
@@ -161,7 +163,7 @@ function DriveRoundView({ onAgain }: { onAgain: () => void }) {
     put(addPoint(roadRef.current, stone ?? p))
   }
   const move = (e: RPointerEvent<HTMLDivElement>) => {
-    if (drawing.current !== e.pointerId || locked()) return
+    if (!live.current || drawing.current !== e.pointerId || locked()) return
     idle.poke()
     put(addPoint(roadRef.current, boardPoint(board.current, e)))
   }
@@ -170,12 +172,14 @@ function DriveRoundView({ onAgain }: { onAgain: () => void }) {
   }
 
   const addProp = (id: PropId) => {
+    if (!live.current) return
     idle.poke()
     const i = nextSlot.current++ % PROP_SLOTS.length
     setProps((ps) => ps.map((p, j) => (j === i ? id : p)))
     sfx.pop()
   }
   const redo = () => {
+    if (!live.current) return
     idle.poke()
     askedGo.current = false
     sfx.whoosh()
@@ -197,7 +201,7 @@ function DriveRoundView({ onAgain }: { onAgain: () => void }) {
   fullRef.current = full
 
   const start = () => {
-    if (phaseRef.current !== 'draw' || roadLength(roadRef.current) < MIN_ROAD || !round) return
+    if (!live.current || phaseRef.current !== 'draw' || roadLength(roadRef.current) < MIN_ROAD || !round) return
     idle.stop()
     setHand(null)
     setPhase('go')
