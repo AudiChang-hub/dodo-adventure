@@ -383,9 +383,12 @@ export const eggPick = (feature?: Stk): Stk[] => eggOptions(history(), feature)
 /**
  * 恐龍朋友圖鑑（T-203）：今天的蛋孵出來，朋友直接進圖鑑（跟收下的貼紙同一種紀錄，T-201 的格子照樣畫得出來）。
  * 不用待選的貼紙（picks）、不動貼紙卡：每天的蛋不看表現（lib/friend-dex.ts）。還沒點過，所以在圖鑑裡會輕輕發光。
+ * id 是蛋先取好的 key：已經在圖鑑裡就回那一筆，重做幾次都只有一位。
  */
-export function hatchFriend(stk: Stk): Milestone {
-  const m = stickerMilestone(stk, noWhy())
+export function hatchFriend(stk: Stk, id: string): Milestone {
+  const had = store.log.find((m) => m.id === id)
+  if (had) return had
+  const m = stickerMilestone(stk, noWhy(), { ...stamp(), id })
   store.log = [...store.log, m]
   save()
   return m

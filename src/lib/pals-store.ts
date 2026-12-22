@@ -59,9 +59,12 @@ function put(key: string, p: Pal) {
   tell()
 }
 
+/** 今天的寶寶是哪一位（孵出來、或日期換過之後找回那一天的） */
+export const noteBaby = (key: string) => void (baby = { date: today(), id: key })
+
 /** 今天的蛋孵出來：從寶寶開始（已經有紀錄的不動） */
 export function bornPal(key: string) {
-  baby = { date: today(), id: key }
+  noteBaby(key)
   if (!pals[key]) put(key, newborn())
 }
 /** 今天孵的寶寶（還沒孵是 null） */
@@ -80,11 +83,14 @@ export function together(key: string | null | undefined, k: Together, x?: string
   if (key) put(key, addTogether(getPal(key), today(), k, x))
 }
 
-/** 長大的動畫播完了 */
+/** 看到它長大了：記下來。同一位同一天只算一次，叫幾次都一樣 */
 export function markGrown(key: string) {
+  const p = getPal(key)
+  const next = grown(p, today())
+  if (next === p) return
   grew = today()
   void setKV(GREW_KEY, grew)
-  put(key, grown(getPal(key)))
+  put(key, next)
 }
 
 export const setAcc = (key: string, acc: string) => put(key, { ...getPal(key), acc })

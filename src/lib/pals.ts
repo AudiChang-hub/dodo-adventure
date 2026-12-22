@@ -18,6 +18,8 @@ export const STAGE_ZH = ['寶寶', '小朋友', '大朋友'] as const
 export const GROW_AT = [3, 11] as const
 /** 同一位朋友一天最多算幾次陪伴（家長第 1 題） */
 export const DAY_MAX = 3
+/** 每位朋友記住最近玩過的幾天 */
+const DAYS_KEEP = 60
 /** 遊戲玩到一半離開：待了這麼久就算一起玩過（毫秒） */
 export const STAY_MS = 10_000
 
@@ -37,6 +39,10 @@ export interface Pal {
   together: number
   /** 今天（d）算過幾次、做過哪些 */
   togetherDay?: { d: string; n: number; k: Together[] }
+  /** 每一天各算過幾次、做過哪些（最近玩過的 DAYS_KEEP 天）：平板日期調前調後，回到同一天接著算，不重新給 3 次 */
+  days?: Record<string, { n: number; k: Together[] }>
+  /** 哪幾天長大過（最多兩筆）：同一天不會再長一次，日期調來調去也一樣 */
+  grownOn?: string[]
   /** 已經播過長大動畫的階段：畫面上就是這個階段 */
   shownStage: Stage
   /** 大朋友的配件（content/pal-look.ts） */
@@ -65,32 +71,50 @@ export function palOf(all: Pals | null | undefined, key: string): Pal {
 /** 陪伴這麼多次該是哪個階段 */
 export const stageFor = (together: number): Stage => (together >= GROW_AT[1] ? 2 : together >= GROW_AT[0] ? 1 : 0)
 
-/** 算一次陪伴（純函式）：答對答錯都一樣。一天最多 DAY_MAX 次；上課、照顧同一種一天只算一次。last 不管有沒有算都會記 */
-export function addTogether(p: Pal, day: string, k: Together, x?: string): Pal {
-  const t = p.togetherDay?.d === day ? p.togetherDay : { d: day, n: 0, k: [] as Together[] }
-  const last = { d: day, k, ...(x ? { x } : {}) }
-  if (t.n >= DAY_MAX || (ONCE.includes(k) && t.k.includes(k))) return { ...p, last }
-  return { ...p, together: p.together + 1, togetherDay: { d: day, n: t.n + 1, k: t.k.includes(k) ? t.k : [...t.k, k] }, last }
+/** 這一天算過的陪伴（還沒有就是 0 次） */
+function dayOf(p: Pal, day: string): { d: string; n: number; k: Together[] } {
+  if (p.togetherDay?.d === day) return p.togetherDay
+  const x = p.days?.[day]
+  return x && Array.isArray(x.k) ? { d: day, n: num(x.n, 0), k: x.k } : { d: day, n: 0, k: [] }
 }
 
-/** 今天以前就滿了、還沒播長大的：睡一覺才看到（今天的陪伴不算，家長第 2 題甲） */
+/** 算一次陪伴（純函式）：答對答錯都一樣。一天最多 DAY_MAX 次；上課、照顧同一種一天只算一次。last 不管有沒有算都會記 */
+export function addTogether(p: Pal, day: string, k: Together, x?: string): Pal {
+  const t = dayOf(p, day)
+  const last = { d: day, k, ...(x ? { x } : {}) }
+  if (t.n >= DAY_MAX || (ONCE.includes(k) && t.k.includes(k))) return { ...p, last }
+  const now = { n: t.n + 1, k: t.k.includes(k) ? t.k : [...t.k, k] }
+  // 今天的放最後面：超過 DAYS_KEEP 天就丟掉最久沒玩的那一天
+  const old = Object.entries({ ...p.days, ...(p.togetherDay ? { [p.togetherDay.d]: { n: p.togetherDay.n, k: p.togetherDay.k } } : {}) }).filter(([d]) => d !== day)
+  return { ...p, together: p.together + 1, togetherDay: { d: day, ...now }, days: Object.fromEntries([...old.slice(-(DAYS_KEEP - 1)), [day, now]]), last }
+}
+
+/**
+ * 今天以前就滿了、還沒播長大的：睡一覺才看到（今天的陪伴不算，家長第 2 題甲）。
+ * 只扣「今天」這一天：平板日期曾經跑到未來、再改回來的，那幾次照算，不用等到那個未來的日期。
+ */
 export function readyToGrow(p: Pal, day: string): boolean {
   if (p.shownStage >= 2) return false
-  const before = p.together - (p.togetherDay && p.togetherDay.d >= day ? p.togetherDay.n : 0)
+  const before = p.together - dayOf(p, day).n
   return stageFor(before) > p.shownStage
 }
 
 /** 今天打開要播哪一位長大：一天最多一位，其他的排到下一天。先是上次的夥伴，再來是陪伴最多的 */
 export function whoGrows(all: Pals, keys: readonly string[], day: string, grewDay: string | null, buddy?: string): string | null {
-  if (grewDay && grewDay >= day) return null
+  // 今天已經有人長大過了（看每位朋友自己記的日子：日期調走再調回來也算）；未來的日期不算，不會卡到那一天
+  if (grewDay === day || Object.values(all).some((p) => hasGrown(p, day))) return null
   const ready = keys.filter((k) => all[k] && readyToGrow(palOf(all, k), day))
   if (!ready.length) return null
   if (buddy && ready.includes(buddy)) return buddy
   return [...ready].sort((a, b) => palOf(all, b).together - palOf(all, a).together)[0]
 }
 
-/** 長大一階（一次只長一階） */
-export const grown = (p: Pal): Pal => ({ ...p, shownStage: Math.min(2, p.shownStage + 1) as Stage })
+const hasGrown = (p: Pal | undefined, day: string) => Array.isArray(p?.grownOn) && p.grownOn.includes(day)
+/** 長大一階（一次只長一階）。給了日子：同一天已經長過就原封不動 */
+export function grown(p: Pal, day?: string): Pal {
+  if (p.shownStage >= 2 || (day && hasGrown(p, day))) return p
+  return { ...p, shownStage: (p.shownStage + 1) as Stage, ...(day ? { grownOn: [...(Array.isArray(p.grownOn) ? p.grownOn : []), day] } : {}) }
+}
 
 // ── 今天的夥伴 ───────────────────────────────────────────────
 export interface Buddy {

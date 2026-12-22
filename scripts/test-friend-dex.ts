@@ -9,7 +9,7 @@
 // - 台詞：全部有登記、一句 ≤ 6 個字、不出現集滿、還差、明天見不到這類話。
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync } from 'node:fs'
-import { ASK_KEY, FRIEND_GATE, REVIEW_GAPS, SEGS, STAMP_KEY, TODAY_KEY, addStamp, advance, eggFor, favFriend, friendWord, metToday, reviewDue, stampOf, type FriendToday, type Stamps } from '../src/lib/friend-dex'
+import { ASK_KEY, DAYS_KEY, FRIEND_GATE, REVIEW_GAPS, SEGS, STAMP_KEY, TODAY_KEY, addStamp, advance, eggFor, favFriend, friendWord, metToday, reviewDue, stampOf, type FriendToday, type Stamps } from '../src/lib/friend-dex'
 import { playGate } from '../src/lib/play-gate'
 import { DEFAULTS, migrateSettings } from '../src/lib/settings'
 import { FAV_CATS } from '../src/lib/sticker-pick'
@@ -84,6 +84,19 @@ t('換一天就是新的一顆：昨天沒孵的不留、不累積（一天一�
   assert.equal(e.art, 'bus')
   assert.equal(e.seg, 'egg')
   assert.equal(e.id, undefined)
+})
+t('平板日期調走再調回來：拿回那一天的同一顆（孵過的還是同一位）；沒去過的日子照樣有蛋，不會卡住', () => {
+  const make = () => ({ art: 'bus', seed: 2, L: 'B', word: 'bus' })
+  const mine = egg({ id: 'm1', seg: 'math' })
+  const y = egg({ date: '2026-12-21', id: 'm0', seg: 'done' })
+  const days = { [D]: mine, '2026-12-21': y }
+  assert.equal(eggFor(y, D, make, days), mine)
+  assert.equal(eggFor(mine, '2026-12-21', make, days), y)
+  // 曾經跑到未來：今天照樣有蛋
+  assert.equal(eggFor(egg({ date: '2027-12-01', id: 'mf', seg: 'done' }), '2026-12-23', make, days).seg, 'egg')
+  // 壞掉的紀錄不用
+  assert.equal(eggFor(null, D, make, { [D]: { date: D } as FriendToday }).art, 'bus')
+  assert.equal(DAYS_KEY, 'friend.days')
 })
 t('認識的段落只往前走（同一天回來不重新上、不重新蓋）', () => {
   assert.deepEqual(SEGS, ['egg', 'en', 'math', 'stamp', 'done'])

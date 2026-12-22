@@ -12,6 +12,7 @@ import { getPal, markGrown, setAcc } from '../../lib/pals-store'
 import { ACCS, type AccId } from '../../content/pal-look'
 import type { Stage } from '../../lib/pals'
 import { saveGrowPhoto } from './photo'
+import { useLive } from '../../games/logic/kit'
 import './pals-screens.css'
 
 /** 招呼說完，他沒點的話多久自己長大（不用會操作才看得到） */
@@ -30,7 +31,9 @@ export function GrowUp({ k, onDone }: { k: string; onDone: () => void }) {
   const [acc, pickAcc] = useState<string | null>(null)
   const tap = useTaps()
   const still = useReducedMotion()
-  const live = useRef(true)
+  const live = useLive()
+  /** 已經長大了：點一下和時間到自己長大只算一次（計時裡拿到的是第一次畫面的 big，不能靠它） */
+  const grew = useRef(false)
   const auto = useRef(0)
   const doneRef = useRef(false)
 
@@ -42,7 +45,8 @@ export function GrowUp({ k, onDone }: { k: string; onDone: () => void }) {
   }
   const grow = () => {
     clearTimeout(auto.current)
-    if (big || !s) return
+    if (grew.current || !s) return
+    grew.current = true
     setBig(true)
     // 先存：看到一半離開，下次就是長大的樣子，不會再播一次
     markGrown(k)
@@ -55,17 +59,16 @@ export function GrowUp({ k, onDone }: { k: string; onDone: () => void }) {
   }
 
   useEffect(() => {
-    live.current = true
     if (!s) return finish()
     const hello = () => {
       if (!live.current) return
       void say('pal.grow.hi').then(() => {
-        if (live.current) auto.current = window.setTimeout(grow, AUTO_MS)
+        // 招呼被他點下去的話打斷也會走到這裡：已經長大了就不用再等
+        if (live.current && !grew.current) auto.current = window.setTimeout(grow, AUTO_MS)
       })
     }
     const off = audioReady() ? (hello(), undefined) : onUnlock(hello)
     return () => {
-      live.current = false
       clearTimeout(auto.current)
       off?.()
       // 沒點箭頭就離開（家長區）：照片照存

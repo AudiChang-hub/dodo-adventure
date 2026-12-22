@@ -50,6 +50,45 @@ t('睡一覺才長大：當天滿了不長，隔天才看到；一次只長一�
   assert.equal(grown(grown(g)).shownStage, 2)
 })
 
+t('平板日期調前調後：回到同一天接著算，不會重新給 3 次；中間那天照樣各算各的', () => {
+  let p = many(newborn(), D(5), ['en', 'play', 'play', 'play'])
+  p = many(p, D(4), ['en', 'feed'])
+  assert.equal(p.together, 5)
+  for (const d of [5, 4, 5, 4]) p = many(p, D(d), ['en', 'feed', 'play', 'play', 'play'])
+  assert.equal(p.together, 6)
+  assert.deepEqual([p.days![D(4)].n, p.days![D(5)].n], [3, 3])
+  // 只有 togetherDay 的舊資料：那一天的次數也接得上
+  const old: Pal = { together: 3, shownStage: 0, togetherDay: { d: D(5), n: 3, k: ['play'] } }
+  assert.equal(many(many(old, D(4), ['play']), D(5), ['play']).together, 4)
+  // 壞掉的 days 不會整筆不見
+  assert.equal(addTogether({ ...old, days: { [D(9)]: 7 } as unknown as Pal['days'] }, D(9), 'play').together, 4)
+})
+
+t('每位朋友記最近玩過的 60 天，不會一直變大', () => {
+  let p = newborn()
+  for (let i = 0; i < 200; i++) p = addTogether(p, new Date(Date.UTC(2026, 0, 1 + i)).toISOString().slice(0, 10), 'play')
+  assert.equal(p.together, 200)
+  assert.equal(Object.keys(p.days!).length, 60)
+})
+
+t('長大：同一位同一天叫幾次都只長一階；日期調走再調回來，那一天也不會再長一位', () => {
+  const g = grown({ together: 50, shownStage: 0 }, D(5))
+  assert.equal(g.shownStage, 1)
+  assert.equal(grown(g, D(5)), g)
+  assert.equal(grown(g, D(6)).shownStage, 2)
+  const all: Pals = { a: { ...g, together: 3 }, b: { together: 12, shownStage: 1 } }
+  // 5 號長過 a，調到 6 號長過別人，再調回 5 號：5 號已經長過了
+  assert.equal(whoGrows(all, ['a', 'b'], D(5), D(6)), null)
+  assert.equal(whoGrows(all, ['a', 'b'], D(7), D(6)), 'b')
+})
+
+t('平板日期曾經跑到未來再改回來：長大、陪伴照常，不用等到那一天', () => {
+  const p: Pal = { together: 3, shownStage: 0, togetherDay: { d: '2027-12-01', n: 1, k: ['play'] } }
+  assert.equal(readyToGrow(p, D(5)), true)
+  assert.equal(whoGrows({ a: p }, ['a'], D(5), '2027-12-01'), 'a')
+  assert.equal(addTogether(p, D(5), 'play').together, 4)
+})
+
 t('不會退步、不會過期：隔很久沒玩，次數和階段都不變', () => {
   const p = grown(many(newborn(), D(1), ['en', 'math', 'play']))
   assert.equal(palOf({ a: p }, 'a').together, 3)

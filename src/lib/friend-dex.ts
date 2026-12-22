@@ -12,7 +12,7 @@
 // 這個檔的上半部是純函式（scripts/test-friend-dex.ts 測），下半部讀寫 kv。
 import { CAT_SEED, STICKER_ART, type ArtCat } from '../content/sticker-art'
 import { FAV_CATS, type Stk } from './sticker-pick'
-import { getKV, setKV, today } from './db'
+import { db, getKV, setKV, today } from './db'
 import type { LessonRun } from './readiness'
 
 // ── 純函式 ──────────────────────────────────────────────────
@@ -31,6 +31,8 @@ export interface FriendToday {
   L: string
   /** 朋友就是這個代表字（英文段的單字只念這一個） */
   word: string
+  /** 蛋一做好就先取好孵出來的那一筆 key：孵到一半 App 被關掉，再孵一次還是同一位 */
+  hid?: string
   /** 孵出來後圖鑑裡那一筆的 key（achievements 的 milestone id） */
   id?: string
   seg: Seg
@@ -93,9 +95,15 @@ export function favFriend(rnd: () => number = Math.random): string {
   return favs[favs.length - 1].id
 }
 
-/** 今天的蛋（純函式）：還是今天的就照舊；換了一天就換一顆新的（昨天沒孵的不留） */
-export function eggFor(saved: FriendToday | null, day: string, make: () => Omit<FriendToday, 'date' | 'seg'>): FriendToday {
-  if (saved && saved.date === day && SEGS.includes(saved.seg)) return saved
+/** 每一天的蛋（日期 → 那一天的蛋） */
+export type EggDays = Record<string, FriendToday>
+
+/**
+ * 今天的蛋（純函式）：還是今天的就照舊；換了一天就換一顆新的（昨天沒孵的不留）。
+ * days：以前每一天的蛋。平板日期調走再調回來，拿回那一天的同一顆，不會多孵一位；沒去過的日子照樣有蛋，不會卡住。
+ */
+export function eggFor(saved: FriendToday | null, day: string, make: () => Omit<FriendToday, 'date' | 'seg'>, days: EggDays = {}): FriendToday {
+  for (const t of [saved, days[day]]) if (t && t.date === day && SEGS.includes(t.seg)) return t
   return { ...make(), date: day, seg: 'egg' }
 }
 
@@ -131,12 +139,23 @@ export function reviewDue(stamp: Stamp, first: string, day: string, asks: number
 // ── kv ──────────────────────────────────────────────────────
 
 export const TODAY_KEY = 'friend.today'
+/** 每一天的蛋（平板日期調來調去時找回那一天的） */
+export const DAYS_KEY = 'friend.days'
 export const STAMP_KEY = 'friend.stamps'
 /** 舊朋友出來問過幾次複習（id → 次數） */
 export const ASK_KEY = 'friend.asks'
 
 export const loadToday = () => getKV<FriendToday | null>(TODAY_KEY, null).catch(() => null)
-export const saveToday = (t: FriendToday) => setKV(TODAY_KEY, t)
+export const loadDays = () =>
+  getKV<EggDays>(DAYS_KEY, {})
+    .then((x) => (x && typeof x === 'object' ? x : {}))
+    .catch(() => ({}) as EggDays)
+/** 存今天的蛋，那一天的紀錄一起存（一次寫完：不會只存到一半） */
+export const saveToday = (t: FriendToday) =>
+  db.transaction('rw', db.kv, async () => {
+    await setKV(DAYS_KEY, { ...(await getKV<EggDays>(DAYS_KEY, {})), [t.date]: t })
+    await setKV(TODAY_KEY, t)
+  })
 export const loadStamps = () => getKV<Stamps>(STAMP_KEY, {}).catch(() => ({}) as Stamps)
 
 /** 蓋印章（存回 kv）。同步：kv 跟著現有的同步走（lib/sync），不改 Firestore 的結構 */
