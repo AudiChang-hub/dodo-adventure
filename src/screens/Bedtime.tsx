@@ -3,15 +3,18 @@ import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { Dino } from '../art/Dino'
 import { GatePanel, ParentCorner } from '../ui/ParentGate'
 import { overlay, overlayPanel } from '../ui/motion'
-import { go } from '../lib/nav'
+import { go, useBack } from '../lib/nav'
 import { say, sfx } from '../lib/audio'
-import { grantExtra } from '../lib/session'
+import { grantExtra, isTimeUp } from '../lib/session'
 import { album, friendByKey, type OwnedSticker } from '../lib/achievements'
 import { today } from '../lib/db'
 import { logExplore } from '../lib/explore'
 import { catOfArt, palSeed, personaOf } from '../lib/pals'
 import { babyToday, currentBuddy, getPal, together } from '../lib/pals-store'
 import { firstFinger } from '../games/NotYet'
+import { useLive } from '../games/logic/kit'
+import { HomeIcon } from '../games/Shell'
+import { BackButton } from '../ui/Back'
 import { PalSticker } from '../ui/PalSticker'
 import { palHex, QuiltArt, safeCorner, SleepSpot } from './friends/Corner'
 import './friends/pals-screens.css'
@@ -45,6 +48,7 @@ function sleepersOf(): OwnedSticker[] {
 /**
  * 晚安（一天一次，T-206 養成設計 1-4）：每日時間到、或他在首頁點月亮、朋友卡點枕頭。家長按住右上角 3 秒可以延長。
  * 關燈 → 手指移動手電筒找到今天的夥伴和寶寶 → 拖被子蓋好（點一下也行）→ Night night, friends! → 停在大家睡著的樣子，不接下一件事。
+ * 今天的時間還沒用完（他自己點月亮、枕頭進來的）：左上角有房子，隨時一步回首頁，Android 返回也一樣；時間真的用完才停在這裡，由家長延長。
  * 約 1 分鐘；沒有對錯，不做也沒關係（畫面就停在暗暗的房間）。大朋友睡自己的床邊小角落，小朋友睡大床墊，寶寶睡小籃子。
  */
 export function Bedtime() {
@@ -62,7 +66,7 @@ export function Bedtime() {
   const grab = useRef<{ k: string; id: number; x: number; y: number } | null>(null)
   const started = useRef(performance.now())
   const moved = useRef(performance.now())
-  const live = useRef(true)
+  const live = useLive()
   const still = useReducedMotion()
   const looks = useMemo(
     () =>
@@ -75,13 +79,20 @@ export function Bedtime() {
   )
 
   useEffect(() => {
-    live.current = true
     void say('bedtime', ...(phase === 'find' ? ['pal.bed.hi'] : []))
-    return () => {
-      live.current = false
-    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
+  // 今天的時間用完了沒：用完才沒有回首頁的房子。平板放著過了一夜再打開，是新的一天就又有了
+  const [up, setUp] = useState(isTimeUp)
+  useEffect(() => {
+    const vis = () => document.visibilityState === 'visible' && setUp(isTimeUp())
+    document.addEventListener('visibilitychange', vis)
+    return () => document.removeEventListener('visibilitychange', vis)
+  }, [])
+  useBack(() => {
+    if (isTimeUp()) return false
+    go({ name: 'home' }, { back: true })
+  })
   // 很久沒動：光圈變大
   useEffect(() => {
     if (phase !== 'find') return
@@ -147,6 +158,7 @@ export function Bedtime() {
       ref={root}
       data-phase={phase}
       data-found={found.length}
+      data-time={up ? 'up' : 'left'}
       onPointerDown={shine}
       onPointerMove={shine}
     >
@@ -237,8 +249,15 @@ export function Bedtime() {
           z
         </motion.span>
       ))}
+      {!up && !gate && !menu && (
+        <div className="bed-home">
+          <BackButton label="回首頁">
+            <HomeIcon />
+          </BackButton>
+        </div>
+      )}
       {!gate && !menu && <ParentCorner onOpen={() => setGate(true)} color="rgba(243,238,228,0.5)" />}
-      <div className="note">家長：按住右上角 3 秒可以延長時間</div>
+      <div className="note">{up ? '家長：按住右上角 3 秒可以延長時間' : '還有時間：點左上角的房子回首頁'}</div>
       {/* 閘門 → 延長時間的選單：同一層遮罩，只換面板（遮罩不會淡出又淡入） */}
       <AnimatePresence>
         {(gate || menu) && (
@@ -246,7 +265,7 @@ export function Bedtime() {
             {gate ? (
               <GatePanel
                 key="q"
-                title="延長遊戲時間"
+                title={up ? '延長遊戲時間' : '家長'}
                 onCancel={() => setGate(false)}
                 onPass={() => {
                   setGate(false)
@@ -256,9 +275,14 @@ export function Bedtime() {
             ) : (
               <motion.div key="menu" className="gate" variants={overlayPanel} initial="initial" animate="enter">
                 <h2>要怎麼做呢？</h2>
-                <p>今天的時間已經用完了</p>
+                <p>{up ? '今天的時間已經用完了' : '今天的時間還沒用完，孩子點左上角的房子就能回去'}</p>
                 <div className="row stack">
-                  {[10, 20].map((m) => (
+                  {!up && (
+                    <button className="primary" onClick={() => go({ name: 'home' })}>
+                      回首頁
+                    </button>
+                  )}
+                  {(up ? [10, 20] : []).map((m) => (
                     <button
                       key={m}
                       className="primary"

@@ -104,6 +104,17 @@
 .bedtime .gate-backdrop {
   z-index: 4;
 }
+/* 還有時間的時候才有：回首頁的房子（位置跟別的畫面一樣）。晚上用暗一點的底，不刺眼 */
+.bed-home {
+  position: absolute;
+  left: 26px;
+  top: 18px;
+  z-index: 4;
+}
+.bed-home .back-btn {
+  background: #c9c6d3;
+  box-shadow: 0 4px 0 #8b8aa3;
+}
 @media (max-width: 760px) {
   .bed-row {
     left: 10px;

@@ -7,7 +7,7 @@ import { PalSticker } from '../../ui/PalSticker'
 import { Emoji } from '../../art/Emoji'
 import { ANSWER_TAP, useTaps } from '../../ui/tap'
 import { go, type FriendGame } from '../../lib/nav'
-import { say, sfx, stopSpeech } from '../../lib/audio'
+import { say, sfx } from '../../lib/audio'
 import { getKV, today } from '../../lib/db'
 import { friendByKey, friendDates } from '../../lib/achievements'
 import { ASK_KEY, loadStamps, reviewDue, stampOf, todayFriend, type FriendToday, type Stamp } from '../../lib/friend-dex'
@@ -18,6 +18,8 @@ import { ACCS } from '../../content/pal-look'
 import { Mimic, wobbly, type Act } from './Mimic'
 import { BedArt, safeCorner } from './Corner'
 import { friendStage4 } from '../../lessons/friend/stage4'
+import { sleepTap } from './sleep-tap'
+import { useLive } from '../../games/logic/kit'
 import '../../games/coplay.css'
 import './friends.css'
 
@@ -38,18 +40,18 @@ export function FriendCard({ k }: { k: string }) {
   const [mine, setMine] = useState<FriendToday | null>(null)
   const [act, setAct] = useState<Act | null>(null)
   const [pillow, setPillow] = useState(0)
-  const pillowAt = useRef(0)
+  const nap = useRef(sleepTap())
   const joinedAt = useRef(-Infinity)
   const tap = useTaps()
   usePals()
-  const live = useRef(true)
+  const live = useLive()
 
   useEffect(() => {
-    live.current = true
+    let on = true
     void (async () => {
       const d = today()
       const [all, s4, t, asks] = await Promise.all([loadStamps(), friendStage4(), todayFriend(), getKV<Record<string, number>>(ASK_KEY, {}).catch(() => ({}) as Record<string, number>)])
-      if (!live.current) return
+      if (!on || !live.current) return
       const st = stampOf(all, k)
       setStamp(st)
       setGames(cardGames(k, d, s4.zh))
@@ -58,9 +60,10 @@ export function FriendCard({ k }: { k: string }) {
     })()
     void say('fd.card.hi')
     return () => {
-      live.current = false
-      stopSpeech()
+      // 停語音由 App 換畫面時統一做：這裡是舊畫面淡出完才跑，再停一次會切掉新畫面的第一句
+      on = false
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [k])
 
   if (!s)
@@ -90,15 +93,15 @@ export function FriendCard({ k }: { k: string }) {
     setAcc(k, ACCS[(i + 1) % ACCS.length])
     sfx.chime(4)
   }
-  /** 哄睡：跟月亮一樣點兩下才去（不小心點到不會直接睡） */
+  /** 哄睡：跟月亮一樣點兩下才去；連點不算（./sleep-tap.ts） */
   const sleep = () => {
-    const now = performance.now()
-    if (now - joinedAt.current < JOIN_ARM_MS) return
-    if (pillow && now - pillowAt.current < PILLOW_MS) {
+    if (performance.now() - joinedAt.current < JOIN_ARM_MS) return
+    const hit = nap.current()
+    if (hit === 'wait') return
+    if (hit === 'go') {
       sfx.pop()
       return go({ name: 'bedtime' })
     }
-    pillowAt.current = now
     setPillow((n) => n + 1)
     sfx.tap()
     void say('pal.sleep.ask')
@@ -238,8 +241,6 @@ export function FriendCard({ k }: { k: string }) {
   )
 }
 
-/** 枕頭點了一次，多久內再點才去睡 */
-const PILLOW_MS = 8000
 /** 點了小背包，飯碗就冒在手指正下方：停一下才收點擊，同一下、連點不會被帶走 */
 const JOIN_ARM_MS = 800
 

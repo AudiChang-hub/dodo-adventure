@@ -165,7 +165,8 @@ try {
     const { ctx, page, errors } = await open(browser, TAB, baseKv(14))
     await page.waitForSelector('.fh-door.is-moon')
     await tapSel(page, '.fh-door.is-moon')
-    await wait(500)
+    // 停 0.8 秒以上才算再點一次（連點不算，看 check-dex-guard.mjs）
+    await wait(1000)
     check('點一下月亮不會直接睡', (await route(page)).name === 'home')
     await tapSel(page, '.fh-door.is-moon')
     await wait(1200)

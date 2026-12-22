@@ -131,7 +131,8 @@ const card = async () => {
   check('換配件', (await getKv(page, 'pals'))?.[OLD]?.acc === 'ribbon')
   // 枕頭一下不睡、兩下才睡
   await tapSel(page, '[data-care-btn="sleep"]')
-  await wait(500)
+  // 停 0.8 秒以上才算再點一次（連點不算，看 check-dex-guard.mjs）
+  await wait(1000)
   check('枕頭點一下不會直接睡', (await route(page)).name === 'friend-card')
   await tapSel(page, '[data-care-btn="sleep"]')
   await wait(1200)

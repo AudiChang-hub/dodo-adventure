@@ -16,10 +16,12 @@ import { album, friendByKey } from '../../lib/achievements'
 import { today } from '../../lib/db'
 import { whoGrows, yesterdayPal } from '../../lib/pals'
 import { allPals, currentBuddy, grewDay, savedBuddy, usePals } from '../../lib/pals-store'
+import { useLive } from '../../games/logic/kit'
 import { hasLine } from '../../content/registry'
 import { FriendEgg } from './FriendEgg'
 import { FriendGrid } from './FriendGrid'
 import { GrowUp } from './GrowUp'
+import { sleepTap } from './sleep-tap'
 import './friends.css'
 
 /** 蛋敲幾下開（跟貼紙蛋一樣三下） */
@@ -29,8 +31,6 @@ const EGG_TAPS = 3
  * 敲開的那一下、敲完還在連敲的都不算點朋友，他先看到新朋友，停下來再點才開始認識。
  */
 const BORN_ARM_MS = 800
-/** 點了月亮，多久內再點一次才去睡覺（不小心點到不會直接睡） */
-const MOON_CONFIRM_MS = 8000
 
 let greeted = false
 
@@ -42,7 +42,7 @@ let greeted = false
  *   蛋不看表現、不累積、沒有空格和「還差幾個」（規劃第四節界線）。
  * - 遊戲角（遊戲、畫畫）兩扇小窗：認識完今天的新朋友才開（家長 2026-12-22 第 3 題甲，lib/play-gate.ts）；
  *   鎖住時點了說 Let's meet our new friend first!、今天的朋友亮一下，不晃、不打叉。
- * - 月亮：他說要睡了，點兩下去睡覺畫面（一天一次的晚安，第 4 題；時間到的晚安照舊由 lib/session 處理）。
+ * - 月亮：他說要睡了，點一下、停一下再點，去睡覺畫面，隨時能按房子回來（一天一次的晚安，第 4 題；時間到的晚安照舊由 lib/session 處理）。
  * - 朋友會長大（T-206）：睡一覺滿了的，隔天第一次打開先看它長大（GrowUp）再進首頁；月亮旁邊是今天的夥伴，點了進它的朋友卡（照顧在那裡）；
  *   昨天一起玩過的朋友會說一句昨天的事。
  * 這是唯一的首頁：舊的三扇課門首頁 2026-12-22 拿掉（家長決定一次上線，不做切回的開關）。
@@ -97,18 +97,17 @@ function Home({ day }: { day: string }) {
   // 說昨天的事時他換了夥伴：馬上坐上新的
   const picked = savedBuddy()?.id
   useEffect(() => setRecall(null), [picked])
-  const moonAt = useRef(0)
+  const nap = useRef(sleepTap())
   const tap = useTaps()
   const still = useReducedMotion()
-  const live = useRef(true)
+  // 離開首頁的那一刻就停（畫面還在淡出的時候，被打斷的招呼不能再往下說）
+  const live = useLive()
   const opened = useRef(false)
 
   useEffect(() => {
-    live.current = true
     void ensureToday().then((x) => live.current && setT(x))
     void loadStamps().then((s) => live.current && setStamps(s))
     return () => {
-      live.current = false
       clearTimeout(armAt.current)
     }
   }, [])
@@ -191,12 +190,12 @@ function Home({ day }: { day: string }) {
   }
 
   const sleep = () => {
-    const now = performance.now()
-    if (moon && now - moonAt.current < MOON_CONFIRM_MS) {
+    const hit = nap.current()
+    if (hit === 'wait') return
+    if (hit === 'go') {
       sfx.pop()
       return go({ name: 'bedtime' })
     }
-    moonAt.current = now
     setMoon((m) => m + 1)
     sfx.tap()
     void say('fd.sleep.ask')
