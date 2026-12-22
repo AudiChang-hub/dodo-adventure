@@ -25,6 +25,7 @@
   border-radius: 28px;
   box-shadow: 0 0 0 3px var(--paper-edge);
   z-index: 6;
+  overflow: hidden;
   cursor: pointer;
   touch-action: manipulation;
 }
@@ -176,5 +177,38 @@
   }
   .fm-coplay {
     display: none;
+  }
+}
+
+/* 寶寶跟著描（T-206）：描完的字右邊一張小紙，不壓右下角的「下一步」 */
+.bt {
+  position: absolute;
+  right: 0;
+  top: 0;
+  width: 156px;
+  pointer-events: none;
+}
+.bt-paper {
+  display: block;
+  width: 100%;
+  border-radius: 26px;
+  background: var(--card);
+  box-shadow: 0 0 0 4px var(--paper-edge);
+}
+.bt-baby {
+  position: absolute;
+  left: -74px;
+  bottom: -14px;
+  width: 104px;
+  height: 104px;
+}
+@media (max-width: 760px) {
+  .bt {
+    width: 96px;
+  }
+  .bt-baby {
+    width: 70px;
+    height: 70px;
+    bottom: -34px;
   }
 }

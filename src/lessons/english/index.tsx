@@ -1,3 +1,4 @@
+import { BabyTrace } from '../friend/BabyTrace'
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { AnimatePresence, motion } from 'motion/react'
@@ -214,6 +215,8 @@ export function EnglishLesson({ onDone, friend }: LessonProps) {
     setBye(true)
     onDone()
   }
+  /** 描字描完了（等下一步）：寶寶跟著描 */
+  const [traced, setTraced] = useState(false)
   const live = useRef(true)
   /** 描字、寫寫看共用的重描次數（T-122 整堂最多一次；T-125 起 0 次：沒描好就由筆帶著描完） */
   const retry = useRef<RetryBudget>({ left: LESSON_RETRIES })
@@ -488,11 +491,13 @@ export function EnglishLesson({ onDone, friend }: LessonProps) {
               exit={{ opacity: 0, transition: { duration: 0.3 } }}
             >
               {stage === 'meet' && <Meet letter={letter} review={plan!.review} repeat={plan!.repeat} preview={t?.preview} onDone={() => void next('trace')} />}
-              {stage === 'trace' && <Trace letter={letter} from={traceFrom} retry={retry.current} onRound={(i) => i > 0 && void markStage(plan!, 'trace', i)} onDone={() => void next('words')} />}
+              {stage === 'trace' && <Trace letter={letter} from={traceFrom} retry={retry.current} onRound={(i) => i > 0 && void markStage(plan!, 'trace', i)} onDone={() => (setTraced(true), void next('words'))} />}
+              {/* 認識新朋友：他描完了，寶寶在旁邊歪歪地跟著描一次（T-206） */}
+              {stage === 'trace' && friend && traced && <BabyTrace strokes={letter.upper} />}
               {stage === 'words' && <Words letter={letter} only={friend ? (friend.word ?? letter.words[0].w) : undefined} onLit={setWordAt} onDone={() => void next('play')} />}
               {stage === 'play' && t && look === 'flip' && !flipped && <FlipMatch letters={t.cards} onDone={() => live.current && setFlipped(true)} />}
               {stage === 'play' && t && (look !== 'flip' || flipped) && (
-                <Quiz qs={qs} look={look} from={quizAt.from} answers={quizAt.answers} replay={quizAt.replay} lastStop={false} onProgress={progress} onDone={playDone} />
+                <Quiz qs={qs} look={look} from={quizAt.from} answers={quizAt.answers} replay={quizAt.replay} lastStop={false} opener={friend ? `pal.help.${letter.L}` : undefined} onProgress={progress} onDone={playDone} />
               )}
               {stage === 'make' && t && plan && (t.make === 'frame' && t.frame ? <Frame target={letter.L} letters={t.frame} onDone={makeDone} /> : <LetterMaze target={letter.L} others={t.mazeOthers} level={plan.mz ?? 0} onDone={makeDone} />)}
               {stage === 'write' && <WriteChoice letter={letter} retry={retry.current} onDone={() => void finish()} />}

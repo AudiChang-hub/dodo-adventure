@@ -87,6 +87,5 @@ def('pal.bed.night', 'dodo', 'Night night, friends!')
 // ── 孵蛋前的期待、幫寶寶學、恐龍動一動 ───────────────────────
 def('pal.egg.who', 'dodo', 'Ooh! || Who is it?')
 for (const L of 'ABCDEFGHIJKLMNOPQRSTUVWXYZ') def(`pal.help.${L}`, 'dodo', `Help baby find | ${L}!`)
-def('pal.help.count', 'dodo', 'Help baby count!')
+def('pal.help.count', 'bobo', 'Help baby count!')
 def('pal.baby.trace', 'dodo', 'Look! || Baby did it too!')
-def('pal.move.hi', 'dodo', 'Move with me, buddy!')

@@ -18,6 +18,8 @@ export const STAGE_ZH = ['寶寶', '小朋友', '大朋友'] as const
 export const GROW_AT = [3, 11] as const
 /** 同一位朋友一天最多算幾次陪伴（家長第 1 題） */
 export const DAY_MAX = 3
+/** 遊戲玩到一半離開：待了這麼久就算一起玩過（毫秒） */
+export const STAY_MS = 10_000
 
 /** 陪伴做的事：認識的英文段、數字段；遊戲角、朋友卡的小遊戲；餵、洗、哄睡；恐龍動一動 */
 export type Together = 'en' | 'math' | 'play' | 'feed' | 'wash' | 'bed' | 'move'

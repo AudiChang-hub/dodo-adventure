@@ -1,9 +1,12 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { MotionConfig, motion, useReducedMotion, type TargetAndTransition, type Transition } from 'motion/react'
 import { onSpeakLevel, say, sfx } from '../lib/audio'
 import { logAttempt } from '../lib/record'
 import { finishBreak } from '../lib/session'
 import type { MoveId } from '../content/lines-eyebreak'
+import { friendByKey } from '../lib/achievements'
+import { currentBuddy, getPal, together } from '../lib/pals-store'
+import { PalSticker } from './PalSticker'
 import { DIM_OPACITY, SECONDS, TIMES, moveAttempt, moveHint, nextMove } from './eyebreak-plan'
 import '../art/dino.css'
 import '../games/coplay.css'
@@ -15,6 +18,7 @@ import './eyebreak.css'
  *   全部是安靜的動作：家裡住高樓層，跺腳、跳、蹦會吵到樓下（家長 2026-12-16），豆豆自己也不跳。
  * - 約 2～3 秒後畫面變暗：不用看螢幕，眼睛一樣休息；豆豆說 Again!、One more time!，他跟大人一起再做兩次。
  * - 時間到畫面亮回來，豆豆歡呼、說他做了什麼，回到首頁。記一筆 explore 的學習紀錄（哪個動作、多久）。
+ * - 今天的夥伴站在豆豆旁邊一起做（T-206）：小朋友、大朋友跟著做一樣的動作（身體的部分），寶寶還小，在旁邊搖搖拍手；做完算一次陪伴。
  * 中文只給大人看（左下角的陪玩小字），倒數是小字下面的一排小點。
  * 減少動態：豆豆不跳、不走、不晃，只擺出那個動作的樣子；畫面變暗只用淡入淡出。
  */
@@ -262,6 +266,25 @@ function Distance() {
   )
 }
 
+/** 今天的夥伴跟著動：身體的動作照豆豆的（sticker 沒有手腳）；寶寶不照做，左右搖著拍手 */
+function PalMove({ move, phase, still, baby, children }: { move: MoveId; phase: Phase; still: boolean; baby: boolean; children: ReactNode }) {
+  const go = phase === 'show' && !still
+  const b = partsOf(move, go, still).body
+  const h = partsOf(move, go, still).head
+  const body: TargetAndTransition = baby ? { rotate: [0, -7, 0, 7, 0], scale: [1, 1.04, 1, 1.04, 1] } : move === 'roar' ? { ...b, rotate: h.rotate } : move === 'tail' ? { rotate: [0, -8, 0, 8, 0] } : move === 'wings' ? { rotate: [0, -6, 0, 6, 0] } : b
+  return (
+    <motion.div
+      className="mv-pal-art"
+      initial={false}
+      animate={go ? body : phase === 'done' && !still ? { rotate: [0, -6, 5, 0] } : ZERO}
+      transition={go ? { duration: LOOP_S[move], repeat: Infinity, ease: 'easeInOut' } : { duration: 0.8 }}
+      style={{ originX: 0.5, originY: 1 }}
+    >
+      {children}
+    </motion.div>
+  )
+}
+
 const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms))
 
 export function EyeBreak({ onDone }: { onDone?: () => void }) {
@@ -269,6 +292,11 @@ export function EyeBreak({ onDone }: { onDone?: () => void }) {
   const still = !!useReducedMotion()
   const [phase, setPhase] = useState<Phase>('intro')
   const [left, setLeft] = useState(SECONDS)
+  const [pal] = useState(() => {
+    const k = currentBuddy()
+    const s = k ? friendByKey(k) : null
+    return s ? { s, baby: getPal(s.key).shownStage === 0 } : null
+  })
   const done = useRef(onDone)
   done.current = onDone
 
@@ -308,6 +336,7 @@ export function EyeBreak({ onDone }: { onDone?: () => void }) {
       await Promise.race([say('eye.mv.done'), wait(5000)])
       await wait(350)
       if (!alive) return
+      together(pal?.s.key, 'move')
       void logAttempt(moveAttempt({ move, ms: performance.now() - t0 })).catch(() => {})
       finishBreak()
       done.current?.()
@@ -329,6 +358,14 @@ export function EyeBreak({ onDone }: { onDone?: () => void }) {
             <MoverDodo move={move} phase={phase} still={still} />
           </g>
         </svg>
+
+        {pal && (
+          <div className="mv-pal" data-pal={pal.s.key} data-baby={pal.baby ? '1' : undefined} aria-hidden="true">
+            <PalMove move={move} phase={phase} still={still} baby={pal.baby}>
+              <PalSticker k={pal.s.key} def={pal.s.def} />
+            </PalMove>
+          </div>
+        )}
 
         {/* 畫面變暗：不用看螢幕 */}
         <motion.div className="eb-veil" initial={{ opacity: 0 }} animate={{ opacity: phase === 'dim' ? DIM_OPACITY : 0 }} transition={{ duration: phase === 'dim' ? 1.6 : 1, ease: 'easeInOut' }} />

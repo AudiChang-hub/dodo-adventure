@@ -3,6 +3,10 @@ import { AnimatePresence, motion } from 'motion/react'
 import { EnglishLesson } from '../english'
 import { MathLesson } from '../math'
 import { ArtSticker } from '../../ui/StickerArt'
+import { PalSticker } from '../../ui/PalSticker'
+import { friendByKey } from '../../lib/achievements'
+import { STAY_MS } from '../../lib/pals'
+import { together } from '../../lib/pals-store'
 import { Sparkles } from '../../ui/Sparkles'
 import { BackButton } from '../../ui/Back'
 import { HomeIcon } from '../../games/Shell'
@@ -26,6 +30,8 @@ import './friend.css'
  * 英文、數字兩段就是原本的英文課、數學課（friend 模式），
  * 熟練判斷、做出來、描字都不改；每段照舊記 lesson-log（家長區的準備度、遊戲角的門檻都看它）。
  * 中途離開：朋友已經在圖鑑裡；做完的那一段的印章已經蓋了，同一天回來從還沒做的那一段接著上（課自己也會接著上）。
+ * 它是寶寶（T-206）：英文段說「Help baby find C!」、他描完寶寶歪歪地跟著描一次，數字段說「Help baby count!」；
+ * 兩段各算一次陪伴（答對答錯、做到一半都一樣）。題目、描字、熟練判斷都不變。
  * 整個認識的過程擋著睡覺畫面（跟一堂課一樣，準則 TIME-2）。
  */
 export function FriendMeet() {
@@ -69,6 +75,17 @@ export function FriendMeet() {
     else if (t?.seg === 'math') run.current = startRun('math').catch(() => 0)
     else run.current = null
   }, [t?.seg])
+
+  // 陪伴（T-206）：這一段上完、或待了一會兒才離開都算一次（答對答錯都一樣；同一段一天只算一次）
+  useEffect(() => {
+    const id = t?.id
+    const seg = t?.seg
+    if (!id || (seg !== 'en' && seg !== 'math')) return
+    const at = performance.now()
+    return () => {
+      if (performance.now() - at > STAY_MS) together(id, seg)
+    }
+  }, [t?.id, t?.seg])
 
   const closeRun = async () => {
     const start = await run.current
@@ -126,14 +143,29 @@ export function FriendMeet() {
   )
 }
 
+/** 今天的朋友現在的樣子（剛孵出來是寶寶） */
+function Baby({ t }: { t: FriendToday }) {
+  const s = t.id ? friendByKey(t.id) : null
+  return s ? <PalSticker k={s.key} def={s.def} /> : <ArtSticker art={t.art} seed={t.seed} fx={t.fx === 1} />
+}
+
 /** 兩段上課時角落的朋友：點了跳一下、念名字（純玩，不打斷課；課在念的時候只跳不念） */
 function Buddy({ t }: { t: FriendToday }) {
   const [hop, setHop] = useState(0)
+  const [peek, setPeek] = useState(false)
   const tap = useTaps()
+  // 偶爾的小事件（T-206 第五節 #8）：很少出現，寶寶蹲下去、再探頭看一眼。不出聲、不打斷
+  useEffect(() => {
+    if (Math.random() >= 0.2) return
+    const id = window.setTimeout(() => setPeek(true), 25_000 + Math.random() * 40_000)
+    return () => clearTimeout(id)
+  }, [])
   return (
     <button type="button" className={`fm-buddy is-${t.seg}`} aria-label="今天的朋友" data-buddy="" {...tap('buddy', () => setHop((h) => h + 1))}>
       <motion.span key={hop} className="fm-buddy-art" animate={hop ? { rotate: [0, -10, 8, -4, 0], scale: [1, 1.12, 1] } : {}} transition={{ duration: 0.5 }}>
-        <ArtSticker art={t.art} seed={t.seed} fx={t.fx === 1} />
+        <motion.span className="fm-buddy-art" animate={peek ? { y: ['0%', '92%', '92%', '40%', '40%', '0%'] } : {}} transition={{ duration: 3.4, times: [0, 0.18, 0.4, 0.55, 0.8, 1] }}>
+          <Baby t={t} />
+        </motion.span>
       </motion.span>
     </button>
   )
@@ -199,7 +231,7 @@ function StampPart({ t, stamp, onShown }: { t: FriendToday; stamp: Stamp; onShow
       </div>
       <div className="fm-card">
         <div className="fm-card-friend">
-          <ArtSticker art={t.art} seed={t.seed} fx={t.fx === 1} />
+          <Baby t={t} />
           <div className="fm-card-spark" aria-hidden="true">
             <Sparkles count={14} />
           </div>

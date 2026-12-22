@@ -2,6 +2,8 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { BackButton } from '../../ui/Back'
 import { ArtSticker } from '../../ui/StickerArt'
+import { PalSticker } from '../../ui/PalSticker'
+import { together } from '../../lib/pals-store'
 import { Emoji } from '../../art/Emoji'
 import { Sparkles } from '../../ui/Sparkles'
 import { ANSWER_TAP, useTaps } from '../../ui/tap'
@@ -11,6 +13,7 @@ import { getKV, setKV, today } from '../../lib/db'
 import { logAttempt } from '../../lib/record'
 import { holdBedtime } from '../../lib/session'
 import { album, friendByKey } from '../../lib/achievements'
+import { STAY_MS } from '../../lib/pals'
 import { ASK_KEY, STAMP_KEY, loadStamps, stamp, stampOf, type Stamps } from '../../lib/friend-dex'
 import {
   SORT_COLORS,
@@ -105,7 +108,10 @@ export function FriendPlay({ k, game }: { k: string; game: FriendGame }) {
   // 中途離開也記一筆（done 0）
   useEffect(
     () => () => {
-      if (!logged.current) record({ misses: 0 }, false)
+      if (logged.current) return
+      record({ misses: 0 }, false)
+      // 做到一半離開、待了一會兒：一樣算陪伴（答對答錯、做完沒做完都一樣）
+      if (performance.now() - started.current > STAY_MS) together(k, 'play')
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [],
@@ -113,6 +119,7 @@ export function FriendPlay({ k, game }: { k: string; game: FriendGame }) {
 
   const done = (o: Out) => {
     record(o, true)
+    together(k, 'play')
     void stamp(k, 'g', game).catch(() => {})
     setOver(true)
     sfx.done()
@@ -126,7 +133,7 @@ export function FriendPlay({ k, game }: { k: string; game: FriendGame }) {
       <div className="fc-back">
         <BackButton label="回朋友卡" onTap={back}>
           <span className="fp-back-art">
-            <ArtSticker art={me} seed={props.seed} />
+            {s ? <PalSticker k={k} def={s.def} /> : <ArtSticker art={me} seed={props.seed} />}
           </span>
         </BackButton>
       </div>

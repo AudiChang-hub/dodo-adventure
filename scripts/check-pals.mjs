@@ -246,6 +246,35 @@ const bed = async () => {
   await done(o, '晚安')
 }
 
+/** 認識新朋友：寶寶在旁邊、幫寶寶找、寶寶跟著描；恐龍動一動有夥伴 */
+const meet = async () => {
+  const o = await open(TAB, { ...kvOf(), 'friend.today': { date: D, art: 'tractor', seed: 669, L: 'C', word: 'car', id: BABY, seg: 'en' } }, DEL)
+  const { page } = o
+  await go(page, { name: 'friend' })
+  await page.waitForSelector('.fm .en-lesson', { timeout: 30_000 })
+  await wait(1500)
+  check('認識：角落的朋友是寶寶（坐在蛋殼裡）', (await page.locator('.fm-buddy .is-s0').count()) >= 1)
+  const L = await page.locator('.en-lesson').getAttribute('data-letter')
+  // 認字母 → 描字：有「下一步」就點，描字時隨便畫一段放手（筆會帶著描完）
+  const t0 = Date.now()
+  while (Date.now() - t0 < 85_000 && !(await page.locator('[data-baby-trace]').count())) {
+    if (await page.locator('.next-step').count()) await tapSel(page, '.next-step').catch(() => {})
+    else {
+      const b = await page.locator('.en-trace-svg').boundingBox({ timeout: 300 }).catch(() => null)
+      if (b) await dragTo(page, [[b.x + b.width * 0.3, b.y + b.height * 0.3], [b.x + b.width * 0.6, b.y + b.height * 0.5]], 8).catch(() => {})
+    }
+    await wait(1000)
+  }
+  check('描完，寶寶跟著描一次', (await page.locator('[data-baby-trace]').count()) === 1, L ?? '')
+  await wait(3200)
+  await shot(page, '46-平板-認識-寶寶跟著描')
+  check('寶寶那張紙不壓「下一步」', (await overlap(page, '.bt', '.next-step')) !== true)
+  await go(page, { name: 'home' })
+  await wait(800)
+  check('認識的段落算陪伴', (await getKv(page, 'pals'))?.[BABY]?.togetherDay?.k?.includes('en'))
+  await done(o, '認識')
+}
+
 const phone = async () => {
   const o = await open(PHONE, kvOf(), DEL)
   const { page } = o
@@ -271,7 +300,7 @@ const phone = async () => {
 }
 
 const only = process.env.ONLY?.split(',')
-const parts = { grow, home, card, care, bed, phone }
+const parts = { grow, home, card, care, bed, phone, meet }
 await Promise.all(
   Object.entries(parts)
     .filter(([k]) => !only || only.includes(k))

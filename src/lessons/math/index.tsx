@@ -118,7 +118,7 @@ function Dots({ n }: { n: number }) {
  * 進度（一天一個新數字、同一天再進來複習、錯很多隔天重上）在 ./plan.ts。
  * 每一段原地淡入淡出（不縮放、沒有整頁的段落卡片）；右上角一直掛著「今天的數字」。中途離開，同一天再進來從下一段接著上。
  */
-export function MathLesson({ onDone }: LessonProps) {
+export function MathLesson({ onDone, friend }: LessonProps) {
   const [lesson, setLesson] = useState<Lesson | null>(null)
   const [play, setPlay] = useState<GivePlay>('give')
   const [warm, setWarm] = useState<WarmPlay>('hop')
@@ -211,7 +211,7 @@ export function MathLesson({ onDone }: LessonProps) {
       sfx.pop()
       // 先叫自己的名字 Hi! I'm Bobo!（T-137）；同一串念，開場時點大數字照舊整串停掉（T-108）。點波波重說的只有今天的數字
       // T-174 A3：今天的數字之後預告今天做出來的玩法（Today: blocks!），每天一樣的順序、知道今天玩什麼
-      await say('hi.bobo', `ma.today.${lesson.n}`, `ma.preview.${play}`)
+      await say('hi.bobo', `ma.today.${lesson.n}`, ...(friend ? ['pal.help.count'] : []), `ma.preview.${play}`)
       // 開場中點波波會從頭再說一次：等這一次說完才往下，不要被「Let's count!」切掉
       const replayed = async () => {
         while (live.current && replay.current) {

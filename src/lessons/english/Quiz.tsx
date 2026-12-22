@@ -108,6 +108,7 @@ export function Quiz({
   replay = false,
   look = 'cards',
   lastStop = true,
+  opener,
   onProgress,
   onDone,
 }: {
@@ -122,6 +123,8 @@ export function Quiz({
   look?: QuizLook
   /** 最後一題手帶著做完：停住等「下一步」（T-118）。false：課自己會出「下一步」（T-174 A3 玩一玩後面還有別段），這裡不再停一次 */
   lastStop?: boolean
+  /** 第一題之前先說的一句（認識新朋友：Help baby find C!，T-206）；題目、示範、聽完了沒的判斷都不變 */
+  opener?: string
   /** 又答完一題：答完幾題、到現在的結果 */
   onProgress?: (done: number, rs: QuizResult[]) => void
   onDone: (rs: QuizResult[]) => void
@@ -287,6 +290,10 @@ export function Quiz({
     shown.current = demoAt.current[k]
     await wait(k === start ? 300 : 450)
     if (!ok()) return
+    if (opener && k === 0) {
+      await say(opener)
+      if (!ok()) return
+    }
     // 開場只念題目，不再先說 Let's play!（T-108：輪到他之前越短越好）；要示範的題目 Watch me! 就是開頭
     if (shown.current) {
       // 我做：手先指泡泡（要找的樣子），念題目，再去點答案；答案亮起來、念它的音
