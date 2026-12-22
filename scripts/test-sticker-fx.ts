@@ -3,7 +3,8 @@
 // 驗收：
 // - 比例：每顆蛋約 1/8 有一張特別貼紙、一顆最多一張、不固定；T-184 的「3 張、至少 2 張最愛、蓋著的那一張在裡面」照舊。
 // - 存檔：收下特別的那張才多記 fx: 1，一般的跟以前一樣；不升版。
-// - 舊存檔：T-187 時的 achieve、stickerPlay 讀進來，貼紙一張不少、順序不變、沒有一張會動；場景上的位置一張不少；壞掉的 fx 當成沒有。
+// - 舊存檔：T-187 時的 achieve 讀進來，貼紙一張不少、順序不變、沒有一張會動；壞掉的 fx 當成沒有。
+//   （T-201 貼貼樂取消：以前「stickerPlay 場景上的位置一張不少」那一項跟著貼貼樂拿掉）
 // - 畫法：一般貼紙的 SVG 跟 T-191 以前一模一樣；特別的照類型動（恐龍眨眼、車子冒煙…），煙在貼紙的格子裡。
 // - 減少動態：sticker-fx.css 在 prefers-reduced-motion 時全部不動、煙不出現；只動 transform 和 opacity。
 import assert from 'node:assert/strict'
@@ -19,7 +20,6 @@ const { EMOJI } = await import('../src/art/emoji.generated')
 const { albumOf, isFx, restoreStore, stickerMilestone, stickerOfMilestone } = await import('../src/lib/achievements')
 type Store = import('../src/lib/achievements').Store
 type Milestone = import('../src/lib/achievements').Milestone
-const { parseBoard, pocketOf, reconcile } = await import('../src/screens/sticker-play')
 
 let n = 0
 const ok = (name: string, fn: () => void) => {
@@ -139,13 +139,6 @@ ok('舊存檔：貼紙本一張不少、順序不變（v1 的 4 張舊貼紙＋�
   )
   assert.ok(list.every((s) => s.def.fx == null))
   for (const s of list.filter((s) => s.def.art)) assert.ok(!stickerSvg(s.def.art!, s.def.seed!, false, s.def.fx === 1).includes('fx'), `${s.key} 不應該會動`)
-})
-ok('舊存檔：貼貼樂（stickerPlay）場景上的 3 張還在原來的位置，口袋＋場景剛好是全部', () => {
-  const keys = albumOf(restoreStore(BASE, FIX.achieve, 1).store).map((s) => s.key)
-  const b = reconcile(parseBoard(FIX.stickerPlay, keys), keys)
-  assert.deepEqual(b.placed, FIX.stickerPlay.placed)
-  const pocket = pocketOf(keys.map((key) => ({ key })), b).map((s) => s.key)
-  assert.deepEqual([...pocket, ...b.placed.map((p) => p.key)].sort(), [...keys].sort())
 })
 ok('舊存檔加上新收下的特別貼紙：舊的照舊，新的那一張會動，張數多一張', () => {
   const st = restoreStore(BASE, FIX.achieve, 1).store
