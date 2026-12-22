@@ -13,7 +13,7 @@
 // 也量：捏合之後畫面有沒有被縮放（visualViewport.scale）。
 //
 // 每個畫面都做 6 種（3 指同按、手掌、4 指一起滑、系統接走、單指點的對照、畫面中間 5 指亂按）；
-// 數學課、迷宮、玩完回首頁鍵、貼貼樂（返回鍵、小房子各種寫法的代表）做全部。貼紙本、貼貼樂先寫進 6 張貼紙（T-201）。--full：每個畫面都做全部。
+// 數學課、迷宮、玩完回首頁鍵、貼紙本（返回鍵、小房子各種寫法的代表）做全部。貼紙本先寫進 6 張貼紙（T-201）。--full：每個畫面都做全部。
 // 英文課、數學課用 localStorage 的 dodo:toy=off 走原本的開場；請他去拿玩具的開場（T-194）另外是「英文課拿玩具」「數學課拿玩具」兩項（T-198）。
 //
 // 用法：node scripts/check-multitouch.mjs [--full] [--only 畫面名,…] [--verbose]
@@ -58,9 +58,8 @@ const SCREENS = [
   { name: '畫畫選紙', route: { name: 'draw' } },
   { name: '自由畫畫', route: { name: 'play', game: 'd-free', station: 'draw' } },
   { name: '著色本', route: { name: 'coloring' } },
-  // 貼紙本、貼貼樂：先寫進 6 張貼紙（T-201：貼紙本一進來是格子，貼貼樂從格子旁邊的入口進去，返回回貼紙本）
-  { name: '貼紙本', route: { name: 'stickers' }, stickers: true, wait: '.sb-grid .sb-item' },
-  { name: '貼貼樂', route: { name: 'sticker-play' }, stickers: true, all: true, wait: '.sticker-play [data-pocket]' },
+  // 貼紙本：先寫進 6 張貼紙，一進來是格子（T-201；貼貼樂取消了，原本由它代表的「做全部」改由貼紙本做）
+  { name: '貼紙本', route: { name: 'stickers' }, stickers: true, all: true, wait: '.sb-grid .sb-item' },
 ].filter((s) => !only || only.includes(s.name))
 
 const browser = await chromium.launch({ channel: 'chromium' })
@@ -72,7 +71,7 @@ const note = (screen, op, ok, why, info = false, setup = false) => {
 }
 
 /** 開一個乾淨的分頁：遊戲角一直開著、不限時；local 是先寫好的 localStorage */
-/** 貼紙本、貼貼樂用的 6 張貼紙（舊 → 新，跟 lib/achievements 存的一樣） */
+/** 貼紙本用的 6 張貼紙（舊 → 新，跟 lib/achievements 存的一樣） */
 const STICKER_LOG = ['t-rex', 'bus', 'lion', 'rocket', 'dolphin', 'fire-engine'].map((art, i) => ({ id: `mt-${i}`, ts: 1765000000000 + i * 3_600_000, date: '2026-12-01', kind: 'sticker', art, seed: 700 + i * 11, why: { round: 1, learn: 0, fix: 0, level: 0 } }))
 
 async function newPage(local = {}, stickers = false) {
@@ -468,7 +467,7 @@ const MID_OPS = [
 ]
 
 const ancestors = (name) =>
-  ({ lesson: ['home'], logic: ['home'], 'logic-play': ['logic', 'home'], draw: ['home'], play: ['draw', 'coloring', 'home'], coloring: ['draw', 'home'], stickers: ['home'], 'sticker-play': ['stickers', 'home'] })[name] ?? []
+  ({ lesson: ['home'], logic: ['home'], 'logic-play': ['logic', 'home'], draw: ['home'], play: ['draw', 'coloring', 'home'], coloring: ['draw', 'home'], stickers: ['home'] })[name] ?? []
 
 /** 往上跳了嗎：離開 App、回到上一層（路由的祖先）、積木回到選玩法 */
 function jumped(before, after, s) {

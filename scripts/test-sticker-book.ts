@@ -1,12 +1,12 @@
 // 貼紙本（T-132，src/screens/sticker-book.ts）的單元測試：最新的在最前面、同時間的照原本先後倒過來、不改原本的清單、
 // 沒有貼紙是空的；每張貼紙歪的角度固定、在 -5° ～ 5° 之間。
 // T-139：點貼紙的反應有變化（不同種類動作不同、同一張再點換一個），名字的單字三明治只用已經有中文音檔的詞。
-// T-187 起這些反應也用在貼貼樂場景上的貼紙。
-// T-201：貼紙本的主畫面改回全部貼紙的格子，T-141、T-143 的亮光、星星盒（nextToShow、trayOf）放回來；貼貼樂從貼紙本進去、返回回貼紙本。
+// T-201：貼紙本的主畫面改回全部貼紙的格子，T-141、T-143 的亮光、星星盒（nextToShow、trayOf）放回來；
+// 新拿到的（freshSince）排前面亮一下；貼貼樂（T-187）家長取消，路由、程式、台詞都拿掉。
 // 執行：npx tsx scripts/test-sticker-book.ts（失敗就 exit 1）
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync } from 'node:fs'
-import { BOARD_PEEK, CAT_MOVE, TRAY, nextToShow, newestFirst, reactionOf, tiltOf, trayOf, type Cat } from '../src/screens/sticker-book'
+import { BOARD_PEEK, CAT_MOVE, TRAY, freshSince, nextToShow, newestFirst, reactionOf, tiltOf, trayOf, type Cat } from '../src/screens/sticker-book'
 
 const { hasLine, line } = await import('../src/content/lines')
 const { STICKER_ART } = await import('../src/content/sticker-art')
@@ -160,27 +160,35 @@ if (existsSync('public/audio/zh/index.json')) {
   ok('空的貼紙本不叫他點小房子；全部點過說 Hooray')
 }
 
-// T-201：貼貼樂是貼紙本的下一層：從貼紙本進去，返回（返回鍵、Android 返回手勢）回貼紙本，貼紙本再回首頁；
-// 更新重新載入前停在貼貼樂的，載入後回到貼貼樂
+// T-201：新拿到的＝比上一次打開時看到的最新那一張晚拿到的；第一次打開（沒有記錄）一張都不亮
+{
+  const list = [S('d', 400), S('c', 300), S('b', 200), S('a', 100)]
+  assert.deepEqual([...freshSince(list, 200)].sort(), ['c', 'd'])
+  assert.deepEqual([...freshSince(list, 400)], [])
+  assert.deepEqual([...freshSince(list, null)], [])
+  assert.deepEqual([...freshSince(list, NaN)], [])
+  assert.deepEqual([...freshSince([], 0)], [])
+  // 新的排在最前面：照時間排，新拿到的本來就在前面
+  const fresh = freshSince(list, 200)
+  assert.ok(newestFirst(list).slice(0, fresh.size).every((s) => fresh.has(s.key)))
+  ok('新拿到的：比上次看到的最新那張晚的才亮，排在最前面；第一次打開不亮')
+}
+
+// T-201：貼紙本有貼紙時第一個畫面就是格子；貼貼樂（T-187）取消：路由、畫面、入口、台詞、讀 stickerPlay 的程式都不在了
 {
   ;(globalThis as { location?: unknown }).location = { hash: '' }
   const { parentOf } = await import('../src/lib/nav')
-  assert.deepEqual(parentOf({ name: 'sticker-play' }), { name: 'stickers' })
   assert.deepEqual(parentOf({ name: 'stickers' }), { name: 'home' })
-  const nav = readFileSync('src/lib/nav.ts', 'utf8')
-  assert.match(nav, /r === 'stickers' \|\| r === 'sticker-play'/, '更新前停在貼貼樂的回不去')
-  const app = readFileSync('src/App.tsx', 'utf8')
-  assert.match(app, /'sticker-play': 2/, '貼貼樂的轉場層級要比貼紙本深一層')
-  ok('貼貼樂 → 貼紙本 → 首頁，一步一層')
-}
-
-// T-201：貼紙本有貼紙時第一個畫面就是格子（不是貼貼樂）；格子旁邊有貼貼樂的入口
-{
   const src = readFileSync('src/screens/StickerBook.tsx', 'utf8')
   assert.match(src, /return list\.length \? <StickerGrid list=\{list\} \/> : <EmptyBook \/>/, '貼紙本有貼紙時不是格子')
-  assert.match(src, /data-play-door[^>]*\{\.\.\.tap\('play-door', openPlay\)\}/, '格子旁邊沒有貼貼樂的入口')
-  assert.match(src, /go\(\{ name: 'sticker-play' \}\)/)
-  ok('貼紙本一進來是格子，入口點一下去貼貼樂')
+  for (const f of ['src/screens/StickerBook.tsx', 'src/lib/nav.ts', 'src/App.tsx', 'src/main.tsx', 'src/screens/stickers.css']) {
+    const t = readFileSync(f, 'utf8')
+    assert.ok(!/sticker-play'|StickerPlay|data-play-door|sp-pocket|sp-scene|lib\/sticker-play|StickerScenes/.test(t), `${f} 還有貼貼樂`)
+  }
+  for (const f of ['src/screens/sticker-play.ts', 'src/screens/StickerScenes.tsx', 'src/lib/sticker-play.ts']) assert.ok(!existsSync(f), `${f} 還在`)
+  assert.ok(!hasLine('stk.play.hi') && !hasLine('stk.scene.dino'), '貼貼樂的台詞還在')
+  assert.ok(hasLine('stk.book.new') && /new sticker/i.test(line('stk.book.new').text))
+  ok('貼紙本一進來是格子；貼貼樂的路由、畫面、入口、台詞都拿掉了；有新的說 A new sticker')
 }
 
 console.log('ALL PASS')

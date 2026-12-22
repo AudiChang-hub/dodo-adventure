@@ -61,7 +61,7 @@ export const SCREEN_TESTS = [
   // 著色本（T-138）：畫畫的門進去先選白紙還是著色本
   { token: 'home-coloring', spec: 'home', files: ['src/games/draw/DrawPick.tsx', 'src/games/draw/ColoringGame.tsx', 'src/games/draw/CrayonBox.tsx', 'src/games/draw/crayon.ts', 'src/games/draw/pictures.ts', 'src/games/draw/coloring.css', 'src/content/lines-crayon.ts'], games: ['d-free'] },
   // 貼紙本（T-132，screens.spec 的「貼紙本」）：有貼紙、沒有貼紙、亂點連點多指、返回；首頁的三大門也會點貼紙板進去
-  { token: 'stickers', spec: 'screens', files: ['src/screens/StickerBook.tsx', 'src/screens/sticker-book.ts', 'src/screens/stickers.css', 'src/screens/sticker-play.ts', 'src/screens/StickerScenes.tsx', 'src/lib/sticker-play.ts'], games: [] },
+  { token: 'stickers', spec: 'screens', files: ['src/screens/StickerBook.tsx', 'src/screens/sticker-book.ts', 'src/screens/stickers.css'], games: [] },
   { token: 'home-doors', spec: 'home', files: ['src/screens/StickerBook.tsx', 'src/screens/sticker-book.ts', 'src/screens/stickers.css'], games: [] },
   // 學校的數學課（lesson-math.spec）：數學課資料夾裡的檔改了就跑
   { token: 'lesson-math', spec: 'lesson-math', files: ['src/lessons/math/'], games: [] },

@@ -2,9 +2,17 @@ import { fnv1a } from '../lib/hash'
 
 /**
  * 貼紙本（T-132）的排法、點貼紙的反應：純函式，單元測試在 scripts/test-sticker-book.ts。
- * 貼在場景上（T-187 貼貼樂）的部分在 screens/sticker-play.ts。
  * T-141、T-143 的亮光、星星盒（nextToShow、trayOf）T-187 拿掉，T-201 跟著貼紙格子一起放回來（家長 2026-12-22：他喜歡舊版）。
  */
+
+/**
+ * 新拿到的（T-201）：拿到的時間比「上一次打開貼紙本時看到的最新那一張」晚的。
+ * seen 是 null（第一次打開、記錄讀不到）：全部當成看過，一張都不亮。
+ */
+export function freshSince<T extends { key: string; ts: number }>(list: readonly T[], seen: number | null): Set<string> {
+  if (seen == null || !Number.isFinite(seen)) return new Set()
+  return new Set(list.filter((s) => s.ts > seen).map((s) => s.key))
+}
 
 /** 最新的在最前面：照拿到的時間由新到舊；同一個時間的（舊資料補發的）照原本的先後倒過來 */
 export function newestFirst<T extends { ts: number }>(list: readonly T[]): T[] {

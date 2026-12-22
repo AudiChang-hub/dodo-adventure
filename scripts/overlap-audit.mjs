@@ -5,7 +5,7 @@
 // 量到的問題 1.5 秒後再量一次，還在才算（轉場、動畫途中的不算）。
 //
 // T-189 補上：首頁（遊戲角開著、上鎖）、晚安、家長區入口（按住右上角 3 秒出來的家長確認）、遊戲角的挖恐龍化石、
-// 積木自由蓋蓋完的恐龍推倒塔、貼紙本的貼貼樂。
+// 積木自由蓋蓋完的恐龍推倒塔、貼紙本（T-189 量的是貼貼樂；T-201 貼貼樂取消，改量貼紙本的格子）。
 //
 // 用法：node scripts/overlap-audit.mjs [--out DIR] [--only 名稱,名稱] [--phone] [--jobs 3]
 //   --phone：手機直式 390×844（只要求不跑版：只看超出畫面、框疊在一起，報告另外列）
@@ -136,14 +136,14 @@ const SCENES = [
     ms: 150_000,
     until: (s) => s.rest,
   },
-  // 貼貼樂：口袋裡 8 張貼紙，拖 4 張到場景上，再換一個場景（貼紙可以疊貼，貼上去的疊在一起、疊在場景上本來就會疊）
+  // 貼紙本：8 張貼紙的格子（T-201：一進來就是全部貼紙，貼貼樂取消）；示範的手指本來就是要指著貼紙，不算
   {
-    name: '貼紙本-貼貼樂',
-    go: { name: 'sticker-play' },
-    kv: { stickerPlay: null, achieve: '@stickers' },
-    mode: 'sticker',
-    m: { root: '.screen', chrome: [{ name: '主持恐龍', sel: '.sb-host svg' }], ignore: ['.sp-demo'], together: [['[data-placed]', '[data-placed]'], ['[data-placed]', '.sp-scene-art'], ['[data-placed]', '.sp-scene']] },
-    ms: 90_000,
+    name: '貼紙本-格子',
+    go: { name: 'stickers' },
+    kv: { achieve: '@stickers' },
+    m: { root: '.screen', chrome: [{ name: '主持恐龍', sel: '.sb-host svg' }], ignore: ['.sb-hand'] },
+    ms: 10_000,
+    still: true,
   },
   { name: '首頁-遊戲角開著', go: { name: 'home' }, m: { root: '.screen' }, ms: 8_000, still: true },
   { name: '首頁-遊戲角上鎖', go: { name: 'home' }, settings: { freePlay: 'after' }, m: { root: '.screen' }, ms: 8_000, still: true },
@@ -180,7 +180,7 @@ function signature() {
   return { sig: `${h}:${document.querySelector('.next-step') ? 'N' : ''}`, phase, end, rest, scenes: document.querySelectorAll('.scene').length }
 }
 
-/** 下一步：回傳要點的點（或要描的線），點不到的時候 null；mode：情境自己的玩法（topple、sticker），stop：這個情境玩完了 */
+/** 下一步：回傳要點的點（或要描的線），點不到的時候 null；mode：情境自己的玩法（topple），stop：這個情境玩完了 */
 function nextMove(mode) {
   const W = innerWidth
   const H = innerHeight
@@ -235,28 +235,6 @@ function nextMove(mode) {
     }
     if (document.querySelector('[data-topple="ready"]')) return first('[data-topple-dino]', '點恐龍')
     return null
-  }
-  // 貼貼樂：口袋的貼紙拖 4 張到場景上，再換一個場景，就玩完了
-  if (mode === 'sticker') {
-    const sc = document.querySelector('.sp-scene')?.getBoundingClientRect()
-    const placed = document.querySelectorAll('[data-placed]').length
-    const from = [...document.querySelectorAll('[data-pocket]')].map(shown).find(Boolean)
-    if (sc && from && placed < 4) {
-      const [fx, fy] = [[0.25, 0.35], [0.62, 0.3], [0.42, 0.68], [0.8, 0.62]][placed]
-      const to = { x: sc.left + sc.width * fx, y: sc.top + sc.height * fy }
-      // 先往上拿起來（口袋往旁邊拖是捲口袋，screens/sticker-play.ts 的 pocketGesture），再拖到場景上
-      const up = { x: from.x, y: from.y - 70 }
-      const line = (a, b, n) => Array.from({ length: n }, (_, i) => ({ x: a.x + ((b.x - a.x) * (i + 1)) / n, y: a.y + ((b.y - a.y) * (i + 1)) / n }))
-      return { kind: 'drag', pts: [from, ...line(from, up, 5), ...line(up, to, 12)], label: '貼一張' }
-    }
-    if (placed >= 4 && !document.querySelector('.sticker-play[data-t189-switched]')) {
-      const t = first('.sp-thumb:not(.is-on)', '換場景')
-      if (t) {
-        document.querySelector('.sticker-play')?.setAttribute('data-t189-switched', '1')
-        return t
-      }
-    }
-    return document.querySelector('.sticker-play[data-t189-switched]') ? { kind: 'stop' } : null
   }
   // 挖恐龍化石：在還沒挖出來的骨頭上來回刷（沙是一整張畫布，骨頭在底下）
   {
@@ -411,7 +389,7 @@ async function open(browser, s) {
         st.put({ key: 'settings', value: { freePlay: 'always', eyeBreakEvery: 60, dailyMinutes: 120, defaultsV: 5, ...settings } })
         for (const [key, value] of Object.entries(kv)) {
           if (value === null) st.delete(key)
-          // 貼紙本：口袋裡 8 張貼紙（跟 scripts/sticker-play-shots.mjs 一樣的舊資料）
+          // 貼紙本：8 張貼紙
           else if (value === '@stickers') {
             const arts = ['t-rex', 'rocket', 'lion', 'strawberry', 'rainbow', 'dolphin', 'fire-engine', 'teddy-bear']
             const t0 = Date.now() - arts.length * 3_600_000
