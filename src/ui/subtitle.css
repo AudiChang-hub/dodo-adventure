@@ -31,6 +31,13 @@ body:has(.stage-top) .subtitle {
   body:has(.stage-top) .subtitle {
     top: 100px;
   }
+  /* 朋友卡、照顧、印章、晚安（T-203）：左上角是返回鍵，字幕排在它右邊，長的就折行 */
+  body:has(.fc-back, .fm-back, .bed-home) .subtitle {
+    left: 130px;
+    translate: 0 0;
+    max-width: calc(100vw - 142px);
+    justify-items: start;
+  }
 }
 /* 畫畫類（沒有主持恐龍）：字小一點，膠囊矮一點，離描線的起點遠一點 */
 body:has(.stage-top):not(:has(.stage-host)) .sub-pill {

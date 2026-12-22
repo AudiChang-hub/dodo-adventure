@@ -123,8 +123,11 @@
     0 0 0 5px var(--bobo-deep),
     0 8px 0 var(--paper-edge);
 }
-.fm-coplay {
-  max-width: min(420px, 40vw);
+/* 字幕會延伸到右上：陪玩小字放在右上角家長閘門的下面（跟英文課的 .en-coplay 同一個位置） */
+.coplay-hint.fm-coplay {
+  top: 108px;
+  right: 24px;
+  max-width: 240px;
 }
 
 /* 和大人一起讀時角落陪讀的朋友（中文課：右下角，不壓課本、念課文的按鈕） */
@@ -175,7 +178,7 @@
     width: 104px;
     height: 104px;
   }
-  .fm-coplay {
+  .coplay-hint.fm-coplay {
     display: none;
   }
 }
@@ -184,8 +187,9 @@
 .bt {
   position: absolute;
   right: 0;
-  top: 0;
-  width: 156px;
+  /* 上面那一條是陪玩小字，下面是大小寫的格子 */
+  top: 78px;
+  width: 100px;
   pointer-events: none;
 }
 .bt-paper {
@@ -197,13 +201,14 @@
 }
 .bt-baby {
   position: absolute;
-  left: -74px;
-  bottom: -14px;
+  left: -84px;
+  bottom: -10px;
   width: 104px;
   height: 104px;
 }
 @media (max-width: 760px) {
   .bt {
+    top: 0;
     width: 96px;
   }
   .bt-baby {

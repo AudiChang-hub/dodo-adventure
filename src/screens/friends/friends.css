@@ -321,7 +321,8 @@
   .screen.fh {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto minmax(0, 1fr);
-    padding: 56px 14px 0;
+    /* 上面留給字幕，不壓到今天的朋友和小窗 */
+    padding: 96px 14px 0;
     gap: 14px;
   }
   .fh-side {
@@ -617,6 +618,11 @@
   }
   .fc-friend {
     padding: 22px;
+  }
+  /* 不超出卡片上緣：字幕折成兩行時不壓到問號 */
+  .fc-ask-dot {
+    top: 10px;
+    right: -6px;
   }
   .fc-mini {
     width: 80px;
@@ -1019,7 +1025,14 @@
     font-size: 24px;
   }
 }
-/* 朋友卡的陪玩小字：窄一點，不被上面的字幕（最寬到 810px）蓋住 */
+/* 照顧、小遊戲：字幕長一點就會蓋到右上角，陪玩小字放在家長閘門的下面 */
+.care .coplay-hint,
+.fp .coplay-hint {
+  top: 108px;
+  right: 24px;
+  max-width: 220px;
+}
+/* 朋友卡下面就是印章和小遊戲，小字留在上面那一排；最寬的字幕（Shooting star）到 913px，再窄一點才不被蓋住 */
 .fc .coplay-hint {
-  max-width: 266px;
+  max-width: 174px;
 }
