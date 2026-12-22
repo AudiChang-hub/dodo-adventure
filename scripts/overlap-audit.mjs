@@ -110,9 +110,9 @@ const SCENES = [
     ms: 150_000,
   })),
   // ── 遊戲角
-  { name: '遊戲-迷宮', go: { name: 'logic-play', game: 'maze' }, m: {}, ms: 150_000 },
-  { name: '遊戲-翻翻牌', go: { name: 'logic-play', game: 'memory' }, m: {}, ms: 150_000 },
-  { name: '遊戲-積木', go: { name: 'logic-play', game: 'blocks' }, m: {}, ms: 150_000 },
+  { name: '遊戲-迷宮', kv: { achieve: '@stickers' }, go: { name: 'logic-play', game: 'maze' }, m: {}, ms: 150_000 },
+  { name: '遊戲-翻翻牌', kv: { achieve: '@stickers' }, go: { name: 'logic-play', game: 'memory' }, m: {}, ms: 150_000 },
+  { name: '遊戲-積木', kv: { achieve: '@stickers' }, go: { name: 'logic-play', game: 'blocks' }, m: {}, ms: 150_000 },
   // 賽跑棋：恐龍本來就站在格子上；格子的點擊範圍上下左右多一圈（畫出來的樹墩沒有疊到）、下一格亮起來會放大一點
   { name: '遊戲-賽跑棋', go: { name: 'logic-play', game: 'race' }, m: { together: [['.rc-hit', '.rc-cell'], ['.rc-cell', '.rc-cell'], ['.rc-cell', '.rc-die']] }, ms: 150_000 },
   { name: '遊戲-選單', go: { name: 'logic' }, m: { root: '.screen' }, ms: 6_000, still: true },
@@ -123,7 +123,7 @@ const SCENES = [
   { name: '畫畫-著色本', go: { name: 'coloring' }, pick: '.coloring-pick button, [data-coloring-pic]', m: {}, ms: 20_000, still: true },
   // ── T-189 補上的畫面
   // 挖恐龍化石：挖開每一塊骨頭（沙是一整張畫布）→ 骨頭飛去拼成恐龍 → 再挖一次／回首頁
-  { name: '遊戲-挖恐龍化石', go: { name: 'logic-play', game: 'fossil' }, m: { content: 'button, [role=button], .tile, canvas, .fs-thumb, [data-content]' }, ms: 150_000, until: (s) => s.rest },
+  { name: '遊戲-挖恐龍化石', kv: { achieve: '@stickers' }, go: { name: 'logic-play', game: 'fossil' }, m: { content: 'button, [role=button], .tile, canvas, .fs-thumb, [data-content]' }, ms: 150_000, until: (s) => s.rest },
   // T-205：車子開在路上、夥伴坐在車上本來就疊著（只看按鈕、石頭、大圖示）
   { name: '遊戲-畫路開車', go: { name: 'logic-play', game: 'drive' }, m: { content: 'button, [role=button], [data-stone]' }, ms: 150_000, until: (s) => s.rest },
   { name: '遊戲-消防車救援', go: { name: 'logic-play', game: 'fire' }, m: { content: 'button, [role=button], .fr-friend' }, ms: 150_000, until: (s) => s.rest },
@@ -131,7 +131,7 @@ const SCENES = [
   // 推倒塔的時候積木交給 ToppleStage 畫（.tp-brick），倒下來疊在一起、疊在底板上本來就會疊
   {
     name: '遊戲-積木自由蓋-恐龍推倒塔',
-    go: { name: 'logic-play', game: 'blocks' },
+    kv: { achieve: '@stickers' }, go: { name: 'logic-play', game: 'blocks' },
     kv: { 'blocks.topple': { recent: [], lastSurprise: true, rounds: 3 } },
     mode: 'topple',
     m: { together: [['.tp-brick', '.tp-brick'], ['.bk-brick', '.bk-brick']] },
