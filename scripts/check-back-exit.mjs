@@ -9,7 +9,8 @@
 // 注意：Playwright 的 page.evaluate、locator、waitForSelector 會帶「使用者操作」（userGesture）執行，等於孩子點了一下，
 // 會把被略過的紀錄救回來、量不到問題；所以開好頁面之後查畫面一律用 CDP 的 Runtime.evaluate（userGesture: false）。
 //
-// 情境（平板橫向 1200×786）：點過一下之後在首頁連續返回、在一堂課裡返回（回首頁）再連續返回、
+// 情境（平板橫向 1200×786）：點過一下之後在首頁連續返回、點今天的朋友進認識新朋友再返回（回首頁）再連續返回、
+// 朋友卡的小遊戲和和大人一起讀一層一層返回、
 // 示範動畫進行中返回、睡覺畫面返回、返回和點一下輪流、連續返回 30 次。
 // 另外記一筆「剛開還沒點過就返回」：沒有使用者操作，網頁加的紀錄一定會被略過，上一頁這條路擋不住（只列出來，不算失敗）。
 // Android 的返回會先交給網頁的 CloseWatcher（Chromium 在 ChromeActivity 註冊，WebAPK 也有），電腦上 Esc 走同一套：
@@ -86,35 +87,45 @@ async function ev(page, expression) {
   }
 }
 
-/** 第一次開：寫好設定（不限時、遊戲角開著），之後每個情境都從乾淨的分頁開始 */
-let seeded = false
-async function open() {
-  const page = await ctx.newPage()
-  cdps.set(page, await ctx.newCDPSession(page))
-  await page.bringToFront()
-  await page.goto(base)
-  for (let i = 0; !(await ev(page, "!!document.querySelector('.scene')").catch(() => false)); i++) {
-    if (i > 600) throw new Error('App 沒有開起來')
-    await page.waitForTimeout(200)
+let seeded = null
+/** 開 App：先寫好設定（不限時、遊戲角開著）、兩位朋友、今天的朋友走到哪一段（seg），再從乾淨的分頁開始 */
+async function open(seg = 'en') {
+  const load = async () => {
+    const page = await ctx.newPage()
+    cdps.set(page, await ctx.newCDPSession(page))
+    await page.bringToFront()
+    await page.goto(base)
+    for (let i = 0; !(await ev(page, "!!document.querySelector('.scene')").catch(() => false)); i++) {
+      if (i > 600) throw new Error('App 沒有開起來')
+      await page.waitForTimeout(200)
+    }
+    return page
   }
-  if (!seeded) {
+  if (seeded !== seg) {
     // 這一頁用完就關掉：寫設定用 page.evaluate 沒關係
-    await page.evaluate(async () => {
+    const page = await load()
+    await page.evaluate(async (seg) => {
+      const { today } = await import('/dodo-adventure/src/lib/db.ts')
+      const why = { round: 1, learn: 0, fix: 0, level: 0 }
+      const log = ['lion', 'automobile'].map((art, i) => ({ id: `be-${i}`, ts: 1765000000000 + i * 3_600_000, date: '2026-12-01', kind: 'sticker', art, seed: 700 + i, why }))
       await new Promise((res, rej) => {
         const rq = indexedDB.open('dodo-adventure')
         rq.onerror = () => rej(rq.error)
         rq.onsuccess = () => {
           const tx = rq.result.transaction('kv', 'readwrite')
-          tx.objectStore('kv').put({ key: 'settings', value: { freePlay: 'always', eyeBreakEvery: 60, dailyMinutes: 0, defaultsV: 5 } })
+          const st = tx.objectStore('kv')
+          st.put({ key: 'settings', value: { freePlay: 'always', eyeBreakEvery: 60, dailyMinutes: 0, defaultsV: 5 } })
+          st.put({ key: 'achieve', value: { v: 2, best: {}, fixes: 0, picks: [], card: { stars: 0, why: { round: 0, learn: 0, fix: 0, level: 0 }, feature: { art: 't-rex', seed: 1 } }, log, seen: log.map((m) => m.id), since: 0 } })
+          st.put({ key: 'friend.today', value: { date: today(), art: 'automobile', seed: 701, L: 'C', word: 'car', id: 'be-1', seg } })
           tx.oncomplete = () => (rq.result.close(), res())
           tx.onerror = () => rej(tx.error)
         }
       })
-    })
-    seeded = true
+    }, seg)
+    seeded = seg
     await page.close()
-    return open()
   }
+  const page = await load()
   // 開機時的轉場走完
   await page.waitForTimeout(1500)
   return page
@@ -150,8 +161,11 @@ async function backs(page, n) {
   return { at: 0 }
 }
 
-async function tapDoor(page, door) {
-  const box = await ev(page, `(() => { const r = document.querySelector('.door[data-door="${door}"], .side-door[data-door="${door}"]').getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height } })()`)
+/** 首頁的東西：今天的朋友（.fh-new）、遊戲角的門（.fh-door） */
+const TODAY = '.fh-new'
+const door = (d) => `.fh-door[data-door="${d}"]`
+async function tapHome(page, sel) {
+  const box = await ev(page, `(() => { const r = document.querySelector(${JSON.stringify(sel)}).getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height } })()`)
   await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2)
 }
 
@@ -184,31 +198,57 @@ async function waitRoute(page, name, ms = 6000) {
   await page.close()
 }
 
-// 2. 進一堂課，返回回首頁（App 裡的返回上一層不變），再連續返回 5 次
-for (const door of ['math', 'english']) {
-  const page = await open()
-  await tapDoor(page, door)
-  const inLesson = await waitRoute(page, 'lesson')
+// 2. 點今天的朋友，進認識新朋友的英文段、數字段，返回回首頁（App 裡的返回上一層不變），再連續返回 5 次
+for (const seg of ['en', 'math']) {
+  const page = await open(seg)
+  await tapHome(page, TODAY)
+  const inLesson = await waitRoute(page, 'friend')
   await page.waitForTimeout(1500)
   const r1 = await androidBack(page)
   const home = r1.left ? false : await waitRoute(page, 'home', 4000)
   await page.waitForTimeout(1200)
   const r2 = r1.left ? { at: 1, why: r1.why } : await backs(page, 5)
   const ok = inLesson && !r1.left && home && r2.at === 0 && (await where(page)) === 'home'
-  note(`一堂課（${door}）：返回回首頁，再連續返回 5 次`, ok, !inLesson ? '點門沒有進到課' : r1.left ? `第 1 次就離開（${r1.why}）` : !home ? `返回沒有回首頁（停在 ${await where(page)}）` : r2.at ? `回首頁之後第 ${r2.at} 次離開（${r2.why}）` : '')
+  note(`認識新朋友（${seg === 'en' ? '英文段' : '數字段'}）：返回回首頁，再連續返回 5 次`, ok, !inLesson ? '點今天的朋友沒有進去' : r1.left ? `第 1 次就離開（${r1.why}）` : !home ? `返回沒有回首頁（停在 ${await where(page)}）` : r2.at ? `回首頁之後第 ${r2.at} 次離開（${r2.why}）` : '')
   await page.close()
 }
 
 // 3. 示範動畫進行中（剛進課、還在示範）就連續返回 8 次
 {
-  const page = await open()
-  await tapDoor(page, 'math')
-  await waitRoute(page, 'lesson')
+  const page = await open('math')
+  await tapHome(page, TODAY)
+  await waitRoute(page, 'friend')
   await page.waitForTimeout(300)
   const r = await backs(page, 8)
   await page.waitForTimeout(1200)
   const at = await where(page)
   note('示範進行中連續返回 8 次', r.at === 0 && at === 'home', r.at ? `第 ${r.at} 次離開（${r.why}）` : at === 'home' ? '' : `停在 ${at}`)
+  await page.close()
+}
+
+// 3b. 朋友卡一層一層返回：小遊戲 → 朋友卡 → 首頁；和大人一起讀（中文課）→ 朋友卡 → 首頁；首頁再返回停在首頁
+for (const [name, r] of [
+  ['小遊戲', "{ name: 'friend-play', key: 'be-1', game: 'flip' }"],
+  ['和大人一起讀', "{ name: 'lesson', subject: 'chinese', via: 'be-1' }"],
+]) {
+  const page = await open()
+  await tapBlank(page)
+  await ev(page, `import('/dodo-adventure/src/lib/nav.ts').then((m) => m.go(${r}))`)
+  await page.waitForTimeout(1800)
+  const seen = []
+  let left = null
+  for (const want of ['friend-card', 'home', 'home']) {
+    const b = await androidBack(page)
+    if (b.left) {
+      left = b.why
+      break
+    }
+    await waitRoute(page, want, 3000)
+    seen.push(await where(page))
+    await page.waitForTimeout(1200)
+  }
+  const ok = !left && seen.join() === 'friend-card,home,home'
+  note(`朋友卡的${name}連續返回：朋友卡 → 首頁 → 停在首頁`, ok, left ? `離開了（${left}）` : ok ? '' : `依序停在 ${seen.join(' → ')}`)
   await page.close()
 }
 
@@ -261,7 +301,7 @@ for (const door of ['math', 'english']) {
 // 8. App 裡的返回上一層不變：著色本 → 畫畫（選白紙還是著色本）→ 首頁，首頁再返回停在首頁
 {
   const page = await open()
-  await tapDoor(page, 'draw')
+  await tapHome(page, door('draw'))
   const inDraw = await waitRoute(page, 'draw')
   await ev(page, "import('/dodo-adventure/src/lib/nav.ts').then((m) => m.go({ name: 'coloring' }))")
   await waitRoute(page, 'coloring')

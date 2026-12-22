@@ -6,7 +6,6 @@ import { overlay, overlayPanel } from '../ui/motion'
 import { go } from '../lib/nav'
 import { say } from '../lib/audio'
 import { grantExtra } from '../lib/session'
-import { homeStyleOf, useSettings } from '../lib/settings'
 import { album } from '../lib/achievements'
 import { ArtSticker } from '../ui/StickerArt'
 
@@ -14,9 +13,8 @@ import { ArtSticker } from '../ui/StickerArt'
 export function Bedtime() {
   const [gate, setGate] = useState(false)
   const [menu, setMenu] = useState(false)
-  const settings = useSettings()
   /** 恐龍朋友圖鑑（T-203）：最新的幾位朋友跟豆豆一起睡（一天一次的晚安，家長 2026-12-22 第 4 題） */
-  const [friends] = useState(() => (homeStyleOf(settings) === 'friends' ? album().filter((s) => s.def.art).slice(-5) : []))
+  const [friends] = useState(() => album().filter((s) => s.def.art).slice(-5))
 
   useEffect(() => {
     void say('bedtime')

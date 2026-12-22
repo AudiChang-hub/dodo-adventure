@@ -198,50 +198,31 @@
   transform: translateX(100%);
 }
 
-/* 圖鑑的格子 */
+/* 圖鑑的格子（stickers.css 的 .sb-*）：本子占滿右欄，上面留給陪玩小字和家長角落；自己捲動 */
 .fh-book {
   position: relative;
   min-width: 0;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  padding: 70px 4px 40px;
-  /* 捲動時上緣淡出，不跟陪玩小字、家長角落疊在一起 */
-  mask-image: linear-gradient(to bottom, transparent 0, #000 56px);
 }
-.fh-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(128px, 1fr));
-  gap: 22px 18px;
+.fh .sb-album {
+  inset: 58px 0 24px 16px;
 }
-.fh-cell {
-  position: relative;
-  aspect-ratio: 1;
+.fh .sb-grid {
+  grid-template-columns: repeat(auto-fill, minmax(116px, 1fr));
+  gap: 18px 16px;
+  padding: 50px 28px 56px 46px;
 }
-.fh-friend {
-  appearance: none;
-  border: 0;
-  background: none;
-  padding: 0;
-  width: 100%;
-  height: 100%;
-  cursor: pointer;
-  touch-action: manipulation;
-}
-.fh-friend-art {
-  display: block;
-  width: 100%;
-  height: 100%;
-  container-type: size;
-}
-.fh-cell[data-fresh] .fh-friend-art {
-  filter: drop-shadow(0 0 6px rgba(241, 210, 124, 0.95));
+/* 星星盒：左欄最下面一排（.fh-side 300px、欄距 28px） */
+.fh .sb-tray {
+  left: -328px;
+  width: 300px;
+  bottom: 26px;
 }
 .fh-play-tab {
   appearance: none;
   border: 0;
   position: absolute;
-  right: -10px;
-  bottom: -10px;
+  right: -8px;
+  bottom: -8px;
   width: 66px;
   height: 66px;
   padding: 10px;
@@ -270,13 +251,20 @@
   width: 160px;
   height: 160px;
 }
-.fh-coplay {
-  max-width: min(420px, 40vw);
+/* 陪玩小字放左欄、月亮和星星盒中間的空位：右上角會被長一點的字幕壓到 */
+.coplay-hint.fh-coplay {
+  left: 28px;
+  right: auto;
+  top: auto;
+  bottom: 96px;
+  width: 300px;
+  max-width: 300px;
+  text-align: center;
 }
 
 /* 手機直式：上面一排今天的朋友和小窗，下面是格子（只要求不跑版） */
 @media (max-width: 760px) {
-  .fh {
+  .screen.fh {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto minmax(0, 1fr);
     padding: 56px 14px 0;
@@ -324,15 +312,15 @@
     width: 92px;
     height: 92px;
   }
-  .fh-book {
-    padding-top: 22px;
-    mask-image: linear-gradient(to bottom, transparent 0, #000 18px);
+  .fh .sb-album {
+    inset: 26px 0 14px;
   }
-  .fh-grid {
-    grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
-    gap: 16px 12px;
+  .fh .sb-grid {
+    grid-template-columns: repeat(auto-fill, minmax(90px, 1fr));
+    gap: 14px 12px;
+    padding: 28px 16px 44px;
   }
-  .fh-coplay {
+  .coplay-hint.fh-coplay {
     display: none;
   }
 }

@@ -3,14 +3,15 @@
 // 驗收（規劃第四節「界線」、第五節家長的 8 題）：
 // - 蛋每天一定來、一天一顆、不累積、不看表現；朋友就是今天的代表字（恐龍、車子、動物優先）。
 // - 認識的段落只往前走；印章做到哪蓋到哪、不重複、壞掉的資料不會讓卡片壞掉。
-// - 遊戲角：朋友圖鑑首頁認識完（英文、數學各上完）就開；舊首頁照舊三堂；家長的今天先打開、一直開著兩邊一樣。
-// - 首頁樣式預設是朋友圖鑑，家長可以切回舊首頁。
+// - 遊戲角：認識完（英文、數學各上完）就開；家長的今天先打開、一直開著照舊。
+// - 只有一個首頁（家長 2026-12-22：一次上線，不做切回舊首頁的開關）。
 // - 舊朋友的複習間隔 1、3、7 天；朋友卡的小遊戲每位朋友每天一組、出題正確（答案唯一、在選項裡）、中班才加難。
 // - 台詞：全部有登記、一句 ≤ 6 個字、不出現集滿、還差、明天見不到這類話。
 import assert from 'node:assert/strict'
+import { existsSync, readFileSync } from 'node:fs'
 import { ASK_KEY, FRIEND_GATE, REVIEW_GAPS, SEGS, STAMP_KEY, TODAY_KEY, addStamp, advance, eggFor, favFriend, friendWord, metToday, reviewDue, stampOf, type FriendToday, type Stamps } from '../src/lib/friend-dex'
-import { playGate, gateNeeds } from '../src/lib/play-gate'
-import { DEFAULTS, homeStyleOf } from '../src/lib/settings'
+import { playGate } from '../src/lib/play-gate'
+import { DEFAULTS, migrateSettings } from '../src/lib/settings'
 import { FAV_CATS } from '../src/lib/sticker-pick'
 import { STICKER_ART, artOf } from '../src/content/sticker-art'
 import { CARD_GAMES, GAME_POOL, cardGames, flipDeck, flipPairs, friendPool, hideRound, orderRound, reviewOptions, seeded, shadowRound, sortRight, sortRound, zhRound, ZH_GROUPS } from '../src/lib/friend-games'
@@ -114,28 +115,25 @@ t('kv 的名字固定（同步、重置用）', () => {
 const run = (subject: LessonRun['subject'], day = D, done = true): LessonRun => ({ subject, date: day, start: 1, ...(done ? { done: 2 } : {}) })
 t('朋友圖鑑首頁：英文、數學兩段今天各上完就開（中文共讀不算在門檻裡）', () => {
   assert.deepEqual(FRIEND_GATE, ['english', 'math'])
-  assert.deepEqual(gateNeeds('friends'), ['english', 'math'])
   assert.equal(metToday([run('english'), run('math')], D), true)
-  assert.equal(playGate([run('english'), run('math')], null, 'after', D, 'friends').open, true)
-  assert.equal(playGate([run('english'), run('math')], null, 'after', D, 'friends').why, 'done')
+  assert.equal(playGate([run('english'), run('math')], null, 'after', D).open, true)
+  assert.equal(playGate([run('english'), run('math')], null, 'after', D).why, 'done')
 })
 t('只上完英文、只有開始沒上完、昨天的都不開', () => {
-  assert.equal(playGate([run('english')], null, 'after', D, 'friends').open, false)
-  assert.equal(playGate([run('english'), run('math', D, false)], null, 'after', D, 'friends').open, false)
-  assert.equal(playGate([run('english', '2026-12-21'), run('math', '2026-12-21')], null, 'after', D, 'friends').open, false)
+  assert.equal(playGate([run('english')], null, 'after', D).open, false)
+  assert.equal(playGate([run('english'), run('math', D, false)], null, 'after', D).open, false)
+  assert.equal(playGate([run('english', '2026-12-21'), run('math', '2026-12-21')], null, 'after', D).open, false)
   assert.equal(metToday([run('english'), run('math', D, false)], D), false)
 })
-t('舊首頁照舊三堂；家長的「今天先打開」「一直開著」兩種首頁一樣', () => {
-  assert.equal(playGate([run('english'), run('math')], null, 'after', D, 'classic').open, false)
-  assert.equal(playGate([run('english'), run('math')], null, 'after', D).open, false)
-  assert.equal(playGate([], { date: D }, 'after', D, 'friends').why, 'today')
-  assert.equal(playGate([], null, 'always', D, 'friends').why, 'always')
+t('家長的「今天先打開」「一直開著」照舊', () => {
+  assert.equal(playGate([], { date: D }, 'after', D).why, 'today')
+  assert.equal(playGate([], null, 'always', D).why, 'always')
 })
-t('首頁樣式：預設朋友圖鑑，家長可以切回舊首頁；設定的預設沒有多存欄位', () => {
-  assert.equal(homeStyleOf(DEFAULTS), 'friends')
-  assert.equal(homeStyleOf({ homeStyle: 'classic' }), 'classic')
-  assert.equal(homeStyleOf({ homeStyle: 'what' as never }), 'friends')
+t('只有一個首頁：沒有切回舊首頁的設定，三扇課門的畫面不在了；舊存檔多出來的 homeStyle 不影響讀設定', () => {
   assert.equal('homeStyle' in DEFAULTS, false)
+  assert.equal(migrateSettings({ homeStyle: 'classic', freePlay: 'after', defaultsV: 5 } as never).s.freePlay, 'after')
+  for (const f of ['src/screens/Home.tsx', 'src/lessons/LessonBye.tsx', 'src/screens/StickerBook.tsx']) assert.ok(!existsSync(f), `${f} 還在`)
+  assert.doesNotMatch(readFileSync('src/App.tsx', 'utf8'), /homeStyle|classic/)
 })
 
 // ── 舊朋友出來複習 ───────────────────────────────────────

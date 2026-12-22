@@ -2,49 +2,6 @@
 .home {
   background: linear-gradient(#e8f0ee 0%, var(--paper) 62%);
 }
-.home-title {
-  position: absolute;
-  left: 34px;
-  top: 26px;
-  font-family: 'Huninn', sans-serif;
-  font-size: 26px;
-  color: var(--ink-soft);
-  letter-spacing: 0.08em;
-}
-.home-title small {
-  display: block;
-  font-size: 15px;
-  letter-spacing: 0.02em;
-  color: var(--ink-faint);
-  margin-top: 2px;
-}
-/* 給大人看的安裝提示：跟標題同一層級的淡墨小字，不是按鈕 */
-.install-hint {
-  position: absolute;
-  left: 34px;
-  top: 158px;
-  margin: 0;
-  display: flex;
-  gap: 8px;
-  align-items: flex-start;
-  padding: 8px 14px 8px 10px;
-  white-space: nowrap;
-  border-radius: 12px;
-  background: rgba(251, 248, 242, 0.55);
-  font-family: 'Huninn', sans-serif;
-  font-size: 13px;
-  line-height: 1.55;
-  letter-spacing: 0.02em;
-  color: var(--ink-faint);
-  pointer-events: none;
-}
-.install-hint svg {
-  flex: none;
-  width: 15px;
-  height: 15px;
-  margin-top: 2px;
-}
-
 /* ── 睡覺 ─────────────────────────────────────────────────── */
 .bedtime {
   background: #3b4560;

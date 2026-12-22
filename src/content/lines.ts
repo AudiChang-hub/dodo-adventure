@@ -99,28 +99,10 @@ for (const s of ['dodo', 'bobo'] as const) def(`listen.first.${s}`, s, 'Listen f
 praise.dodo.forEach((t, i) => def(`praise.en.${i}`, 'dodo', t))
 
 // ── 首頁 ───────────────────────────────────────────────────
-def('home.hello', 'dodo', `Hi, ${N}! Let's go!`)
-// 記住三隻恐龍的名字（T-137，家長：孩子只知道豆豆）。前幾次打開 App，豆豆在首頁介紹大家，說到誰、那隻就跳一下（screens/Home.tsx）
-def('home.intro.0', 'dodo', `Hi, ${N}! I'm Dodo!`)
-def('home.intro.1', 'dodo', 'This is Bobo!')
-def('home.intro.2', 'dodo', 'And this is Momo!')
 // 上課開場先叫自己的名字（英文課 Meet、數學課開場）；中文課不出聲，莫莫旁邊放名牌（games/Shell）
 def('hi.dodo', 'dodo', "Hi! I'm Dodo!")
 def('hi.bobo', 'bobo', "Hi! I'm Bobo!")
 def('bedtime', 'dodo', `Dodo is sleepy... Let's play again tomorrow. Good night, ${N}!`)
-// 下課的晚安道別（T-118，lessons/LessonBye.tsx）：孩子點恐龍，恐龍揮手說晚安、躺下睡覺。中文課的莫莫不出聲（親子共讀）
-// T-137：道別帶恐龍自己的名字
-def('bye.night.dodo', 'dodo', `Good night, ${N}! Dodo will miss you!`)
-def('bye.night.bobo', 'bobo', `Good night, ${N}! Bobo will miss you!`)
-// 下課畫面一出來就請他點恐龍（T-141：以前沒有聲音、手 3 秒後才來，孩子「好久喔、不知道要做什麼」先按了返回）。莫莫照舊不出聲
-def('bye.ask.dodo', 'dodo', "Tap me! Let's say good night!")
-def('bye.ask.bobo', 'bobo', "Tap me! Let's say good night!")
-// 晚安道別還沒說完就按返回（T-143）：回到首頁後恐龍說一聲再見，不是一聲不響被丟回首頁（lessons/LessonScreen.tsx）。莫莫不出聲
-def('bye.leave.dodo', 'dodo', `Bye-bye, ${N}! See you soon!`)
-def('bye.leave.bobo', 'bobo', `Bye-bye, ${N}! See you soon!`)
-// 今天最後一堂（三堂都上完）的下課（T-184 G1，lessons/LessonBye.tsx 的 LessonPlay）：恐龍不睡覺，說去玩、旁邊是遊戲角的大門。莫莫不出聲
-def('bye.play.dodo', 'dodo', `Play time, ${N}!`)
-def('bye.play.bobo', 'bobo', `Play time, ${N}!`)
 // 每局最後一題（比較難）：只說 Last one!，不用 tricky 這種抽象字
 def('challenge', 'dodo', 'Last one!')
 def('challenge.bobo', 'bobo', 'Last one!')

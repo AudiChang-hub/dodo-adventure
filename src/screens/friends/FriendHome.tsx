@@ -18,6 +18,11 @@ import './friends.css'
 
 /** 蛋敲幾下開（跟貼紙蛋一樣三下） */
 const EGG_TAPS = 3
+/**
+ * 剛孵出來的朋友隔多久才收點擊：它出現在蛋的位置，剛好在手指下面。
+ * 敲開的那一下、敲完還在連敲的都不算點朋友，他先看到新朋友，停下來再點才開始認識。
+ */
+const BORN_ARM_MS = 800
 /** 點了月亮，多久內再點一次才去睡覺（不小心點到不會直接睡） */
 const MOON_CONFIRM_MS = 8000
 
@@ -25,14 +30,14 @@ let greeted = false
 
 /**
  * 恐龍朋友圖鑑首頁（T-203，T-202 規劃方案 A1；家長 2026-12-22 選定）：
- * - 一打開就是他全部的朋友（貼紙升級成朋友，最新的在最前面），點一下跟貼紙一樣會動、念名字（第一下永遠純玩）；
- *   點了旁邊冒出「一起玩」的小拼圖，點它進朋友卡（印章、小遊戲）。
+ * - 一打開就是他全部的朋友（T-201 的貼紙格子，最新的在最前面），點一下永遠純玩（動一動、念名字、星星盒）；
+ *   點了旁邊冒出「一起玩」的小拼圖，點它進朋友卡（印章、小遊戲）。今天的朋友認識完以後，格子才示範、亮下一張。
  * - 左上是今天的蛋：每天一顆、打開就在、不用先上課；敲三下孵出今天的朋友，點朋友開始認識（英文段 → 數字段 → 印章）。
  *   蛋不看表現、不累積、沒有空格和「還差幾個」（規劃第四節界線）。
- * - 遊戲角（遊戲、畫畫）兩扇小窗：認識完今天的新朋友才開（家長 2026-12-22 第 3 題甲，lib/play-gate.ts 的 gateNeeds）；
+ * - 遊戲角（遊戲、畫畫）兩扇小窗：認識完今天的新朋友才開（家長 2026-12-22 第 3 題甲，lib/play-gate.ts）；
  *   鎖住時點了說 Let's meet our new friend first!、今天的朋友亮一下，不晃、不打叉。
  * - 月亮：他說要睡了，點兩下去睡覺畫面（一天一次的晚安，第 4 題；時間到的晚安照舊由 lib/session 處理）。
- * 舊首頁（三扇課門，screens/Home.tsx）留著，家長區「首頁樣式」可以切回去。
+ * 這是唯一的首頁：舊的三扇課門首頁 2026-12-22 拿掉（家長決定一次上線，不做切回的開關）。
  */
 export function FriendHome() {
   const install = useInstall()
@@ -42,9 +47,14 @@ export function FriendHome() {
   const [cracks, setCracks] = useState(0)
   /** 剛孵出來（跳出來、發亮） */
   const [born, setBorn] = useState(false)
+  /** 剛孵出來、手還沒停：先不收點擊 */
+  const [arming, setArming] = useState(false)
+  const armAt = useRef(0)
   /** 點了鎖住的遊戲角：今天的朋友亮一下 */
   const [glow, setGlow] = useState(0)
   const [moon, setMoon] = useState(0)
+  /** 招呼說完、今天的朋友也認識完了：格子示範一次（每次打開 App 一次） */
+  const [demo, setDemo] = useState(false)
   const moonAt = useRef(0)
   const tap = useTaps()
   const still = useReducedMotion()
@@ -57,21 +67,26 @@ export function FriendHome() {
     void loadStamps().then((s) => live.current && setStamps(s))
     return () => {
       live.current = false
+      clearTimeout(armAt.current)
     }
   }, [])
 
   // 第一次打開：招呼一句（音效解鎖了才說）；今天的蛋還沒孵就說有新蛋
   const egg = !!t && !t.id
+  /** 今天的朋友認識完了：格子才亮下一張、手指才過來（之前先看今天的蛋、今天的朋友） */
+  const met = t?.seg === 'stamp' || t?.seg === 'done'
   useEffect(() => {
     if (greeted || !t) return
     const hello = () => {
       if (greeted) return
       greeted = true
-      void say(egg ? 'fd.egg.hi' : 'fd.home.hello')
+      void say(egg ? 'fd.egg.hi' : 'fd.home.hello').then(() => {
+        if (live.current && met) setDemo(true)
+      })
     }
     if (audioReady()) hello()
     else return onUnlock(hello)
-  }, [t, egg])
+  }, [t, egg, met])
 
   // 遊戲角剛打開（認識完今天的新朋友、回到首頁）：說一次 Play corner is open!（每天一次）
   useEffect(() => {
@@ -84,6 +99,13 @@ export function FriendHome() {
   const shut = !!gate && !gate.open
   const hatched = !!t?.id
 
+  /** 從這一下重新算 */
+  const arm = () => {
+    setArming(true)
+    clearTimeout(armAt.current)
+    armAt.current = window.setTimeout(() => setArming(false), BORN_ARM_MS)
+  }
+
   const knock = async () => {
     if (!t || hatched || cracks >= EGG_TAPS) return
     const c = cracks + 1
@@ -95,6 +117,7 @@ export function FriendHome() {
     if (!live.current) return
     setT(x)
     setBorn(true)
+    arm()
     stopSpeech()
     await say('fd.hatch', `stk.art.${x.art}`, 'fd.meet.go')
   }
@@ -102,7 +125,7 @@ export function FriendHome() {
   const meet = () => {
     if (!t) return
     sfx.pop()
-    if (t.seg === 'stamp' || t.seg === 'done') return go({ name: 'friend-card', key: t.id! })
+    if (met) return go({ name: 'friend-card', key: t.id! })
     go({ name: 'friend' })
   }
 
@@ -134,7 +157,7 @@ export function FriendHome() {
     <div className="screen home fh" data-egg={hatched ? t?.seg : 'egg'} data-corner={shut ? 'locked' : 'open'}>
       <aside className="fh-side">
         {/* 今天的蛋／今天的朋友 */}
-        <div className="fh-today" data-glow={glow || undefined}>
+        <div className="fh-today" data-glow={glow || undefined} onPointerDownCapture={() => arming && arm()}>
           {t && !hatched && (
             <motion.button
               key="egg"
@@ -160,6 +183,7 @@ export function FriendHome() {
               className="fh-new"
               data-new={t.seg}
               aria-label="今天的新朋友"
+              style={{ pointerEvents: arming ? 'none' : 'auto' }}
               initial={born ? { scale: 0.3, opacity: 0, y: 30 } : false}
               animate={glow && !still ? { scale: [1, 1.1, 1], opacity: 1, y: 0 } : { scale: 1, opacity: 1, y: 0 }}
               transition={born ? { type: 'spring', stiffness: 220, damping: 14 } : { duration: 0.6 }}
@@ -232,7 +256,7 @@ export function FriendHome() {
       </aside>
 
       <main className="fh-book">
-        <FriendGrid />
+        <FriendGrid lead={met} demo={demo} />
       </main>
 
       <AnimatePresence>
@@ -253,7 +277,7 @@ export function FriendHome() {
   )
 }
 
-/** 窗簾：鎖住時兩邊拉上、中間留一條縫（跟舊首頁的遊戲角一樣，不用鎖頭、不變灰） */
+/** 窗簾：鎖住時兩邊拉上、中間留一條縫（不用鎖頭、不變灰） */
 function Curtains() {
   return (
     <span className="fh-curtains" aria-hidden="true">

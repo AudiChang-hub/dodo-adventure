@@ -7,7 +7,6 @@ import { FIX_STEPS, artSticker, fixSticker, stickerFor, thingPic, type Pic, type
 import { ACH_COUNT } from '../content/lines-achieve'
 import type { Speaker } from '../content/registry'
 import { eggOptions, featureFor, recommend, type Stk } from './sticker-pick'
-import { afterLesson, type LessonGap } from './lesson-sticker'
 
 /**
  * 成就感強化：孩子看得見、會一直累積的進步（不是分數、不會被拿走）。
@@ -77,8 +76,8 @@ export interface Store {
    * 照樣放在貼紙本裡（舊貼紙不會消失）；這之後的里程碑改成給加速的星星，不再自動變成貼紙。
    */
   since: number
-  /** 學校的課：上次挑貼紙之後上了幾堂、這一輪第幾堂出現（lib/lesson-sticker.ts）。舊資料沒有，第一次上完課再抽 */
-  gap?: LessonGap
+  /** 舊的：下課不定時挑貼紙（A7）記的間隔。2026-12-22 起每天的朋友來自首頁的蛋，不再讀寫；平板上舊的留著不動 */
+  gap?: unknown
 }
 
 const KEY = 'achieve'
@@ -293,19 +292,6 @@ function addStars(gained: StarWhy[]): CardGain {
   }
   save()
   return { before, gained: shown, full, feature, left: full ? 0 : CARD_GOAL - store.card.stars }
-}
-
-/**
- * 上完學校的一堂課（src/lessons/ 的 onDone）：這一堂有沒有挑貼紙。
- * 不是每堂都有（A7）：平均每 3～4 堂一次、間隔不固定、事先不說（規則在 lib/lesson-sticker.ts）。
- * 有的話給一張待挑的貼紙（不用集滿貼紙卡）；上次說「等一下再選」或按返回留著的那張還沒挑，這次就挑那一張，不再多給。
- */
-export function lessonDone(): boolean {
-  const { sticker, gap } = afterLesson(store.gap)
-  store.gap = gap
-  if (sticker && !store.picks.length) store.picks = [{ ts: Date.now(), why: { ...noWhy(), round: 1 }, feature: featureFor(history()) }]
-  save()
-  return sticker
 }
 
 function addMilestone(m: Milestone) {

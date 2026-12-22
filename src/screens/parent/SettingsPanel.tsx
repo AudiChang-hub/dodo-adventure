@@ -1,4 +1,4 @@
-import { SCHOOL_DEFAULT, homeStyleOf, schoolLettersOf, updateSettings, useSettings, type HomeStyle, type Settings } from '../../lib/settings'
+import { SCHOOL_DEFAULT, schoolLettersOf, updateSettings, useSettings, type Settings } from '../../lib/settings'
 import { useSync, signIn, signOut, syncNow, syncConfigured } from '../../lib/sync'
 import { setVolume } from '../../lib/audio'
 import { useInstall, promptInstall } from '../../lib/install'
@@ -102,10 +102,10 @@ function VersionCard() {
 }
 
 /**
- * 首頁的遊戲角（畫畫和邏輯遊戲，T-152）：上完今天的三堂課才開（預設，家長 2026-11-19 決定，T-170），或一直開著。
- * 上完才開的時候多一個「今天先打開」：只算今天，隔天自動恢復（lib/play-gate.ts 的 home.unlockToday）。
+ * 首頁的遊戲角（畫畫和邏輯遊戲，T-152）：認識完今天的新朋友才開（預設，家長 2026-12-22，T-203），或一直開著。
+ * 認識完才開的時候多一個「今天先打開」：只算今天，隔天自動恢復（lib/play-gate.ts 的 home.unlockToday）。
  */
-function PlayCornerField({ freePlay, friends, onChange }: { freePlay: Settings['freePlay']; friends: boolean; onChange: (v: Settings['freePlay']) => void }) {
+function PlayCornerField({ freePlay, onChange }: { freePlay: Settings['freePlay']; onChange: (v: Settings['freePlay']) => void }) {
   const [today, setToday] = useUnlockToday()
   return (
     <Field
@@ -113,14 +113,12 @@ function PlayCornerField({ freePlay, friends, onChange }: { freePlay: Settings['
       hint={
         freePlay !== 'after'
           ? '首頁的遊戲角隨時都能進去。'
-          : friends
-            ? '朋友圖鑑首頁：認識完今天的新朋友（英文、數字兩段都做完）窗簾就拉開。和大人一起讀中文不算在裡面；沒辦法陪的日子，可以今天先打開。'
-            : '首頁的遊戲角上面有三盞門燈，上完一堂亮一盞，三堂都上完窗簾就拉開。中文課要大人一起念；沒辦法陪的日子，可以今天先打開。'
+          : '認識完今天的新朋友（英文、數字兩段都做完）窗簾就拉開。和大人一起讀中文不算在裡面；要先讓他玩的日子，可以今天先打開。'
       }
     >
       <select value={freePlay} onChange={(e) => onChange(e.target.value as Settings['freePlay'])} data-setting="freePlay">
         <option value="always">一直開著</option>
-        <option value="after">{friends ? '認識完今天的新朋友才開（預設）' : '上完今天的三堂課才開（預設）'}</option>
+        <option value="after">認識完今天的新朋友才開（預設）</option>
       </select>
       {freePlay === 'after' &&
         (today ? (
@@ -215,16 +213,7 @@ export function SettingsPanel({ onChanged }: { onChanged: () => void }) {
             ))}
           </select>
         </Field>
-        <Field
-          label="首頁樣式"
-          hint="恐龍朋友圖鑑（T-203）：一打開就是他全部的朋友，每天孵一位新朋友，認識它就是當天的英文和數字。舊首頁是三扇課門。兩邊的資料共用，切來切去不會壞。"
-        >
-          <select value={homeStyleOf(s)} onChange={(e) => set({ homeStyle: e.target.value as HomeStyle })} data-setting="homeStyle">
-            <option value="friends">恐龍朋友圖鑑（預設）</option>
-            <option value="classic">舊首頁（三扇課門）</option>
-          </select>
-        </Field>
-        <PlayCornerField freePlay={s.freePlay} friends={homeStyleOf(s) === 'friends'} onChange={(v) => set({ freePlay: v })} />
+        <PlayCornerField freePlay={s.freePlay} onChange={(v) => set({ freePlay: v })} />
         <Field
           label="單字中文提示"
           hint="教學卡教一個英文單字時，接著用中文說一次，再用英文說一次，例如「Apple → 蘋果 → Apple」，字幕也會顯示中文。孩子學會這個字以後就只說英文；在「單字清單」勾了「他不認得」的字，會重新帶回中文。其他語音都是英文。"

@@ -1,7 +1,7 @@
 // 恐龍朋友圖鑑（T-203）的實機檢查和截圖：node scripts/friend-dex-shots.mjs [輸出資料夾]
 // 自己開一個 vite（scripts/devserver/start.mjs），用 Playwright 的觸控照三歲的操作走一輪：
 // 首頁一打開就是全部朋友、今天的蛋敲三下孵出來、點朋友進認識新朋友（英文段 → 數字段）、蓋印章、
-// 遊戲角認識完才開、朋友卡、每一種小遊戲、和大人一起讀、睡覺畫面、家長區切回舊首頁。
+// 遊戲角認識完才開、朋友卡、每一種小遊戲、和大人一起讀、睡覺畫面、家長區朋友圖鑑。
 // 平板橫向 1200×786，手機直式 390×844（只看不跑版、沒有水平捲動）。
 // 預設寫到主 repo 的 docs/T-203/截圖（worktree 裡的 docs/ 不會留下來）。有任何一項不合格就 exit 1。
 import fs from 'node:fs'
@@ -68,20 +68,23 @@ function baseKv(n, settings = {}) {
   }
 }
 
+/** 開著的分頁：哪一段等不到東西時，存一張當下的畫面好查 */
+const pages = new Set()
 async function open(browser, viewport, kv, del = ['friend.today', 'friend.stamps', 'lesson.log']) {
   const ctx = await browser.newContext({ viewport, hasTouch: true, deviceScaleFactor: 1 })
   const page = await ctx.newPage()
+  pages.add(page)
+  page.on('close', () => pages.delete(page))
   const errors = []
   page.on('pageerror', (e) => errors.push(String(e)))
   page.on('console', (m) => m.type() === 'error' && !/status of 403|Failed to load resource/.test(m.text()) && errors.push(m.text()))
   await page.goto(URL, { timeout: 180_000 })
   await page.waitForSelector('.screen', { timeout: 120_000 })
-  await page.evaluate(() => localStorage.setItem('dodo:toy', 'off'))
   await putKv(page, kv, del)
   await page.reload()
   await page.waitForSelector('.screen', { timeout: 60_000 })
-  // 音效解鎖（點一下空白處）
-  await page.touchscreen.tap(700, 400)
+  // 音效解鎖（點一下空白處：左欄和格子中間的上面，不會點到朋友）
+  await page.touchscreen.tap(330, 20)
   await wait(900)
   return { ctx, page, errors }
 }
@@ -112,19 +115,19 @@ const TAB = { width: 1200, height: 786 }
 const PHONE = { width: 390, height: 844 }
 try {
   // ── 1. 平板：首頁一打開就是全部朋友＋今天的蛋 ───────────────────
-  {
+  const part1 = async () => {
     const { ctx, page, errors } = await open(browser, TAB, baseKv(14))
-    await page.waitForSelector('.fh-grid')
-    const cells = await page.locator('.fh-cell').count()
+    await page.waitForSelector('.sb-grid')
+    const cells = await page.locator('.sb-slot').count()
     check('首頁一打開就是全部朋友（14 位一張不少）', cells === 14, `${cells} 位`)
     check('今天的蛋在首頁（不用先上課）', (await page.locator('.fh-egg').count()) === 1)
     check('遊戲角還沒開（窗簾拉著）', (await page.locator('.fh-door[data-door="logic"][data-shut]').count()) === 1)
     await shot(page, '01-平板-首頁-今天的蛋')
     // 點一位朋友：純玩（念名字）＋冒出一起玩的小拼圖；路由不變
-    await tapSel(page, '.fh-cell:nth-child(2) .fh-friend')
+    await tapSel(page, '.sb-slot:nth-child(2) .sb-item')
     await wait(600)
     check('點朋友第一下是純玩（留在首頁）', (await route(page)).name === 'home')
-    check('點了冒出「一起玩」小拼圖', (await page.locator('.fh-play-tab').count()) === 1, JSON.stringify(await page.locator('.fh-grid').evaluate((e) => ({ tab: e.dataset.tab, hop: e.dataset.hop }))))
+    check('點了冒出「一起玩」小拼圖', (await page.locator('.fh-play-tab').count()) === 1)
     await shot(page, '02-平板-首頁-點朋友')
     // 點鎖住的遊戲角：不進去
     await tapSel(page, '.fh-door[data-door="logic"]')
@@ -138,7 +141,7 @@ try {
     await page.waitForSelector('.fh-new', { timeout: 5000 })
     await wait(1200)
     const t = await getKv(page, 'friend.today')
-    check('敲三下孵出今天的朋友（進圖鑑）', !!t?.id && (await page.locator('.fh-cell').count()) === 15, t ? `${t.art}（${t.L}：${t.word}）` : '')
+    check('敲三下孵出今天的朋友（進圖鑑）', !!t?.id && (await page.locator('.sb-slot').count()) === 15, t ? `${t.art}（${t.L}：${t.word}）` : '')
     await shot(page, '03-平板-首頁-孵出來')
     // 點朋友開始認識：英文段
     await tapSel(page, '.fh-new')
@@ -153,7 +156,7 @@ try {
   }
 
   // ── 2. 數字段、印章（從 kv 接到那一段） ──────────────────────
-  {
+  const part2 = async () => {
     const d = todayStr()
     const kv = { ...baseKv(14), 'friend.today': { date: d, art: 'automobile', seed: 77, L: 'C', word: 'car', id: 'stk-test-13', seg: 'math' } }
     const { ctx, page, errors } = await open(browser, TAB, kv, ['friend.stamps', 'lesson.log'])
@@ -184,7 +187,7 @@ try {
   }
 
   // ── 3. 朋友卡、小遊戲 ───────────────────────────────────────
-  {
+  const part3 = async () => {
     const d = todayStr()
     const kv = {
       ...baseKv(14),
@@ -244,8 +247,8 @@ try {
     await ctx.close()
   }
 
-  // ── 4. 月亮兩下去睡覺；家長切回舊首頁 ─────────────────────────
-  {
+  // ── 4. 月亮兩下去睡覺 ─────────────────────────
+  const part4 = async () => {
     const { ctx, page, errors } = await open(browser, TAB, baseKv(14))
     await page.waitForSelector('.fh-door.is-moon')
     await tapSel(page, '.fh-door.is-moon')
@@ -256,17 +259,12 @@ try {
     check('再點一次去睡覺畫面', (await route(page)).name === 'bedtime')
     await wait(2600)
     await shot(page, '13-平板-睡覺-朋友們一起睡')
+    check('沒有錯誤', errors.length === 0, errors.slice(0, 3).join(' | '))
     await ctx.close()
-    const b = await open(browser, TAB, baseKv(14, { homeStyle: 'classic' }))
-    await b.page.waitForSelector('.home.school', { timeout: 20_000 })
-    check('家長區切回舊首頁：三扇課門', (await b.page.locator('.door[data-door]').count()) >= 3)
-    await shot(b.page, '14-平板-舊首頁')
-    check('沒有錯誤', errors.length === 0 && b.errors.length === 0, [...errors, ...b.errors].slice(0, 3).join(' | '))
-    await b.ctx.close()
   }
 
   // ── 家長區：朋友圖鑑頁（平板、手機） ─────────────────────────
-  {
+  const part5 = async () => {
     const d = todayStr()
     const kv = {
       ...baseKv(14),
@@ -277,6 +275,8 @@ try {
     for (const [vp, tag] of [[TAB, '平板'], [PHONE, '手機']]) {
       const { ctx, page, errors } = await open(browser, vp, kv, ['lesson.log'])
       await go(page, { name: 'parent' })
+      // 換畫面的轉場還沒走完時點的不算（ui/Scenes.tsx）：等它走完再點分頁
+      await wait(1500)
       await page.getByRole('button', { name: '朋友圖鑑' }).first().click()
       await page.waitForSelector('.fdx-row', { timeout: 20_000 })
       await wait(400)
@@ -291,7 +291,7 @@ try {
   }
 
   // ── 5. 手機直式（只看不跑版） ───────────────────────────────
-  {
+  const part6 = async () => {
     const d = todayStr()
     const kv = {
       ...baseKv(14),
@@ -299,7 +299,7 @@ try {
       'friend.stamps': { 'stk-test-13': { L: ['C'], n: [3], g: [] } },
     }
     const { ctx, page, errors } = await open(browser, PHONE, kv, ['lesson.log'])
-    await page.waitForSelector('.fh-grid')
+    await page.waitForSelector('.sb-grid')
     await wait(600)
     check('手機：首頁沒有水平捲動', await noHScroll(page))
     await shot(page, '20-手機-首頁')
@@ -323,8 +323,16 @@ try {
     check('沒有錯誤', errors.length === 0, errors.slice(0, 3).join(' | '))
     await ctx.close()
   }
+
+  // 每一段用自己的瀏覽器資料，互不相干：一起跑
+  await Promise.all([part1(), part2(), part3(), part4(), part5(), part6()])
 } catch (e) {
   check('跑完', false, String(e).slice(0, 300))
+  let k = 0
+  for (const p of pages) {
+    console.log(`沒跑完的分頁 ${++k}：${await p.evaluate(() => `${document.querySelector('.screen')?.className}｜${(document.body.innerText ?? '').slice(0, 120)}`).catch((x) => String(x).slice(0, 80))}`)
+    await p.screenshot({ path: path.join(OUT, `沒跑完-${k}.png`) }).catch(() => {})
+  }
 } finally {
   await browser.close()
   vite.kill()

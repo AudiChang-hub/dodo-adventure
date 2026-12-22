@@ -136,15 +136,8 @@ const SCENES = [
     ms: 150_000,
     until: (s) => s.rest,
   },
-  // 貼紙本：8 張貼紙的格子（T-201：一進來就是全部貼紙，貼貼樂取消）；示範的手指本來就是要指著貼紙，不算
-  {
-    name: '貼紙本-格子',
-    go: { name: 'stickers' },
-    kv: { achieve: '@stickers' },
-    m: { root: '.screen', chrome: [{ name: '主持恐龍', sel: '.sb-host svg' }], ignore: ['.sb-hand'] },
-    ms: 10_000,
-    still: true,
-  },
+  // 首頁：8 位朋友的格子（T-201、T-203）；示範的手指本來就是要指著貼紙，不算
+  { name: '首頁-朋友格子', go: { name: 'home' }, kv: { achieve: '@stickers' }, m: { root: '.screen', ignore: ['.sb-hand'] }, ms: 10_000, still: true },
   { name: '首頁-遊戲角開著', go: { name: 'home' }, m: { root: '.screen' }, ms: 8_000, still: true },
   { name: '首頁-遊戲角上鎖', go: { name: 'home' }, settings: { freePlay: 'after' }, m: { root: '.screen' }, ms: 8_000, still: true },
   { name: '晚安', go: { name: 'bedtime' }, m: { root: '.screen' }, ms: 8_000, still: true },

@@ -1,17 +1,17 @@
 // T-184（T-181 設計稿第二節 G1～G4、5-3 S2）的單元測試。
 // 執行：npx tsx scripts/test-corner-t184.ts（npm run verify 的「單元：遊戲角入口與純玩、敲恐龍蛋」）
 // 驗收：
-// - G1：三堂都上完的那一堂才改說 Play time!（第一、二堂照舊晚安；別天的不算；門檻 playGate 照舊）；下課畫面接上遊戲角。
+// - G1：T-203 起認識完今天的新朋友，遊戲角就開；每堂的下課道別（Play time!、晚安）跟著三扇課門的首頁一起拿掉。
 // - G2：遊戲角的迷宮只出一般的（沒有數字、字母）、翻翻牌只出圖的牌組；課裡的程式和輪流記錄照舊；積木自由蓋蓋完不數。
 // - G3：選單卡片同一天一樣、隔天換；新的遊戲第一次出現才指。
 // - G4：迷宮先選小、大；小迷宮不動等級，大迷宮照舊升級。
-// - S2：蛋裡 3 張、至少 2 張恐龍／車子／動物、主角不重複、蓋著的那一張在裡面；說他做了什麼的台詞（叫 buddy、不放名字）；
-//   收下後直接到下課畫面（不再等「下一步」的箭頭），「再看別的」拿掉。
+// - S2：蛋裡 3 張、至少 2 張恐龍／車子／動物、主角不重複、蓋著的那一張在裡面；先稱讚的台詞（叫 buddy、不放名字）；
+//   收下後直接收起來（不再等「下一步」的箭頭），「再看別的」拿掉。蛋現在只在貼紙卡集滿時出來（ui/Celebrate.tsx）。
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import '../src/content/lines'
 import { hasLine, line } from '../src/content/lines'
-import { endsLessons, playGate } from '../src/lib/play-gate'
+import { playGate } from '../src/lib/play-gate'
 import type { LessonRun } from '../src/lib/readiness'
 import { cornerLook, dayPick, MAZE_CARD_GOALS, MAZE_CARD_LOOKS, MEMORY_CARD_PICS } from '../src/games/logic/day-look'
 import { CORNER_GAMES, newCornerGame } from '../src/games/logic/pick-grid'
@@ -19,7 +19,6 @@ import { CORNER_MAZE_MODE, MAZE_MAX, SMALL_MAZE, afterMaze, afterSmallMaze, asks
 import { CORNER_MEMORY_DECK, faceOf, memoryRound, normalizeMemory, type MemoryLevel } from '../src/games/memory/plan'
 import { EGG_FAVS, EGG_OPTIONS, FAV_CATS, eggOptions } from '../src/lib/sticker-pick'
 import { STICKER_ART } from '../src/content/sticker-art'
-import { DID_ANY, DID_ZH, didKey, didLetterKey, didNumberKey } from '../src/lessons/did-line'
 import { FOSSIL_DINOS } from '../src/games/fossil/plan'
 import { BACK_STYLES } from '../src/games/memory/backs'
 
@@ -41,41 +40,17 @@ const run = (subject: LessonRun['subject'], date = DAY, done = true): LessonRun 
 
 // ── G1 ───────────────────────────────────────────────
 
-ok('G1：今天第一堂、第二堂上完照舊晚安（不是最後一堂）', () => {
-  assert.equal(endsLessons([], 'english', DAY), false)
-  assert.equal(endsLessons([run('english')], 'chinese', DAY), false)
-  assert.equal(endsLessons([run('english'), run('english')], 'math', DAY), false)
-})
-ok('G1：另外兩科今天上完了，這一堂就是最後一堂（任何順序）', () => {
-  assert.equal(endsLessons([run('english'), run('chinese')], 'math', DAY), true)
-  assert.equal(endsLessons([run('math'), run('chinese')], 'english', DAY), true)
-  assert.equal(endsLessons([run('english'), run('math')], 'chinese', DAY), true)
-})
-ok('G1：別天的、中途離開的不算；三堂都上完後再上一堂也接遊戲角（遊戲角已經開了）', () => {
-  assert.equal(endsLessons([run('english', '2026-12-15'), run('chinese', '2026-12-15')], 'math', DAY), false)
-  assert.equal(endsLessons([run('english'), run('chinese', DAY, false)], 'math', DAY), false)
-  assert.equal(endsLessons([run('english'), run('chinese'), run('math')], 'english', DAY), true)
-})
-ok('G1：門檻照舊（playGate 只看三堂上完、今天先打開、一直開著）', () => {
+ok('G1（T-203 改）：門檻是認識完今天的新朋友（英文、數學），今天先打開、一直開著照舊', () => {
   assert.equal(playGate([run('english'), run('chinese')], null, 'after', DAY).open, false)
-  assert.equal(playGate([run('english'), run('chinese'), run('math')], null, 'after', DAY).why, 'done')
+  assert.equal(playGate([run('english'), run('math')], null, 'after', DAY).why, 'done')
   assert.equal(playGate([], { date: DAY }, 'after', DAY).why, 'today')
   assert.equal(playGate([], null, 'always', DAY).why, 'always')
 })
-ok('G1：Play time 的台詞（豆豆、波波；莫莫不出聲）叫 buddy', () => {
-  for (const h of ['dodo', 'bobo']) {
-    assert.match(line(`bye.play.${h}`).text, /Play time, buddy!/)
-    assert.equal(line(`bye.play.${h}`).speaker, h)
-  }
-  assert.equal(hasLine('bye.play.momo'), false)
-})
-ok('G1：下課畫面接上：最後一堂 LessonBye 拿到 play、點大門去遊戲選單；時間到照舊晚安', () => {
+ok('G1（T-203 改）：每堂的下課道別拿掉了：上完直接回朋友卡或首頁，台詞也不在了', () => {
   const ls = src('src/lessons/LessonScreen.tsx')
-  assert.match(ls, /play=\{lastOne\.current\}/)
-  assert.match(ls, /go\(\{ name: 'logic' \}\)/)
-  const lb = src('src/lessons/LessonBye.tsx')
-  assert.match(lb, /if \(play && !timeUp\) return <LessonPlay/)
-  assert.match(lb, /return <LessonNight/)
+  assert.doesNotMatch(ls, /StickerPicker|LessonPlay|setEnd/)
+  assert.match(ls, /via \? \{ name: 'friend-card', key: via \} : \{ name: 'home' \}/)
+  for (const k of ['bye.play.dodo', 'bye.night.dodo', 'bye.ask.dodo', 'bye.leave.dodo']) assert.equal(hasLine(k), false, k)
 })
 
 // ── G2 ───────────────────────────────────────────────
@@ -213,28 +188,14 @@ ok('S2：集滿卡片時蓋著的那一張一定在蛋裡（不是最愛的類�
     assert.equal(b.filter((x) => FAV_CATS.includes(catOf.get(x.art)!)).length, 2)
   }
 })
-ok('S2：恐龍說他這堂做了什麼：英文今天的字母、數學今天的數字、中文讀故事，讀不到說通用的', () => {
-  assert.equal(didKey('english', { letter: 'B' }), didLetterKey('B'))
-  assert.equal(didKey('english', {}), DID_ANY)
-  assert.equal(didKey('english', { letter: 'b' }), DID_ANY)
-  assert.equal(didKey('math', { n: 3 }), didNumberKey(3))
-  assert.equal(didKey('math', { n: 0 }), DID_ANY)
-  assert.equal(didKey('math', { n: 11 }), DID_ANY)
-  assert.equal(didKey('chinese'), DID_ZH)
-  assert.match(line(didLetterKey('B')).text, /^You traced B, buddy!$/)
-  assert.match(line(didNumberKey(3)).text, /^You learned number three, buddy!$/)
-})
-ok('S2：說他做了什麼的台詞全部有、英文、叫 buddy、豆豆說', () => {
-  const keys = [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'].map(didLetterKey).concat(Array.from({ length: 10 }, (_, i) => didNumberKey(i + 1)), [DID_ZH, DID_ANY])
-  for (const k of keys) {
-    const l = line(k)
-    assert.equal(l.speaker, 'dodo')
-    assert.match(l.text, /buddy!$/)
-    assert.doesNotMatch(l.text, /[一-鿿]/)
-  }
+ok('S2：敲蛋以前先稱讚他做到了：英文、叫 buddy、豆豆說', () => {
+  const l = line('stk.did.any')
+  assert.equal(l.speaker, 'dodo')
+  assert.match(l.text, /buddy!$/)
+  assert.doesNotMatch(l.text, /[一-鿿]/)
   assert.ok(hasLine('stk.egg.tap') && hasLine('stk.egg.open'))
 })
-ok('S2：挑貼紙改成敲蛋：收下後直接去下課畫面，不再等「下一步」箭頭；「再看別的」拿掉', () => {
+ok('S2：挑貼紙改成敲蛋：收下後直接收起來，不再等「下一步」箭頭；「再看別的」拿掉', () => {
   const pk = src('src/ui/StickerPicker.tsx')
   assert.doesNotMatch(pk, /nextStep/)
   assert.doesNotMatch(pk, /再看別的貼紙/)
@@ -243,10 +204,7 @@ ok('S2：挑貼紙改成敲蛋：收下後直接去下課畫面，不再等「�
   assert.match(pk, /knock, ANSWER_TAP\)/)
   assert.match(pk, /eggPick\(/)
   assert.match(pk, /aria-label="等一下再選"/)
-  const ls = src('src/lessons/LessonScreen.tsx')
-  assert.match(ls, /did=\{did\}/)
-  // 收下後是 setEnd('bye')，最後一堂的 LessonBye 是 play（G1）
-  assert.match(ls, /setEnd\('bye'\)/)
+  assert.match(pk, /say\('stk\.did\.any'/)
 })
 
 console.log(`ALL PASS（${n} 項）`)

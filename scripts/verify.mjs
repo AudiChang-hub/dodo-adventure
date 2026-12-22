@@ -48,7 +48,7 @@ const CHECKS = [
   { id: 'test-math-stage4', name: '單元：數學 4 歲內容（門的開、退級、暫停、一眼看出、數字小路）', cmd: ['npx', 'tsx', 'scripts/test-math-stage4.ts'], check: unit },
   { id: 'test-zh-course', name: '單元：中文課文一天兩篇（一舊一新）、聊一聊、中文課不出聲', cmd: ['npx', 'tsx', 'scripts/test-zh-course.ts'], check: unit },
   { id: 'test-zh-stage4', name: '單元：中文 4 歲內容（門的開、退級、暫停、加長版、找字 4 選 1）', cmd: ['npx', 'tsx', 'scripts/test-zh-stage4.ts'], check: unit },
-  { id: 'test-play-gate', name: '單元：遊戲角的鎖（三堂課今天各上完、今天先打開、一直開著、跨日）', cmd: ['npx', 'tsx', 'scripts/test-play-gate.ts'], check: unit },
+  { id: 'test-play-gate', name: '單元：遊戲角的鎖（認識完今天的新朋友：英文、數學兩段今天都上完、今天先打開、一直開著、跨日）', cmd: ['npx', 'tsx', 'scripts/test-play-gate.ts'], check: unit },
   { id: 'test-logic', name: '單元：邏輯遊戲（出題、升降級、答案在選項裡、規律正確、不給貼紙）', cmd: ['npx', 'tsx', 'scripts/test-logic.ts'], check: unit },
   { id: 'test-puzzle-maze', name: '單元：拼圖、迷宮（圖庫、不跟最近幾張一樣、迷宮走得到、岔路上限、不穿牆、升降級、數字小路、字母迷宮、三種輪流）', cmd: ['npx', 'tsx', 'scripts/test-puzzle-maze.ts'], check: unit },
   { id: 'test-picnic-drum', name: '單元：小熊野餐、鼓聲停（內容量、不跟最近幾次重複、數量範圍、給多給少、停住了沒、升降級、版面、台詞和音檔）、選玩法排法', cmd: ['npx', 'tsx', 'scripts/test-picnic-drum.ts'], check: unit },
@@ -63,7 +63,7 @@ const CHECKS = [
   { id: 'test-sort-seesaw', name: '單元：豆豆收拾換規則（同一堆換規則、衝突題、兩個一起看、組合 ≥ 300、同一天不重複、原本 1～5 級不變）、蹺蹺板（東西 ≥ 40、重的明顯比較重、大的不一定比較重、排輕重、一天不重複、升降級、台詞音檔）', cmd: ['npx', 'tsx', 'scripts/test-sort-seesaw.ts'], check: unit },
   { id: 'test-logic-pick', name: '單元：遊戲角選單（孩子端只有迷宮、翻翻牌、積木三張、平板排一排（T-179 拿掉賽跑棋）；16 張分類排法留著：每張剛好一類、平板一頁放下、卡片 ≥ 2.5 公分）', cmd: ['npx', 'tsx', 'scripts/test-logic-pick.ts'], check: unit },
   { id: 'test-fossil', name: '單元：挖恐龍化石（骨頭拼得起來、埋的位置、每次都挖得完不會卡住、拼好的位置、不跟最近幾隻一樣、地點輪流、驚喜偶爾、紀錄 explore 不算熟練、選單不留空格、台詞）', cmd: ['npx', 'tsx', 'scripts/test-fossil.ts'], check: unit },
-  { id: 'test-corner-t184', name: '單元：遊戲角入口與純玩、敲恐龍蛋（T-184：最後一堂下課直接進遊戲角、遊戲角不出數字字母、選單每天換樣子、迷宮先選大小不動等級、蛋裡 3 張至少 2 張最愛、說他做了什麼、收下直接到下課畫面）', cmd: ['npx', 'tsx', 'scripts/test-corner-t184.ts'], check: unit },
+  { id: 'test-corner-t184', name: '單元：遊戲角入口與純玩、敲恐龍蛋（T-184：認識完今天的新朋友就開、遊戲角不出數字字母、選單每天換樣子、迷宮先選大小不動等級、蛋裡 3 張至少 2 張最愛、收下直接收起來）', cmd: ['npx', 'tsx', 'scripts/test-corner-t184.ts'], check: unit },
   { id: 'test-friend-dex', name: '單元：恐龍朋友圖鑑（T-203：一天一顆蛋不累積、朋友是今天的代表字、印章、遊戲角認識完就開、首頁樣式開關、複習間隔、朋友卡小遊戲出題、台詞）', cmd: ['npx', 'tsx', 'scripts/test-friend-dex.ts'], check: unit },
   { id: 'test-stage4-registry', name: '單元：家長區 4 歲內容（三科的門、暫停的 kv、尚未提供、每堂出多少）', cmd: ['npx', 'tsx', 'scripts/test-stage4-registry.ts'], check: unit },
   {
@@ -86,7 +86,7 @@ const CHECKS = [
   },
   {
     id: 'overlap-corner',
-    name: '不重疊（T-184：平板 1200×786，最後一堂下課的遊戲角大門、敲恐龍蛋（含最寬的字幕；英文課、數學課、中文課、貼紙卡集滿，有沒有 .stage-top 兩種外框都量）、迷宮選大小、遊戲角選單上的手，手和按鈕、字、返回鍵、陪玩小字、字幕互相不壓到）',
+    name: '不重疊（T-184：平板 1200×786，貼紙卡集滿的敲恐龍蛋（含最寬的字幕、會動的特別貼紙）、迷宮選大小、遊戲角選單上的手，手和按鈕、字、返回鍵、陪玩小字、字幕互相不壓到）',
     cmd: ['node', 'scripts/check-overlap-corner.mjs'],
     check: (s) => {
       const m = /共 (\d+) 個畫面，遮擋 (\d+) 個/.exec(s)
@@ -95,7 +95,7 @@ const CHECKS = [
   },
   {
     id: 'sticker-fx',
-    name: '特別貼紙在貼紙本裡會動（T-191：平板 1200×786，貼紙本的格子（T-201）裡的特別貼紙在動、舊的不動、減少動態一個動畫都沒有、位置大小跟一般的一樣、不多遮擋）',
+    name: '特別貼紙在首頁的朋友格子裡會動（T-191：平板 1200×786，格子裡的特別貼紙在動、舊的不動、減少動態一個動畫都沒有、位置大小跟一般的一樣、不多遮擋）',
     cmd: ['node', 'scripts/check-sticker-fx.mjs'],
     check: (s) => {
       const m = /共 (\d+) 項，不合格 (\d+) 項/.exec(s)
@@ -104,7 +104,7 @@ const CHECKS = [
   },
   {
     id: 'sticker-book',
-    name: '貼紙本格子（T-201：平板 1200×786、手機直式，從首頁點貼紙板第一個畫面就是全部貼紙的格子、新拿到的排前面亮一下只亮一次、示範點最新那張、點了會動、星星盒；貼紙 ≥ 2 公分、沒有左右捲、星星盒不被擠出去；返回一步回首頁；舊的貼貼樂資料還在不會出錯、重置學習進度後是空的貼紙本；手機直式不跑版；空的貼紙本照舊）',
+    name: '首頁的朋友格子（T-201、T-203：平板 1200×786、手機直式，一打開就是全部朋友、新拿到的排前面亮一下只亮一次、示範點最新那張、點一下純玩會動、旁邊冒出一起玩的小拼圖、星星盒；朋友 ≥ 2 公分、沒有左右捲、星星盒不被擠出去；舊的貼貼樂資料還在不會出錯、重置學習進度後沒有朋友也不出錯；手機直式不跑版）',
     cmd: ['node', 'scripts/check-sticker-book.mjs'],
     check: (s) => {
       const m = /共 (\d+) 項，不合格 (\d+) 項/.exec(s)
@@ -131,7 +131,7 @@ const CHECKS = [
   },
   {
     id: 'back-exit',
-    name: '返回不離開 App（T-190：用瀏覽器端的上一頁模擬 Android 返回手勢，點過一下之後在首頁、一堂課、示範中、睡覺畫面連續返回、返回和點輪流、連續 30 次都留在 App；著色本 → 畫畫 → 首頁照舊；CloseWatcher 用 Esc 量：剛開還沒點過也每次接住、回上一層、不換上一頁）',
+    name: '返回不離開 App（T-190：用瀏覽器端的上一頁模擬 Android 返回手勢，點過一下之後在首頁、認識新朋友、一堂課、示範中、睡覺畫面連續返回、返回和點輪流、連續 30 次都留在 App；著色本 → 畫畫 → 首頁照舊；CloseWatcher 用 Esc 量：剛開還沒點過也每次接住、回上一層、不換上一頁）',
     cmd: ['node', 'scripts/check-back-exit.mjs'],
     check: (s) => {
       const m = /共 (\d+) 項，離開 App (\d+) 項/.exec(s)
@@ -140,7 +140,7 @@ const CHECKS = [
   },
   {
     id: 'multitouch',
-    name: '多指不跳出去（T-192：平板 1200×786 用真的觸控，三堂課、遊戲角四張、推倒塔、畫畫、著色本、貼紙本、首頁：3～5 指同按、手掌、多指一起滑、捏合、系統接走（touchcancel）、從返回鍵滑走，返回鍵和回首頁的小房子都不算；單指點、另一指按著時點返回鍵照舊回上一層）',
+    name: '多指不跳出去（T-192：平板 1200×786 用真的觸控，三堂課、認識新朋友、朋友卡、朋友的小遊戲、遊戲角四張、推倒塔、畫畫、著色本、首頁：3～5 指同按、手掌、多指一起滑、捏合、系統接走（touchcancel）、從返回鍵滑走，返回鍵和回首頁的小房子都不算；單指點、另一指按著時點返回鍵照舊回上一層）',
     cmd: ['node', 'scripts/check-multitouch.mjs'],
     check: (s) => {
       const m = /共 (\d+) 項（對照組 (\d+) 項：照舊要回上一層，沒回去 (\d+) 項），跳出去 (\d+) 項/.exec(s)
@@ -179,8 +179,7 @@ const CHECKS = [
   { id: 'test-story-flow', name: '單元：會動的繪本（一章最多 6 頁、一句一個動作、第 2 天停頓點、第 3 天選圖、單字三明治）', cmd: ['npx', 'tsx', 'scripts/test-story-flow.ts'], check: unit },
   { id: 'test-story-en', name: '單元：故事時間英文版課文（180 篇 4 句短句、三明治、每頁有圖、故事題、認角色、找一樣的英文字）', cmd: ['npx', 'tsx', 'scripts/test-story-en.ts'], check: unit },
   { id: 'test-story-live', name: '單元：每週新故事直接上線（不用家長通過、撤下不播、重寫過再上線）', cmd: ['npx', 'tsx', 'scripts/test-story-live.ts'], check: unit },
-  { id: 'test-lesson-sticker', name: '單元：上完一堂不定時挑貼紙（40 堂 8～14 次、間隔 ≤ 6）', cmd: ['npx', 'tsx', 'scripts/test-lesson-sticker.ts'], check: unit },
-  { id: 'test-sticker-book', name: '單元：貼紙本（最新的在最前面、每張固定歪一點、點了換反應、三明治只用現有中文音檔；T-201 一進來是格子、亮光跟著走、星星盒、新拿到的亮一下、貼貼樂拿掉了）', cmd: ['npx', 'tsx', 'scripts/test-sticker-book.ts'], check: unit },
+  { id: 'test-sticker-book', name: '單元：朋友格子（最新的在最前面、每張固定歪一點、點了換反應、三明治只用現有中文音檔；格子在首頁、亮光跟著走、星星盒、新拿到的亮一下、貼貼樂拿掉了）', cmd: ['npx', 'tsx', 'scripts/test-sticker-book.ts'], check: unit },
   { id: 'test-sticker-fx', name: '單元：會動的特別貼紙（T-191：每顆蛋約 1/8、一顆最多一張、存檔 fx 不升版、舊存檔一張不少不會動、壞值當一般、一般貼紙畫法不變、煙在格子裡、減少動態不動）', cmd: ['npx', 'tsx', 'scripts/test-sticker-fx.ts'], check: unit },
   {
     id: 'lessons-teach',

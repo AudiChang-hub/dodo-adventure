@@ -22,7 +22,6 @@ import { Words } from './Words'
 import { Quiz } from './Quiz'
 import { type Question } from './quiz-plan'
 import { loadFormats } from '../formats'
-import { resumeEnd } from '../resume-end'
 import { getTodayWorld } from '../../lib/today-world'
 import { pickVariety } from '../../lib/variety'
 import { Scene } from '../../art/storybook/scenes'
@@ -319,8 +318,6 @@ export function EnglishLesson({ onDone, friend }: LessonProps) {
         sfx.pop()
         await wait(900)
         if (!live.current) return
-        // 上完時已經算過一堂：不再算一次，不會因為貼紙的間隔剛好到了直接變成挑貼紙（T-125）
-        resumeEnd()
         toBye()
         return
       }

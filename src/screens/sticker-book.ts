@@ -1,7 +1,7 @@
 import { fnv1a } from '../lib/hash'
 
 /**
- * 貼紙本（T-132）的排法、點貼紙的反應：純函式，單元測試在 scripts/test-sticker-book.ts。
+ * 朋友（貼紙）格子（T-132，T-203 起在首頁）的排法、點貼紙的反應：純函式，單元測試在 scripts/test-sticker-book.ts。
  * T-141、T-143 的亮光、星星盒（nextToShow、trayOf）T-187 拿掉，T-201 跟著貼紙格子一起放回來（家長 2026-12-22：他喜歡舊版）。
  */
 
@@ -27,9 +27,6 @@ export function tiltOf(key: string): number {
   const h = parseInt(fnv1a(key), 36)
   return ((h % 11) - 5) * 1
 }
-
-/** 首頁貼紙板上露出幾張（最新的那幾張） */
-export const BOARD_PEEK = 3
 
 // ── 點貼紙的反應（T-139：AI 小男生盲測，點 8～9 張就說「一直點都一樣」「好多都在講話，我聽不懂」）──
 // 不同種類的貼紙各有自己的小動作；同一張再點，換一個反應（三下一輪）：

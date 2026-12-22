@@ -418,7 +418,6 @@ export function MathLesson({ onDone, friend }: LessonProps) {
 /**
  * 下課畫面給大人的一句「今天在家可以做的事」（C1，主 repo docs/T-149-熱門幼兒App參考.md）：右上角、跟陪玩小字同一種樣子，
  * 疊在下課畫面（LessonScreen 的遮罩）上面、挑貼紙的畫面下面（挑貼紙有自己的陪玩小字）。不念、不能點。
- * 放在數學課自己這裡，不改三堂課共用的 LessonBye.tsx。
  */
 function HomeTip({ n }: { n: number }) {
   const [tip] = useState(() => homeTip(n))
