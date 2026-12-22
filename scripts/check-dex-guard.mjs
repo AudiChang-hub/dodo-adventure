@@ -1,6 +1,6 @@
 // 朋友圖鑑、朋友會長大的「重複、離開、時鐘」實機檢查（T-203 獨立驗收 B1～B5）：node scripts/check-dex-guard.mjs
 // 每一項都是驗收抓到的情境：長大連跳兩階、複習題連點、玩完馬上離開、晚安出得來、時鐘調來調去、離開後舊畫面又講話。
-// ONLY=grow,review,leave,bed,clock,stale,cut,mimic 只跑幾段
+// ONLY=grow,review,leave,bed,clock,stale,cut,mimic,newgames 只跑幾段
 import { chromium } from '@playwright/test'
 import { startVite } from './devserver/start.mjs'
 import { baseKv, center, dragTo, getKv, go, open as openAt, overlap, pages, putKv, route, tapSel, todayStr, wait } from './devserver/dex-kit.mjs'
@@ -386,8 +386,121 @@ const mimic = async () => {
   await done(o, '學他做')
 }
 
+/** 複驗：畫路開車、消防車離開之後，舊畫面不能再有聲音（音效、台詞都算） */
+const quiet = async (name, kv, act) => {
+  const o = await open(kvOf(kv))
+  const { page } = o
+  await page.evaluate(async () => {
+    const [a, g, n, d] = await Promise.all(['lib/audio.ts', 'games/kit/sound.ts', 'lib/nav.ts', 'lib/db.ts'].map((f) => import(`/dodo-adventure/src/${f}`)))
+    // 小動物過馬路、去樹那裡：抽到的都固定
+    Math.random = () => 0.1
+    window.__log = []
+    window.__leave = () => n.go({ name: 'logic' })
+    window.__db = d.db
+    const note = (k) => window.__log.push({ k, left: n.currentRoute().name !== 'logic-play' })
+    for (const [who, set] of Object.entries({ sfx: a.sfx, gameSfx: g.gameSfx }))
+      for (const k of Object.keys(set)) {
+        const f = set[k]
+        if (typeof f === 'function') set[k] = (...x) => (note(`${who}.${k}`), f(...x))
+      }
+    a.onSpeech((e) => (e.type === 'whole' || (e.type === 'seg' && e.seg === 0)) && note(e.key))
+  })
+  await act(page, o.ctx)
+  await page.waitForFunction(() => import('/dodo-adventure/src/lib/nav.ts').then((m) => m.currentRoute().name === 'logic'), null, { timeout: 20_000 })
+  await wait(3500)
+  const log = await page.evaluate(() => window.__log)
+  // 選單自己的台詞不算；遊戲的台詞（drv.、fr.）和任何音效都不行
+  const bad = log.filter((x) => x.left && /^(sfx|gameSfx|drv|fr)\./.test(x.k)).map((x) => x.k)
+  check(`新遊戲離開後沒有聲音：${name}`, !bad.length, bad.join() || `離開前 ${log.filter((x) => !x.left).length} 聲`)
+  await done(o, name)
+  return log
+}
+const seen = (page, k) => page.waitForFunction((k) => window.__log.some((x) => x.k === k), k, { timeout: 20_000 })
+/** 這句台詞說了之後 ms 毫秒離開（在頁面裡計時，不受外面快慢影響） */
+const leaveAfter = (page, k, ms) =>
+  page.evaluate(
+    ([k, ms]) =>
+      import('/dodo-adventure/src/lib/audio.ts').then((a) => {
+        let on = false
+        a.onSpeech((e) => {
+          if (on || e.key !== k) return
+          on = true
+          setTimeout(window.__leave, ms)
+        })
+      }),
+    [k, ms],
+  )
+const pt = async (page, x, y) => {
+  const b = await page.locator('.gb').boundingBox()
+  return [b.x + (x / 1120) * b.width, b.y + (y / 600) * b.height]
+}
+const newgames = async () => {
+  const D1 = { 'drive.state': { cars: [], weather: 'sun', rounds: 3 } }
+  const F1 = { 'fire.state': { place: null, rounds: 3 } }
+  await quiet('畫路開車，車停下讓小動物過馬路時返回', D1, async (page) => {
+    await go(page, { name: 'logic-play', game: 'drive' })
+    await page.waitForSelector('.drv-card')
+    await wait(1500)
+    await tapSel(page, '.drv-card')
+    await page.waitForSelector('.drv-prop')
+    await wait(300)
+    for (const s of [[330, 300], [540, 390], [740, 260], [985, 190]]) {
+      await page.touchscreen.tap(...(await pt(page, ...s)))
+      await wait(120)
+    }
+    await wait(300)
+    await tapSel(page, '.drv-go')
+    await page.waitForSelector('.drv-view[data-guest="cross-busy"]', { timeout: 20_000 })
+    // 用 Android 返回：畫面上的返回鍵自己有按鍵聲，會混在一起
+    await page.goBack().catch(() => {})
+  })
+  for (const [game, key, first, D] of [['drive', 'drive.state', '畫路開車', D1], ['fire', 'fire.state', '消防車', F1]])
+    await quiet(`${first}，存檔還在讀就返回`, D, async (page) => {
+      await page.evaluate(
+        ([game, key]) => {
+          const get = window.__db.kv.get.bind(window.__db.kv)
+          window.__db.kv.get = async (k) => {
+            if (k === key) await new Promise((r) => setTimeout(r, 250))
+            return get(k)
+          }
+          window.__go({ name: 'logic-play', game })
+          setTimeout(window.__leave, 150)
+        },
+        [game, key],
+      )
+    })
+  const a = await quiet('畫路開車，發呆提醒快到時返回', D1, async (page) => {
+    await leaveAfter(page, 'drv.draw', 11_850)
+    await go(page, { name: 'logic-play', game: 'drive' })
+    await page.waitForSelector('.drv-card')
+    await wait(1500)
+    await tapSel(page, '.drv-card')
+  })
+  check('畫路開車，發呆提醒：離開前還沒提醒過', a.filter((x) => x.k === 'drv.draw' && !x.left).length === 1)
+  const b = await quiet('消防車，發呆提醒快到時返回', F1, async (page) => {
+    await leaveAfter(page, 'fr.bell', 8850)
+    await go(page, { name: 'logic-play', game: 'fire' })
+  })
+  check('消防車，發呆提醒：離開前還沒提醒過', b.filter((x) => x.k === 'fr.bell' && !x.left).length === 1)
+  await quiet('消防車，手還按著噴水時返回', F1, async (page, ctx) => {
+    await go(page, { name: 'logic-play', game: 'fire' })
+    await page.waitForSelector('.fr-truck-btn')
+    await wait(1500)
+    await tapSel(page, '.fr-truck-btn')
+    await page.waitForSelector('.fr-view[data-phase="spray"]')
+    await wait(1500)
+    // 噴旁邊沒有煙的地方：一直按著也不會噴完
+    const [x, y] = await pt(page, 1080, 560)
+    const cdp = await ctx.newCDPSession(page)
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] })
+    await seen(page, 'gameSfx.spray')
+    await wait(300)
+    await page.evaluate(() => window.__leave())
+  })
+}
+
 const only = process.env.ONLY?.split(',')
-const parts = { grow, review, leave, bed, clock, stale, cut, mimic }
+const parts = { grow, review, leave, bed, clock, stale, cut, mimic, newgames }
 for (const [k, f] of Object.entries(parts)) if (!only || only.includes(k)) await f().catch((e) => check(`${k} 跑完`, false, String(e).slice(0, 300)))
 await browser.close()
 vite.kill()
