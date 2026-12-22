@@ -10,7 +10,7 @@
 // - 一輪上完之後從頭再來一輪（複習）。
 // - T-174 A3（設計稿第三節）：學校教到的字母（家長區設定，預設 A～H）還有沒熟練的，就輪流當今天的字母（./today-plan.ts）；
 //   那幾天 idx 不往下走，都熟練了才照原本的順序（idx、seq）接著上。今天的字母記在 L（沒有 L 的舊進度：seq[idx]）。
-//   一堂的骨架換成：認字母（含打招呼）→ 描字 → 單字 → 玩一玩 3 題 → 做出來 → 星星挑戰題 → 寫寫看（PV 2）。
+//   一堂的骨架換成：認字母（含打招呼）→ 描字 → 單字 → 玩一玩 3 題 → 做出來 → 寫寫看（PV 2；星星挑戰題 T-203 拿掉）。
 // 存在 IndexedDB 的 kv（key: lesson.english），跟其他進度一樣會備份；作答紀錄另外照常寫（lib/record.ts）。
 import { getKV, setKV, today } from '../../lib/db'
 import { getChildName } from '../../lib/child-name'
@@ -54,7 +54,7 @@ export interface EnglishProgress {
  * 英文課的段落（index.tsx 的 STEPS，T-174 A3 的骨架）；end：題目都做完了、還沒說完晚安（T-122）。
  * 打招呼（今天的字母、今天的玩法預告）放在認字母的開頭，同一段。
  */
-export type LessonStage = 'meet' | 'trace' | 'words' | 'play' | 'make' | 'star' | 'write' | 'end'
+export type LessonStage = 'meet' | 'trace' | 'words' | 'play' | 'make' | 'write' | 'end'
 /** 舊的進度（沒有 pv）存的段落名字：T-147 的 meet、trace、words、write、quiz、end */
 export type OldStage = 'meet' | 'trace' | 'words' | 'write' | 'quiz' | 'end'
 /** 進度格式的版本（A3 的骨架） */
@@ -65,7 +65,7 @@ export const PV = 2
  */
 const OLD_TO_NEW: Record<OldStage, LessonStage> = { meet: 'meet', trace: 'trace', words: 'words', write: 'play', quiz: 'play', end: 'end' }
 /** 一堂的段落順序（每天一樣，T-174 A3 設計稿 2-4）：寫寫看在最後（描字不縮） */
-export const LESSON_STEPS = ['meet', 'trace', 'words', 'play', 'make', 'star', 'write'] as const
+export const LESSON_STEPS = ['meet', 'trace', 'words', 'play', 'make', 'write'] as const
 export const STAGES: readonly LessonStage[] = [...LESSON_STEPS, 'end']
 
 /**
@@ -75,6 +75,8 @@ export const STAGES: readonly LessonStage[] = [...LESSON_STEPS, 'end']
 export function resumeStage(p: Pick<EnglishProgress, 'stage' | 'round' | 'pv'>): { stage: LessonStage; round: number; same: boolean } | null {
   const st = p.stage as string | undefined
   if (!st) return null
+  // 停在星星挑戰題的（T-203 拿掉，家長 2026-12-22）：接著上寫寫看
+  if (p.pv === PV && st === 'star') return { stage: 'write', round: 0, same: false }
   if (p.pv === PV) return (STAGES as readonly string[]).includes(st) ? { stage: st as LessonStage, round: p.round ?? 0, same: true } : null
   const to = OLD_TO_NEW[st as OldStage]
   if (!to) return null

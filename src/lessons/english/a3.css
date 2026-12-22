@@ -1,7 +1,7 @@
-/* 英文課 A3 新的畫面（T-174 A3）：小石頭上的玩法圖、翻翻牌的字母牌、字母迷宮、積木框、星星挑戰題、字母牆亮起來。
+/* 英文課 A3 新的畫面（T-174 A3）：小石頭上的玩法圖、翻翻牌的字母牌、字母迷宮、積木框、字母牆亮起來。
    設計和驗收以平板橫向（約 1200×786）為準；手機直式只求不跑版。左下角留給豆豆（跟字母牆、翻翻卡一樣 padding-left）。 */
 
-/* ── 小石頭：七顆，玩一玩、做出來、挑戰題還沒到的畫今天的玩法 ── */
+/* ── 小石頭：六顆，玩一玩、做出來還沒到的畫今天的玩法 ── */
 .en-steps.is-a3 {
   gap: 12px;
 }
@@ -162,82 +162,4 @@
   display: block;
   height: 100%;
   width: auto;
-}
-
-/* ── 星星挑戰題：題目旁邊一顆星（「這題比較難」的記號） ── */
-.en-star {
-  position: relative;
-  width: 100%;
-  height: 100%;
-}
-.en-star-mark {
-  position: absolute;
-  top: 3%;
-  right: 4%;
-  width: min(72px, 9vmin);
-  height: auto;
-  z-index: 3;
-}
-/* 平板橫向（T-177）：
-   - 星星改放左上、豆豆頭上題目泡泡的右邊（原本在右上角，蓋到陪玩提示的字）
-   - 四選一的卡片小一點：四張排一排時，最左邊那張亮起來會壓到左下角的豆豆、最右邊那張碰到右下角的大箭頭 */
-@media (orientation: landscape) {
-  .en-star-mark {
-    left: min(14vw, 180px);
-    right: auto;
-    top: 2%;
-  }
-  .en-star[data-star='four'] .en-opt {
-    width: min(184px, 21vmin);
-  }
-  .en-star[data-star='four'] .en-opt-letter {
-    font-size: min(140px, 15vmin);
-  }
-}
-.en-ask-in.is-cue-little b.on {
-  font-size: 1.2em;
-}
-
-/* ── 字母牆亮起來（小驚喜） ── */
-.en-block.is-know {
-  box-shadow: 0 9px 0 color-mix(in srgb, var(--en-deep) 70%, var(--paper-edge)), 0 0 0 14px color-mix(in srgb, #f2c14e 55%, transparent);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .en-maze-board {
-    transition: none;
-  }
-}
-
-/* 手機直式（家長遠端看）：只求不壞版 */
-@media (orientation: portrait) {
-  .en-steps.is-a3 {
-    gap: 6px;
-  }
-  .en-maze,
-  .en-frames {
-    padding-left: 0;
-  }
-  .en-maze-board {
-    height: auto;
-    width: 86vw;
-    max-width: none;
-    max-height: 56vh;
-  }
-  .en-maze-tray {
-    top: auto;
-    bottom: 2%;
-    flex-direction: row;
-  }
-  .en-maze-mark {
-    width: 40px;
-    height: 40px;
-    font-size: 24px;
-  }
-  .en-frames-row {
-    gap: 3vw;
-  }
-  .en-frame {
-    width: 27vw;
-  }
 }

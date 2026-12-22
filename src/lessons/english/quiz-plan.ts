@@ -31,15 +31,6 @@ export interface Question {
   word?: string
   /** 沒聽完就點、猜對了：稱讚之後把關鍵字和答案再念一次（Yes! Big S!、Yes! Sun. S… s, s…） */
   echo: string[]
-  // ── T-174 A3（./today-plan.ts）──
-  /** 作答紀錄的 game（星星挑戰題 en-star）；沒有：照今天的玩法（QuizParts 的 QUIZ_GAME） */
-  game?: string
-  /** 答錯時說的（星星挑戰題：Tricky! Let's look together.）；沒有：That's … Find …（wrongKeys） */
-  miss?: string[]
-  /** 豆豆頭上的泡泡只畫小寫（星星挑戰題「小寫找大寫」：看 c 找 C） */
-  cue?: 'little'
-  /** 星星挑戰題：答錯不算、不影響明天上什麼（metrics.stretch） */
-  stretch?: boolean
 }
 
 /** 跟 x 長得像、或念起來容易混的，不放在同一題（三歲還在認形狀，先不考 b／d） */

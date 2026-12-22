@@ -13,15 +13,13 @@ import { DUR, EASE } from '../../ui/motion'
 import type { Mood } from '../../art/Dino'
 import { leaveLesson } from '../LessonScreen'
 import type { LessonProps } from '../types'
-import { firmSaved, hasStar, openLesson, partDone, PARTS, skipStar, type CompareAsk, type Lesson } from './plan'
-import { pickStarDay } from '../star-day'
+import { firmSaved, openLesson, partDone, PARTS, type CompareAsk, type Lesson } from './plan'
 import { Fade, useLive, type PartCtx } from './kit'
 import { loadFormats } from '../formats'
 import { CountPart } from './Count'
 import { GivePart } from './Give'
 import { WritePart } from './Write'
 import { GamePart, playKinds } from './Game'
-import { StarPart } from './Star'
 import { HopPart, StackPart } from './MakeCount'
 import { pickTopic, type TopicQ } from './topic-plan'
 import { justMastered, masteredNow } from '../../lib/just-mastered'
@@ -37,7 +35,7 @@ import { getTodayWorld } from '../../lib/today-world'
 import { Scene } from '../../art/storybook/scenes'
 import './math.css'
 
-const PART_VIEW = { count: CountPart, star: StarPart, write: WritePart }
+const PART_VIEW = { count: CountPart, write: WritePart }
 /** 開場「玩著數數」今天的玩法（T-147，warmup.ts）的陪玩小字 */
 const WARM_HINT: Record<WarmPlay, (n: number) => string> = {
   hop: (n) => `請他點青蛙，一下跳一片荷葉，一起數到 ${n}`,
@@ -97,7 +95,6 @@ const HINT: Record<(typeof PARTS)[number] | 'open', (n: number) => string> = {
   count: (n) => (n === 1 ? '請他點一下畫面上那個東西，一起說「one」' : `請他一個一個點，邊點邊一起數到 ${n}；數完波波問 How many?，等他自己點數字，不用幫他說`),
   make: () => '請他把東西拖到波波那裡，拿夠了按綠色勾勾',
   game: () => gameHint(['compare', 'find']),
-  star: () => '比較難的一題，答錯沒關係（不算進度）；請他慢慢看，跟他一起數或一起找',
   write: () => '請他從綠點開始，沿著發亮的路描到星星',
 }
 
@@ -115,13 +112,13 @@ function Dots({ n }: { n: number }) {
 /**
  * 數學課（波波帶，約 4.5～5 分鐘）：開場「Today's number is three!」→ 玩著數數（動作、手指、找找看每天輪一種，warmup.ts）→ 數數 1 回合、數完問 How many?
  * → 玩一玩（數字 1 題＋今天的小主題 1 題：比一比、位置、大小長短高矮、形狀輪流，topic-plan.ts）→ 做出來（拿給波波、小火車、種花、積木蓋 N 層、賽跑棋走 N 步輪流）
- * → 星星挑戰題（答錯不算；T-197 起隔天一次，../star-day.ts，沒有的那天做出來直接接寫數字）→ 寫數字（描兩次，不縮）。T-174 A2 新骨架，設計稿第五節、第五之二節
- * → 下課（onDone，LessonScreen 放下課畫面、不定時給貼紙；下課畫面右上角給大人一句在家可以做的事，C1）。
+ * → 寫數字（描兩次，不縮）。T-174 A2 新骨架，設計稿第五節、第五之二節
+ * → 上完（onDone，LessonScreen 接著回今天的新朋友；最後右上角給大人一句在家可以做的事，C1）。
  * T-147 遊戲為主：家長 2026-11-14 不做童謠，開場改成三種玩著數數（主 repo docs/T-149-熱門幼兒App參考.md 第 3 節 M1～M3、C1）。
  * 進度（一天一個新數字、同一天再進來複習、錯很多隔天重上）在 ./plan.ts。
  * 每一段原地淡入淡出（不縮放、沒有整頁的段落卡片）；右上角一直掛著「今天的數字」。中途離開，同一天再進來從下一段接著上。
  */
-export function MathLesson({ onDone, friend }: LessonProps) {
+export function MathLesson({ onDone }: LessonProps) {
   const [lesson, setLesson] = useState<Lesson | null>(null)
   const [play, setPlay] = useState<GivePlay>('give')
   const [warm, setWarm] = useState<WarmPlay>('hop')
@@ -136,8 +133,6 @@ export function MathLesson({ onDone, friend }: LessonProps) {
   const [topic, setTopic] = useState<TopicQ | null>(null)
   /** 上課前已經熟練的數量、數字（T-174 A3 小驚喜：下課前亮剛學會的那一個） */
   const known = useRef<Set<string> | null>(null)
-  /** 這一堂有沒有星星挑戰題（T-197：隔天一次，../star-day.ts） */
-  const star = useRef(true)
   /** 下課時亮的數字（今天剛學會的）；null 是照舊亮今天的數字 */
   const [knowN, setKnowN] = useState<number | null>(null)
   /** -1 是開場；PARTS.length 是下課 */
@@ -166,8 +161,6 @@ export function MathLesson({ onDone, friend }: LessonProps) {
       const ask = await pickCompareAsk()
       const tq = await pickTopic(ask).catch(() => null)
       known.current = await masteredNow('math', ['qty:', 'num:'])
-      // 朋友圖鑑（T-203，家長 2026-12-22 第 6 題）：不出星星挑戰題（不算熟練），也不動星星日的輪替
-      star.current = friend ? false : hasStar(l, await pickStarDay('math'))
       if (!live.current) return
       setTopic(tq)
       setBaseSet(base)
@@ -182,10 +175,7 @@ export function MathLesson({ onDone, friend }: LessonProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  const go = (to: number) => {
-    // 沒有挑戰題的那一堂（T-197）：跳過 star，記成做完了（同一天回來不會停在那裡）
-    const p = skipStar(to, star.current)
-    if (p !== to) void partDone(to, 0, 0)
+  const go = (p: number) => {
     partRef.current = p
     setPart(p)
   }
@@ -288,7 +278,7 @@ export function MathLesson({ onDone, friend }: LessonProps) {
       const p = partRef.current
       if (p < 0 || p >= PARTS.length) return
       void partDone(p, asked, missed)
-      if (skipStar(p + 1, star.current) >= PARTS.length) void finish()
+      if (p + 1 >= PARTS.length) void finish()
       // 這一段做完：停在做完的樣子，等孩子點「下一步」才換下一段（T-118，家長：每一段都要自己點下一步）。進度已經記下了
       else
         void nextStep({ cue: opts?.cue }).then((ok) => {
@@ -309,12 +299,7 @@ export function MathLesson({ onDone, friend }: LessonProps) {
     <Shell
       station="math"
       mood={mood}
-      progress={
-        // 朋友圖鑑（T-203）沒有星星挑戰題：那一顆點點不畫（舊首頁照舊）
-        friend
-          ? { total: PARTS.length - 1, done: Math.max(0, Math.min(part > PARTS.indexOf('star') ? part - 1 : part, PARTS.length - 1)) }
-          : { total: PARTS.length, done: Math.max(0, Math.min(part, PARTS.length)) }
-      }
+      progress={{ total: PARTS.length, done: Math.max(0, Math.min(part, PARTS.length)) }}
       onExit={leaveLesson}
       onHost={() => host.current?.()}
       demo={demo}

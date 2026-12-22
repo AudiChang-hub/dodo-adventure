@@ -1,4 +1,4 @@
-// 數學課 T-174 A2：做出來的兩種新玩法（積木蓋 N 層、賽跑棋走 N 步）、星星挑戰題、今天的小主題（比一比、位置、大小長短高矮、形狀）。
+// 數學課 T-174 A2：做出來的兩種新玩法（積木蓋 N 層、賽跑棋走 N 步）、今天的小主題（比一比、位置、大小長短高矮、形狀）。
 // 全部是波波說的英文（en-US-AnaNeural），一句 ≤ 6 個字；題目照 T-109 關鍵字先念（Under! → Put the duck under the box!）。
 // 主 repo docs/T-173-課程好玩與真的懂-設計稿.md 第五節、第五之二節的台詞表。
 import { def } from './registry'
@@ -16,10 +16,6 @@ def('ma.stack.go', 'bobo', 'What a tower!')
 def('ma.hop.go', 'bobo', 'Hop, hop! You made it!')
 def('ma.make.more', 'bobo', 'More, please!')
 def('ma.make.less', 'bobo', 'Too many!')
-
-// 星星挑戰題（比他的程度難一點，答錯不算）
-def('ma.star', 'bobo', 'A tricky one!')
-def('ma.star.miss', 'bobo', "Tricky! Let's look together.")
 
 // 小主題的關鍵字（題目第一句）
 const KW: Record<string, string> = {

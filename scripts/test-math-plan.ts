@@ -2,7 +2,7 @@
 // 拿給波波只用 1～5、描數字的次數、6 個以上排好再數。對照 docs/全球幼教指引-現況對照.md A1、A5、AI 小男生測試 #8。
 // 執行：npx tsx scripts/test-math-plan.ts
 import assert from 'node:assert/strict'
-import { countRounds, starQ, starSkill, COMPARE_STREAK, FIRM, PARTS, PILE_ASPECT, SAME_TOP, compareAsks, compareQs, countHowMany, moreFirm, pilePos, countIcons, countReady, gameQs, giveRounds, lineUp, range, resumePart, reviewQs, writeReps, type FirmAttempt, type Lesson } from '../src/lessons/math/plan'
+import { countRounds, COMPARE_STREAK, FIRM, PARTS, PILE_ASPECT, SAME_TOP, compareAsks, compareQs, countHowMany, moreFirm, pilePos, countIcons, countReady, gameQs, giveRounds, lineUp, range, resumePart, reviewQs, writeReps, type FirmAttempt, type Lesson } from '../src/lessons/math/plan'
 import { FIND_DISTRACTORS, FIND_MAX, FIND_THINGS, FINGER_ORDER, WARM_PLAYS, findScene, fingersUp, homeTip, warmFor } from '../src/lessons/math/warmup'
 import { GIVE_PLAYS, PLAY_GAME, giveDemo, giveOptions, giveSeenFrom, type GiveRecord } from '../src/lessons/math/plays'
 import { WORLDS, worldOn } from '../src/lib/today-world'
@@ -225,7 +225,7 @@ function main() {
   {
     // 舊進度（T-147 以前，沒有 pv）：part 是舊的五段的位置，對到新流程（比多少、小複習 → 小遊戲；拿給波波 → 做出來）
     const at = (name: (typeof PARTS)[number]) => PARTS.indexOf(name)
-    assert.deepEqual(PARTS, ['warm', 'count', 'game', 'make', 'star', 'write'], 'T-174 A2 新骨架')
+    assert.deepEqual(PARTS, ['warm', 'count', 'game', 'make', 'write'], 'T-174 A2 新骨架（星星挑戰題 T-203 拿掉）')
     assert.equal(resumePart({ part: 0 }), at('count'), '舊的數數')
     assert.equal(resumePart({ part: 1 }), at('make'), '舊的拿給波波 → 做出來')
     assert.equal(resumePart({ part: 2 }), at('game'), '舊的比多少 → 小遊戲')
@@ -242,11 +242,13 @@ function main() {
     assert.equal(resumePart({ pv: 2, part: 2 }), at('make'), 'PV 2 沒有 partId：照 T-147 的位置（第 3 段是拿給波波）')
     assert.equal(resumePart({ pv: 2, part: 4 }), at('write'))
     // 現在的進度（PV 3）：看 partId
-    assert.equal(resumePart({ pv: 3, part: 4, partId: 'star' }), at('star'))
+    // 停在星星挑戰題的舊進度（T-203 拿掉那一段）：接著上寫數字；那時候的寫數字是第 6 段，照名字對，不會被當成上完了
+    assert.equal(resumePart({ pv: 3, part: 4, partId: 'star' as never }), at('write'))
+    assert.equal(resumePart({ pv: 3, part: 5, partId: 'write' }), at('write'))
     assert.equal(resumePart({ pv: 3, part: 1, partId: 'make' }), at('make'), 'partId 優先')
     assert.equal(resumePart({ pv: 3, part: 6, partId: 'done' }), PARTS.length)
     assert.equal(resumePart({ pv: 3, part: 2 }), 2)
-    console.log('ok 15 進度：舊格式（沒有 pv）、T-147（PV 2）照段落名字換到新骨架（拿給波波 → 做出來）；PV 3 記 partId')
+    console.log('ok 15 進度：舊格式（沒有 pv）、T-147（PV 2）照段落名字換到新骨架（拿給波波 → 做出來）；PV 3 記 partId，停在星星挑戰題的接寫數字')
   }
   {
     // T-172 重現（2026-12-14 匯出資料）：1～5 都上過以後，拿給波波／小火車／種花的 2～5 每次都先示範、記成一起做（guided），
@@ -354,7 +356,7 @@ function main() {
     console.log('ok 18 T-172：小遊戲加有幾個（3 選 1、算熟練）、「多」熟了也問「少」「一樣多」（差兩倍以上、一樣多是挑戰題）、那一堆打散排不重疊不超出')
   }
   {
-    // T-174 A2 新骨架：數數 1 回合（數今天的數字，混合複習數別的）；星星挑戰題 4 選 1、只用教過的、skill 是 stretch:
+    // T-174 A2 新骨架：數數 1 回合（數今天的數字，混合複習數別的）
     for (let run = 0; run < 200; run++) {
       for (const mode of ['new', 'review', 'mix'] as const) {
         const l = L(mode, 3, 5)
@@ -362,19 +364,8 @@ function main() {
         assert.equal(r.length, 1, '數數 1 回合')
         if (mode !== 'mix') assert.equal(r[0].n, 3, '數今天的數字')
       }
-      assert.equal(starQ(L('review', 3, 3)), null, '教過的數字不到 4 個：沒有挑戰題')
-      const q = starQ(L('review', 3, 5))!
-      assert.equal(q.options.length, 4, '4 選 1')
-      assert.equal(new Set(q.options).size, 4)
-      assert.ok(q.options.includes(q.n))
-      assert.ok(q.options.every((o) => o >= 1 && o <= FIRM), '只用 1～5（3 歲範圍）')
-      assert.ok(starSkill(q).startsWith('stretch:'), '不算熟練')
-      if (q.kind === 'count5') assert.equal(q.n, 5, '5 個打散的數一數')
-      const q4 = starQ(L('review', 4, 4))!
-      assert.equal(q4.kind, 'find4', '只教到 4：只有找數字')
-      assert.ok(q4.options.every((o) => o <= 4))
     }
-    console.log('ok 19 T-174 A2：數數 1 回合；星星挑戰題 4 選 1、只用教過的 1～5、記成 stretch:')
+    console.log('ok 19 T-174 A2：數數 1 回合')
   }
   console.log('ALL PASS')
 }

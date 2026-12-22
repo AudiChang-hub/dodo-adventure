@@ -57,7 +57,7 @@ const MA = {
     ['.mk-dino', '.mk-cell'],
   ],
 }
-const MATH_PARTS = ['warm', 'count', 'game', 'make', 'star', 'write']
+const MATH_PARTS = ['warm', 'count', 'game', 'make', 'write']
 const enKV = (stage, extra = {}) => ({ 'lesson.english': { idx: 0, date: '@today', done: false, good: false, stage, round: 0, pv: 2, ...extra } })
 /**
  * 每一個情境：local（localStorage，固定玩法）、kv（IndexedDB 的 kv，進度）、go（nav 的路由）、m（量的時候的設定）、ms（最多玩多久）。
@@ -96,7 +96,6 @@ const SCENES = [
       local: { 'dodo:variety:math.game3': game3, 'dodo:variety:math.topic': topic, [`dodo:variety:math.topic.${topic}`]: kind },
     })),
     ...['give', 'train', 'plant', 'stack', 'hop'].map((give) => ({ part: 'make', tag: give, local: { 'dodo:variety:math.give': give } })),
-    { part: 'star', tag: '挑戰題', local: {} },
     { part: 'write', tag: '寫數字', local: {} },
   ].map(({ part, tag, local }) => ({
     name: `數學-${part}-${tag}`,

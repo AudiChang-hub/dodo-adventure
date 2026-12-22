@@ -54,13 +54,6 @@ function Ear() {
  * 找大寫＝大的 S 是實心、小的 s 只有淡淡的框；找小寫反過來；聽字找圖＝耳朵後面一個畫框（T-147）。泡泡小、不能點，不像選項。
  */
 function Ask({ q }: { q: Question }) {
-  // 星星挑戰題「小寫找大寫」（T-174 A3）：泡泡裡只有小寫（看 c、找大的 C）
-  if (q.cue === 'little')
-    return (
-      <span className="en-ask-in is-cue-little" data-want={q.answer}>
-        <b className="on">{q.L.toLowerCase()}</b>
-      </span>
-    )
   // 聽字找圖（T-147）：泡泡裡是一隻耳朵＋畫框（聽豆豆說的字、找那張圖）；不寫字母，免得變成找開頭字母
   if (q.kind === 'word')
     return (
@@ -114,7 +107,6 @@ export function Quiz({
   answers = [],
   replay = false,
   look = 'cards',
-  noDemo = false,
   lastStop = true,
   onProgress,
   onDone,
@@ -128,9 +120,7 @@ export function Quiz({
   replay?: boolean
   /** 今天的玩法（T-127）：找卡片、泡泡、餵豆豆。出題、對錯、紀錄都一樣，只換外觀和操作 */
   look?: QuizLook
-  /** 不示範（星星挑戰題：示範就把答案說出來了） */
-  noDemo?: boolean
-  /** 最後一題手帶著做完：停住等「下一步」（T-118）。false：課自己會出「下一步」（T-174 A3 玩一玩、挑戰題後面還有別段），這裡不再停一次 */
+  /** 最後一題手帶著做完：停住等「下一步」（T-118）。false：課自己會出「下一步」（T-174 A3 玩一玩後面還有別段），這裡不再停一次 */
   lastStop?: boolean
   /** 又答完一題：答完幾題、到現在的結果 */
   onProgress?: (done: number, rs: QuizResult[]) => void
@@ -172,7 +162,6 @@ export function Quiz({
     const later = (k: number) => list.current.filter((y, j) => j >= start && round(y) === round(list.current[k]))
     demoAt.current = list.current.map(
       (x, k) =>
-        !noDemo &&
         k >= start &&
         ((replay && k === start) || (list.current.findIndex((y, j) => j >= start && round(y) === round(x)) === k && later(k).some((y) => needsDemo(FORMAT[y.kind])))),
     )
@@ -436,8 +425,7 @@ export function Quiz({
       setBeckon(false)
       setHop((h) => h + 1)
       setShow('ask')
-      // 星星挑戰題（T-174 A3）：Tricky! Let's look together.（q.miss）
-      const why = q.miss ?? wrongKeys(q, o)
+      const why = wrongKeys(q, o)
       const talk = say(...(together ? q.prompt : why.every(hasLine) ? why : [retryKey('dodo')]))
       await wait(800)
       if (!ok()) return
@@ -471,7 +459,7 @@ export function Quiz({
     const byHand = led.current && !shown.current
     results.current.push({ kind: q.kind, first, heard: h })
     // 題型會了沒只看聽完才答、自己答的（猜對、跟著手點對都不代表懂這種題目在問什麼）
-    if (h && !led.current && !q.stretch) noteFormat(FORMAT[q.kind], first)
+    if (h && !led.current) noteFormat(FORMAT[q.kind], first)
     setState({ [q.answer]: 'yes' })
     // 餵豆豆：答案卡飛進嘴巴吃掉
     if (look === 'feed') setCarry(q.answer)
@@ -483,8 +471,8 @@ export function Quiz({
     if (full) sfx.correct()
     void logAttempt({
       station: 'english',
-      // T-174 A3：星星挑戰題 en-star；翻翻牌配完的 Tap the C! 是 en-flip（QUIZ_GAME.flip）
-      game: q.game ?? QUIZ_GAME[look],
+      // T-174 A3：翻翻牌配完的 Tap the C! 是 en-flip（QUIZ_GAME.flip）
+      game: QUIZ_GAME[look],
       itemId: `${q.kind}:${q.answer}`,
       skill: q.skill,
       // 剛看手示範過的：算一起練。第一次就點錯的算自己答、沒答對（T-109：以前也算一起練，答錯不會讓熟練度退，
@@ -501,8 +489,7 @@ export function Quiz({
       hintUsed: hint || beckon || together,
       heard: h,
       // 念完以前點了幾次（聽完才算，metrics.early）
-      // 星星挑戰題：metrics.stretch（新熟練不算、不影響明天上什麼）
-      ...withMetrics({ ...(shown.current ? { shown: 1 } : byHand ? { led: 1 } : {}), ...(q.stretch ? { stretch: 1 } : {}), ...lg.gate.metrics() }),
+      ...withMetrics({ ...(shown.current ? { shown: 1 } : byHand ? { led: 1 } : {}), ...lg.gate.metrics() }),
     })
     onProgress?.(i + 1, results.current.slice())
     // 最後一題（T-113，盲測 8948054：打勾之後要等 4 秒才慶祝、4.5 秒才下課，孩子等不及按返回）：
