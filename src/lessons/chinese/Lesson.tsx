@@ -97,7 +97,7 @@ function hintOf(s: Step | 'intro', talk: boolean, demo: boolean, hadOld: boolean
  * 前 3 次沒有舊篇、小複習那一次還沒有就略過。這一次課的複習做過了（progress.ts 的 markOld），再進來直接上新篇。
  * 兩段之間、每一題之間都是原地淡入淡出（ui/Scenes 的 Swap），沒有打斷課程的整頁卡片。
  */
-export function ChineseLessonBody({ onDone }: LessonProps) {
+export function ChineseLessonBody({ onDone, free }: LessonProps) {
   const [t, setT] = useState<ZhText | null>(null)
   const [old, setOld] = useState<ZhText | null>(null)
   const [steps, setSteps] = useState<Step[]>([])
@@ -124,7 +124,9 @@ export function ChineseLessonBody({ onDone }: LessonProps) {
 
   useEffect(() => {
     let off = false
-    void Promise.all([lessonPlan(), doneDays(), getKV<boolean>(INTRO_KV, false), pickVariety(PLAY_VARIETY, ZH_PLAYS), playSeen()]).then(async ([p, done, seen, play, played]) => {
+    // 每次換新的一篇（T-210，../free/）：進來之前就挑好了，沒有舊篇
+    const plan = free?.chinese ? { ...free.chinese, old: null, oldDone: false } : lessonPlan()
+    void Promise.all([plan, doneDays(), getKV<boolean>(INTRO_KV, false), (free?.pick ?? pickVariety)(PLAY_VARIETY, ZH_PLAYS), playSeen()]).then(async ([p, done, seen, play, played]) => {
       // 4 歲的內容（T-150，./stage4.ts）：進課算一次門，可能把找字升到第 4 級，所以找字的級數在它之後讀
       const s4 = await stage4Today(p.idx)
       const g = await glyphState()
@@ -154,7 +156,7 @@ export function ChineseLessonBody({ onDone }: LessonProps) {
     if (!t) return
     setMood('cheer')
     sfx.done()
-    await Promise.all([markDone(t.day), new Promise((r) => window.setTimeout(r, 350))])
+    await Promise.all([free?.chinese ? free.chinese.saveDone() : markDone(t.day), new Promise((r) => window.setTimeout(r, 350))])
     onDone()
   }
 
@@ -283,7 +285,7 @@ export function ChineseLessonBody({ onDone }: LessonProps) {
           ) : between != null && old ? (
             <Between old={old} t={t} onMore={more} />
           ) : at === 'intro' || !s ? (
-            <Intro onStart={start} />
+            <Intro onStart={start} fresh={!!free} />
           ) : s.k === 'read' ? (
             <Reader t={s.t} host={host} goLabel={s.go} onTalk={setTalk} onNext={afterRead} onLine={onLine} setMood={setMood} childTurns={s.part === 'old'} />
           ) : s.k === 'glyph' && s.play?.kind === 'flip' ? (
@@ -312,7 +314,7 @@ export function ChineseLessonBody({ onDone }: LessonProps) {
 }
 
 /** 第一次進中文課：給大人的一張說明（只出現一次） */
-function Intro({ onStart }: { onStart: () => void }) {
+function Intro({ onStart, fresh }: { onStart: () => void; fresh: boolean }) {
   const still = useReducedMotion()
   return (
     <div className="zh-intro-wrap">
@@ -332,13 +334,21 @@ function Intro({ onStart }: { onStart: () => void }) {
             <b>一行一行念</b>：畫面一次亮一行，你指著字念，念完按右下「下一行」。念到的那一行，圖會放大、亮起來，請他點；點了圖會動。
           </li>
           <li>
-            <b>先複習，新的看他要不要</b>：先複習 3 次前上的那篇（跟第一次上的一樣），上完就下課。他還想聽，再點旁邊的書上新的一篇；不點的話，下次直接上新的。
+            {fresh ? (
+              <>
+                <b>每次都是新的一篇</b>：中途離開也沒關係，下次進來直接換下一篇。
+              </>
+            ) : (
+              <>
+                <b>先複習，新的看他要不要</b>：先複習 3 次前上的那篇（跟第一次上的一樣），上完就下課。他還想聽，再點旁邊的書上新的一篇；不點的話，下次直接上新的。
+              </>
+            )}
           </li>
           <li>
             <b>念完聊一聊</b>：卡片上有一個問題（誰、什麼、哪裡），問他、等他回答；答不出來，卡片上有一句你可以說給他聽。
           </li>
           <li>
-            <b>最後選圖</b>：你念「哪個是〇〇？」讓他點；再請他找出長得一模一樣的字（不用會念；字卡、翻翻牌、小迷宮每天換著玩）。
+            <b>最後選圖</b>：你念「哪個是〇〇？」讓他點；再請他找出長得一模一樣的字（不用會念；字卡、翻翻牌、小迷宮換著玩）。
           </li>
         </ol>
         <p className="zh-intro-more">每一步要做什麼，右上角的小字都會寫。</p>

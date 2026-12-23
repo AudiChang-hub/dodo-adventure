@@ -37,7 +37,7 @@ const keyOf = (r: Route) =>
   r.name === 'play'
     ? `play-${r.game}${r.pic ? `-${r.pic}` : ''}`
     : r.name === 'lesson'
-      ? `lesson-${r.subject}`
+      ? `lesson-${r.subject}${r.free ? `-${r.free}` : ''}`
       : r.name === 'logic-play'
         ? `logic-${r.game}`
         : r.name === 'friend-card'
@@ -75,7 +75,7 @@ function Screen({ r }: { r: Route }) {
     case 'logic-play':
       return <LogicPlay game={r.game} />
     case 'lesson':
-      return <LessonScreen subject={r.subject} via={r.via} />
+      return <LessonScreen r={r} />
     case 'storybook':
       return <StoryBook />
     case 'bedtime':

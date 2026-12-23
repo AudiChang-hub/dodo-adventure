@@ -2,6 +2,7 @@ import { isQuiz, phaseOf, today, type Attempt, type StationId } from '../../lib/
 import { game } from '../../content/games'
 import { lastDays, minutesByDay, pct, skillLabel, STATION_NAME, type ParentData } from './data'
 import { isScored } from '../../lib/engine'
+import { FreeLessons } from './FreeLessons'
 import { NextStep } from './NextStep'
 import { ConceptTrial } from './ConceptTrial'
 import { LearnedCheck } from './LearnedCheck'
@@ -139,6 +140,8 @@ export function Overview({ d }: { d: ParentData }) {
           <p className="empty">今天還沒有遇到新的內容。新的字母、數字、詞彙第一次出現時，會先教再考，教過的會列在這裡。</p>
         )}
       </div>
+
+      <FreeLessons />
 
       <div className="card">
         <h3>最近 7 天的遊玩時間（分鐘）</h3>

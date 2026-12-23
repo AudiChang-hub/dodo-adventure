@@ -54,10 +54,12 @@ export const schoolDay = (p: Pick<EnglishProgress, 'L' | 'idx' | 'seq'> | null) 
  * - 昨天錯很多、沒上完：重上昨天的字母。
  * - 學校的字母還有沒熟練的：沒熟練、最久沒碰的先（從來沒碰過的最先；一樣就照 A～Z）。
  * - 都熟練了（或家長把學校的字母都關掉）：原本的順序 seq[idx]。
+ * - friend：今天的朋友的字母（孵蛋時照上面算好的，T-210）。還沒開始上就用它：從首頁入口先上過別的字母，「最久沒碰的」會變，朋友的字母不能跟著換。
  */
-export function chooseToday(pl: TodayPlan, p: EnglishProgress | null, ctx: LetterCtx, d: string): TodayPlan {
+export function chooseToday(pl: TodayPlan, p: EnglishProgress | null, ctx: LetterCtx, d: string, friend?: string): TodayPlan {
   if (p && p.date === d) return { ...pl, L: p.L ?? pl.seq[pl.idx], school: schoolDay(p) }
   const idx = p && schoolDay(p) ? p.idx : pl.idx
+  if (friend && ORDER.includes(friend)) return { ...pl, idx, L: friend, school: friend !== pl.seq[idx] }
   if (p && pl.repeat) {
     const L = p.L ?? pl.seq[idx]
     return { ...pl, idx, L, school: L !== pl.seq[idx] }

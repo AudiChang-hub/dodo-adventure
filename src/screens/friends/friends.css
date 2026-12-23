@@ -5,8 +5,8 @@
 /* ── 首頁 ─────────────────────────────────────────── */
 .screen.fh {
   display: grid;
-  grid-template-columns: 300px minmax(0, 1fr);
-  gap: 0 28px;
+  grid-template-columns: 300px 116px minmax(0, 1fr);
+  gap: 0 24px;
   padding: 22px 24px 0 28px;
   background:
     radial-gradient(120% 80% at 0% 0%, #f7efdd 0%, transparent 60%),
@@ -240,6 +240,69 @@
   transform: translateX(100%);
 }
 
+/* 三個入口：中文、英文、數字（T-210）。本子左邊一直排，跟本子一樣從陪玩小字下面開始 */
+.fh-class {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 34px;
+  padding: 58px 0 32px;
+}
+.fh-class-door {
+  appearance: none;
+  border: 0;
+  padding: 0;
+  position: relative;
+  width: 116px;
+  height: 176px;
+  border-radius: 30px;
+  overflow: hidden;
+  background: #e3f2e9;
+  color: #4b8a6b;
+  box-shadow:
+    0 0 0 4px var(--dodo-deep),
+    0 7px 0 #4b8a6b;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.fh-class-door[data-class='math'] {
+  background: #fbe8da;
+  color: #b97349;
+  box-shadow:
+    0 0 0 4px var(--bobo-deep),
+    0 7px 0 #b97349;
+}
+.fh-class-door[data-class='chinese'] {
+  background: #e2ecf6;
+  color: #4c779f;
+  box-shadow:
+    0 0 0 4px var(--momo-deep),
+    0 7px 0 #4c779f;
+}
+.fh-class-dino {
+  position: absolute;
+  left: 10px;
+  top: 12px;
+  width: 96px;
+  height: 92px;
+}
+.fh-class-sign {
+  position: absolute;
+  inset: auto 0 0;
+  height: 64px;
+  display: grid;
+  place-items: center;
+  background: #fbf8f2;
+  font-family: 'Fredoka', sans-serif;
+  font-weight: 600;
+  font-size: 44px;
+  line-height: 1;
+}
+.fh-class-sign svg {
+  width: 74px;
+  height: 46px;
+}
+
 /* 圖鑑的格子（stickers.css 的 .sb-*）：本子占滿右欄，上面留給陪玩小字和家長角落；自己捲動 */
 .fh-book {
   position: relative;
@@ -253,9 +316,9 @@
   gap: 18px 16px;
   padding: 50px 28px 56px 46px;
 }
-/* 星星盒：左欄最下面一排（.fh-side 300px、欄距 28px） */
+/* 星星盒：左欄最下面一排（.fh-side 300px、入口 116px、兩個欄距 24px） */
 .fh .sb-tray {
-  left: -328px;
+  left: -464px;
   width: 300px;
   bottom: 26px;
 }
@@ -320,7 +383,7 @@
 @media (max-width: 760px) {
   .screen.fh {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto minmax(0, 1fr);
+    grid-template-rows: auto auto minmax(0, 1fr);
     /* 上面留給字幕（折兩行到 100px），不壓到今天的朋友和小窗 */
     padding: 112px 14px 0;
     gap: 14px;
@@ -370,6 +433,31 @@
   .fh-pal {
     width: 92px;
     height: 92px;
+  }
+  /* 入口橫排一列，排在今天的朋友和本子中間 */
+  .fh-class {
+    flex-direction: row;
+    gap: 14px;
+    padding: 6px 0 8px;
+  }
+  .fh-class-door {
+    width: 104px;
+    height: 96px;
+    border-radius: 26px;
+  }
+  .fh-class-dino {
+    left: 24px;
+    top: 6px;
+    width: 56px;
+    height: 50px;
+  }
+  .fh-class-sign {
+    height: 38px;
+    font-size: 28px;
+  }
+  .fh-class-sign svg {
+    width: 48px;
+    height: 30px;
   }
   .fh .sb-album {
     inset: 26px 0 14px;

@@ -3,7 +3,7 @@
 // 哪一天用哪一種由 lib/variety.ts 挑（連續兩天不一樣）。三種都記成 skill `give:N`、選項欄位一樣，countReady 的熟練判斷才一致；
 // game 各自不同（m-give、m-train、m-plant），家長區看得出是哪一種玩法。
 import { db, type Attempt } from '../../lib/db'
-import { pickVariety } from '../../lib/variety'
+import { pickVariety, type Picker } from '../../lib/variety'
 import { range } from './plan'
 
 // T-174 A2（設計稿第五節「做出來」）：再加 ④ stack：積木蓋 N 層（MakeCount.tsx）⑤ hop：賽跑棋走 N 步（MakeCount.tsx），五種輪流
@@ -16,7 +16,7 @@ export const GIVE_VARIETY = 'math.give'
 export const PLAY_GAME: Record<GivePlay, string> = { give: 'm-give', train: 'm-train', plant: 'm-plant', stack: 'm-stack', hop: 'm-hop' }
 
 /** 今天的玩法（同一天再進來沿用；讀不到資料庫也會回傳一種） */
-export const pickGivePlay = (date?: Date) => pickVariety<GivePlay>(GIVE_VARIETY, GIVE_PLAYS, date)
+export const pickGivePlay = (date?: Date, pick: Picker = pickVariety) => pick<GivePlay>(GIVE_VARIETY, GIVE_PLAYS, date)
 
 /**
  * 作答紀錄的選項欄位：跟拿給波波一樣，能交出去的數量 0～supply 個（supply 比要的多 2、最多 7）。

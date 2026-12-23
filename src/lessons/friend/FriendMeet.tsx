@@ -131,7 +131,7 @@ export function FriendMeet() {
             animate={{ opacity: 1, transition: { duration: 0.45 } }}
             exit={{ opacity: 0, transition: { duration: 0.3 } }}
           >
-            {t.seg === 'en' && <EnglishLesson friend={{ word: t.word }} onDone={() => void enDone()} />}
+            {t.seg === 'en' && <EnglishLesson friend={{ word: t.word, letter: t.L }} onDone={() => void enDone()} />}
             {t.seg === 'math' && <MathLesson friend={{}} onDone={() => void mathDone()} />}
             {(t.seg === 'stamp' || t.seg === 'done') && stamps && <StampPart t={t} stamp={stamps} onShown={() => void moveTo(t, 'done').then((x) => live.current && setT(x))} />}
           </motion.div>
@@ -274,7 +274,7 @@ function StampPart({ t, stamp, onShown }: { t: FriendToday; stamp: Stamp; onShow
       </AnimatePresence>
       <p className="coplay-hint fm-coplay" aria-hidden="true">
         <span className="coplay-tag">陪玩</span>
-        {at < 3 ? '今天學會的蓋在朋友卡上：跟他一起說出字母和數字' : '大人在的話，點書本一起讀今天的課文（大人念）；不讀也可以，點房子回圖鑑'}
+        {at < 3 ? '今天學會的蓋在朋友卡上：跟他一起說出字母和數字' : '大人在的話，點書本一起讀一篇課文（大人念，每次都是新的一篇）；不讀也可以，點房子回圖鑑'}
       </p>
     </div>
   )

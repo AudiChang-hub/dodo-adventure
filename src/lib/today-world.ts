@@ -146,12 +146,18 @@ function override(): World | null | undefined {
   }
 }
 
-/** 今天的世界；null 表示這個功能關掉了，各處照舊用原本的東西 */
-export function getTodayWorld(date: Date = new Date()): World | null {
+/** 首頁入口的課（T-210）每次進來換一個世界：正在上那一堂的時候用它的，其他時候回傳 null（照日期） */
+let lessonWorld: () => World | null = () => null
+export const setLessonWorld = (fn: () => World | null) => {
+  lessonWorld = fn
+}
+
+/** 今天的世界；null 表示這個功能關掉了，各處照舊用原本的東西。有給日期就是那一天的 */
+export function getTodayWorld(date?: Date): World | null {
   if (!WORLDS_ON) return null
   const o = override()
   if (o !== undefined) return o
-  return worldOn(date)
+  return (date ? null : lessonWorld()) ?? worldOn(date ?? new Date())
 }
 
 export const worldById = (id: string): World | null => WORLDS.find((w) => w.id === id) ?? null

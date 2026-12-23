@@ -68,6 +68,7 @@ const CHECKS = [
   { id: 'test-corner-new', name: '單元：遊戲角新遊戲和輪替（T-205：路一定接得到車庫、煙只會變小、地點天氣不連兩次、溫和的台詞、兩週換一張、釘住、亂畫的路有上限、輪回來不說新的）', cmd: ['npx', 'tsx', 'scripts/test-corner-new.ts'], check: unit },
   { id: 'test-pals', name: '單元：朋友會長大（T-206：陪伴次數、每天上限、睡一覺才長大、一天一位、平板日期調來調去不重複給也不卡住、夥伴、個性、菜單、舊資料、跟課程分開）', cmd: ['npx', 'tsx', 'scripts/test-pals.ts'], check: unit },
   { id: 'test-friend-dex', name: '單元：恐龍朋友圖鑑（T-203：一天一顆蛋不累積、朋友是今天的代表字、印章、遊戲角認識完就開、只有一個首頁、平板日期調來調去不多孵、複習間隔、朋友卡小遊戲出題、台詞）', cmd: ['npx', 'tsx', 'scripts/test-friend-dex.ts'], check: unit },
+  { id: 'test-free-lessons', name: '單元：首頁三個入口（T-210：英文連進 27 次、數字 6 次、中文 5 次每次不同、換輪不連兩次、家長挑的篇、玩法和數的東西每次換、朋友的字母不變、不開遊戲角、重置會清）', cmd: ['npx', 'tsx', 'scripts/test-free-lessons.ts'], check: unit },
   { id: 'test-stage4-registry', name: '單元：家長區 4 歲內容（三科的門、暫停的 kv、尚未提供、每堂出多少）', cmd: ['npx', 'tsx', 'scripts/test-stage4-registry.ts'], check: unit },
   {
     id: 'zh-layout',
@@ -102,6 +103,7 @@ const CHECKS = [
     ['check-corner-new', '遊戲角新遊戲和輪替（T-205：選單四張、畫路開車、消防車、發呆提示、夥伴、釘住、手機不跑版）'],
     ['check-polish', '大改版驗收後的小問題（T-207：翻翻牌玩完不蓋牌、離開後不多一句、兩個分頁不互蓋、過午夜、按著離開、第一句不被切、直式字幕、關 App 的陪伴、字母迷宮）'],
     ['check-en-word', '英文課的單字在同一行（T-209：量打包後的版本，字母在字首、字中、字尾和長的字，平板、手機直式；故事配對字卡、新單字卡的樣子）'],
+    ['check-free-lessons', '首頁三個入口（T-210：平板手機看得到點得到、三科各進兩次內容不同、中途離開換新的、上完回首頁、今天的朋友和遊戲角不變、舊存檔、重置、家長區）'],
     ['friend-dex-shots', '恐龍朋友圖鑑全流程（T-203：孵蛋、認識、朋友卡、小遊戲、首頁、手機，存截圖）'],
   ].map(([id, name]) => ({
     id,

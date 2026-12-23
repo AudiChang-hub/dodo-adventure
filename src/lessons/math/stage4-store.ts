@@ -1,7 +1,7 @@
 // 數學 4 歲內容的存取（./stage4.ts 是純函式）：進課時讀作答紀錄、更新門、算這一堂出什麼。
 // 讀不到、壞掉都當作門關著（照 3 歲的上），不擋住上課。
 import { db, getKV, setKV, today } from '../../lib/db'
-import { pickVariety } from '../../lib/variety'
+import { pickVariety, type Picker } from '../../lib/variety'
 import { compareAsks, range, type CompareAsk } from './plan'
 import { BASE_SET_IDS, BASE_VARIETY, GAME_SET_IDS, GAME_VARIETY, NO_STAGE4, PAUSE_KEY, STAGE4_KEY, advance, planToday, type BaseSet, type GameSet, type MathToday, type Stage4Kv } from './stage4'
 
@@ -43,4 +43,14 @@ export const pickBaseSet = (): Promise<BaseSet> => pickVariety<BaseSet>(BASE_VAR
 
 /** 小遊戲的比多少今天問什麼（T-172）：「多」熟了以後多、少、一樣多輪流（連續兩天不一樣）；還沒熟一律問多。測試可以用 localStorage 的 dodo:variety:math.cmp 固定 */
 export const CMP_VARIETY = 'math.cmp'
-export const pickCompareAsk = (): Promise<CompareAsk> => pickVariety<CompareAsk>(CMP_VARIETY, compareAsks())
+export const pickCompareAsk = (pick: Picker = pickVariety): Promise<CompareAsk> => pick<CompareAsk>(CMP_VARIETY, compareAsks())
+
+/**
+ * 首頁入口的課（T-210）「玩一玩」的數字那一題：找數字、數一數（一眼看出的門開了再加它）每次換一種。
+ * 每天的課輪的是「哪兩題一組」，不同組裡數字那一題可能一樣，連進兩次會重複。
+ */
+export const NUM_VARIETY = 'math.num'
+export async function pickNumGame(sub: boolean, pick: Picker): Promise<{ set: GameSet | null; base: BaseSet }> {
+  const k = await pick(NUM_VARIETY, sub ? (['find', 'howmany', 'sub'] as const) : (['find', 'howmany'] as const))
+  return { set: k === 'sub' ? 'boat+dots' : null, base: k === 'howmany' ? 'boat+count' : 'boat+balloon' }
+}

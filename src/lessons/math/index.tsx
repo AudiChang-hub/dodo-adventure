@@ -24,9 +24,9 @@ import { HopPart, StackPart } from './MakeCount'
 import { pickTopic, type TopicQ } from './topic-plan'
 import { justMastered, masteredNow } from '../../lib/just-mastered'
 import { WarmPart } from './Warm'
-import { homeTip, pickWarmPlay, warmFor, type WarmPlay } from './warmup'
+import { WARM_PLAYS, WARM_PLAYS4, WARM_VARIETY, homeTip, pickWarmPlay, warmFor, type WarmPlay } from './warmup'
 import { PathPart } from './Path'
-import { loadStage4, pickBaseSet, pickCompareAsk, pickGameSet } from './stage4-store'
+import { loadStage4, pickBaseSet, pickCompareAsk, pickGameSet, pickNumGame } from './stage4-store'
 import { NO_STAGE4, gameKinds, subAllowed, type BaseSet, type GameKind, type GameSet, type MathToday } from './stage4'
 import { TrainPart } from './Train'
 import { PlantPart } from './Plant'
@@ -118,7 +118,7 @@ function Dots({ n }: { n: number }) {
  * 進度（一天一個新數字、同一天再進來複習、錯很多隔天重上）在 ./plan.ts。
  * 每一段原地淡入淡出（不縮放、沒有整頁的段落卡片）；右上角一直掛著「今天的數字」。中途離開，同一天再進來從下一段接著上。
  */
-export function MathLesson({ onDone, friend }: LessonProps) {
+export function MathLesson({ onDone, friend, free }: LessonProps) {
   const [lesson, setLesson] = useState<Lesson | null>(null)
   const [play, setPlay] = useState<GivePlay>('give')
   const [warm, setWarm] = useState<WarmPlay>('hop')
@@ -152,14 +152,19 @@ export function MathLesson({ onDone, friend }: LessonProps) {
 
   useEffect(() => {
     void (async () => {
-      const [l, , , p] = await Promise.all([openLesson(), loadFormats(), loadPlays(), pickGivePlay()])
+      // 首頁的入口（T-210）：數字進來之前就挑好了，不讀寫每天的進度；玩法每次進來換一種
+      const f = free?.math
+      const each = free?.pick
+      const [l, , , p] = await Promise.all([f ? f.lesson : openLesson(), loadFormats(), loadPlays(), pickGivePlay(undefined, each)])
       // 4 歲內容（T-150 M）：門開了才有數字小路、一眼看出；讀不到就照 3 歲的上
-      const t4 = await loadStage4(firmSaved())
-      const w = warmFor(await pickWarmPlay(undefined, t4.path), l.n)
-      const set = subAllowed(t4, w) ? await pickGameSet() : null
-      const base = await pickBaseSet()
-      const ask = await pickCompareAsk()
-      const tq = await pickTopic(ask).catch(() => null)
+      const t4 = await loadStage4(f ? f.firm : firmSaved())
+      const plays: readonly WarmPlay[] = t4.path ? WARM_PLAYS4 : WARM_PLAYS
+      // 每次換的時候先拿掉這個數字放不下的（找找看最多 5 個），不然會連兩次都變成青蛙跳
+      const w = each ? await each(WARM_VARIETY, plays.filter((x) => warmFor(x, l.n) === x)) : warmFor(await pickWarmPlay(undefined, t4.path), l.n)
+      const sub = subAllowed(t4, w)
+      const { set, base } = each ? await pickNumGame(sub, each) : { set: sub ? await pickGameSet() : null, base: await pickBaseSet() }
+      const ask = await pickCompareAsk(each)
+      const tq = await pickTopic(ask, undefined, each).catch(() => null)
       known.current = await masteredNow('math', ['qty:', 'num:'])
       if (!live.current) return
       setTopic(tq)
@@ -277,7 +282,7 @@ export function MathLesson({ onDone, friend }: LessonProps) {
     done: (asked, missed, opts) => {
       const p = partRef.current
       if (p < 0 || p >= PARTS.length) return
-      void partDone(p, asked, missed)
+      if (!free) void partDone(p, asked, missed)
       if (p + 1 >= PARTS.length) void finish()
       // 這一段做完：停在做完的樣子，等孩子點「下一步」才換下一段（T-118，家長：每一段都要自己點下一步）。進度已經記下了
       else
