@@ -6,7 +6,7 @@
 // 作答紀錄：skill 就是概念（pos:under、size:big……），lib/forms.ts 標玩法和種類；選項一律 ≥ 3 個才算新熟練的證據。
 import { db, type Attempt } from '../../lib/db'
 import { collect, conceptState, type ConceptState } from '../../lib/concept'
-import { pickVariety } from '../../lib/variety'
+import { pickVariety, type Picker } from '../../lib/variety'
 import { shuffle } from '../../lib/random'
 import type { CompareAsk } from './plan'
 import type { GameKind } from './stage4'
@@ -183,9 +183,9 @@ export function topicStates(attempts: readonly Attempt[]): Record<string, Concep
 }
 
 /** 今天的小主題、玩法（同一天再進來沿用；讀不到資料庫照樣給一題） */
-export async function pickTopic(ask: CompareAsk, date?: Date): Promise<TopicQ> {
-  const topic = await pickVariety<Topic>(TOPIC_VARIETY, TOPICS, date)
-  const kind = await pickVariety<TopicKind>(`${TOPIC_VARIETY}.${topic}`, KINDS, date)
+export async function pickTopic(ask: CompareAsk, date?: Date, pick: Picker = pickVariety): Promise<TopicQ> {
+  const topic = await pick<Topic>(TOPIC_VARIETY, TOPICS, date)
+  const kind = await pick<TopicKind>(`${TOPIC_VARIETY}.${topic}`, KINDS, date)
   let states: Record<string, ConceptState> = {}
   try {
     const atts = await db.attempts.where('station').equals('math').toArray()

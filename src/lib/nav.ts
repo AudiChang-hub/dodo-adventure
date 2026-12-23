@@ -14,8 +14,15 @@ export type Route =
   | { name: 'draw' }
   /** 著色本：幾張圖的縮圖，點一張開始塗（T-138） */
   | { name: 'coloring' }
-  /** 學校的一堂課（src/lessons/）：孩子端只有朋友卡進來的中文「和大人一起讀」（T-203）；英文、數學在 friend 裡上 */
-  | { name: 'lesson'; subject: Subject; /** 從哪一張朋友卡進來：上完、返回都回那一張 */ via?: string }
+  /** 學校的一堂課（src/lessons/）：首頁的三個入口（T-210，free），和朋友卡進來的中文「和大人一起讀」（T-203，via） */
+  | {
+      name: 'lesson'
+      subject: Subject
+      /** 從哪一張朋友卡進來：上完、返回都回那一張 */
+      via?: string
+      /** 從首頁的入口進來（點下去的時間）：每次都是新的一堂 */
+      free?: number
+    }
   /**
    * 恐龍朋友圖鑑（T-203）：認識今天的新朋友（英文段 → 數字段 → 蓋印章 → 要不要和大人讀），src/lessons/friend/
    */

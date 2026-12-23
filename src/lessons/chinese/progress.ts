@@ -6,6 +6,7 @@ import { applyPick, current, finishRun, logSession, migrate, planOf, reviewDone,
 import { GLYPH_START, afterGlyph, type GlyphState } from './match'
 import { PAUSE_KEY, STAGE4_KEY, advance, gates, glyphMax, planToday, type Gate, type Stage4Kv, type Stage4Plan } from './stage4'
 import { gateAttempts, type ZhPlay } from './play'
+import type { ParentPick } from '../free/rules'
 
 /** 上過至少一次的篇（day 的陣列）：紅字算教過了（data.ts 的 questionsOf），家長區的「上過幾篇」 */
 const DONE_KEY = 'zhLesson:done'
@@ -26,7 +27,7 @@ const LOG_KEY = 'zhLesson:log'
 /** 這一次課的舊篇（複習）上完或跳過了：{ date, day, skipped, for: 那時的新篇 }（course.ts 的 OldMark；下次進來直接上新篇，T-142） */
 const OLD_KEY = 'zhLesson:old'
 
-type Pick = { date: string; day: number } | null
+type Pick = ParentPick
 
 /** 讀出排課（第一次讀時從舊版接過來），套用家長今天挑的那篇 */
 async function course(date = today()): Promise<Course> {
@@ -84,24 +85,36 @@ export async function markOld(day: number, skipped: boolean) {
 /** 今天上的那一篇（下課後的「現在去做」用） */
 export const todays = async () => (await lessonToday()).t
 
-/**
- * 家長區：今天的新篇、舊篇、結尾小複習，新篇是不是家長今天挑的；
- * 今天上的是複習還是新篇（T-142）：oldDone 這一次課的複習做過了（oldToday：今天做的）、newToday 新篇今天上完了
- */
-export async function todayRun(): Promise<Plan & { picked: boolean; oldDone: boolean; oldToday: boolean; newToday: boolean }> {
-  const date = today()
-  const [r, o] = await Promise.all([plan(date), getKV<OldMark | null>(OLD_KEY, null)])
-  const oldDone = reviewDone(o, r, date)
-  const log = await sessions(r.course, date)
-  return { ...r, picked: r.course.picked === date, oldDone, oldToday: oldDone && o?.date === date, newToday: log.some((s) => s.date === date && s.day === r.day) }
-}
-
 /** 家長挑「今天上這篇」；null 是改回原本那篇（只有今天挑的才改得回去） */
 export async function pickToday(day: number | null) {
   const date = today()
   const c = await course(date)
-  await setKV(PICK_KEY, day == null ? null : { date, day })
+  await setKV(PICK_KEY, day == null ? null : { date, day, at: Date.now() })
   await setKV(COURSE_KEY, day == null ? undoPick(c, date) : applyPick(c, day, date))
+}
+
+// ── 每次進去換一篇（T-210，../free/）：只讀每天的排課，不改 ─────────────
+
+/** 家長區今天挑的那篇 */
+export const parentPick = () => getKV<Pick>(PICK_KEY, null)
+
+/** 每天的排課排到哪一篇（家長挑的不算）：入口第一次從這裡往下找還沒上過的 */
+export async function scheduledDay(date: string): Promise<number> {
+  const c = (await getKV<Course | null>(COURSE_KEY, null)) ?? migrate(await getKV<number[]>(DONE_KEY, []), null, date)
+  return current(c.prev ? { day: c.prev.day, runs: c.prev.runs } : c, date).day
+}
+
+/** 以前每天的課上完的篇，照順序（結尾小複習用）；fin 是用新規則上完的，不重複算 */
+export async function readDays(fin: readonly number[]): Promise<number[]> {
+  const log = (await getKV<Session[] | null>(LOG_KEY, null)) ?? seedLog((await getKV<number[]>(DONE_KEY, [])).filter((d) => !fin.includes(d)), null, today())
+  return log.map((s) => s.day)
+}
+
+/** 上完一篇：記到上過的篇、多上一次；排課（zhLesson:course、log、old）不動 */
+export async function markRead(day: number) {
+  const [done, times] = await Promise.all([doneDays(), timesByDay()])
+  await setKV(TIMES_KEY, { ...Object.fromEntries(times), [day]: (times.get(day) ?? 0) + 1 })
+  if (!done.has(day)) await setKV(DONE_KEY, [...done, day].sort((a, b) => a - b))
 }
 
 export const doneDays = async () => new Set(await getKV<number[]>(DONE_KEY, []))

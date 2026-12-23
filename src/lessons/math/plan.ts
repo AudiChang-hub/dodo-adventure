@@ -185,6 +185,16 @@ export async function loadCountTop(): Promise<number> {
   }
 }
 
+/**
+ * 每天的課教到哪裡（T-210，首頁的數字入口用，只讀）：教過的最大數字、1～5 熟練了沒、今天的數字。
+ * 熟練用同一套判斷（存著的 firm，或 countReady）。
+ */
+export async function mathSaved(d = today()): Promise<{ taught: number; firm: boolean; today: number | null }> {
+  const p = await getKV<Progress>(KV_KEY, { next: 1 }).catch((): Progress => ({ next: 1 }))
+  const firm = !!p.firm || !!(await firmNow())?.ready
+  return { taught: Math.min(LAST, Math.max(1, p.next || 1) - 1), firm, today: p.day === d ? (p.n ?? null) : null }
+}
+
 /** 1～5 熟練過了（openLesson 以後讀；4 歲內容的門要看，./stage4-store.ts） */
 export const firmSaved = () => !!prog.firm
 

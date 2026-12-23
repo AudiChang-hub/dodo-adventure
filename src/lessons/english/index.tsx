@@ -11,7 +11,7 @@ import { wait } from '../../games/lines'
 import type { LessonProps } from '../types'
 import { lexWord, wordKey } from '../../content/lexicon'
 import { type LessonLetter } from './data'
-import { LESSON_STEPS, lessonGood, loadProgress, markDone, markStage, markStarted, planFor, todayL, type EnglishProgress, type LessonStage, type QuizResult, type TodayPlan } from './plan'
+import { LESSON_STEPS, freePlan, lessonGood, loadProgress, markDone, markStage, markStarted, planFor, todayL, type EnglishProgress, type LessonStage, type QuizResult, type TodayPlan } from './plan'
 import { NEXT_HINT, nextStep, useNextPending } from '../../ui/NextStep'
 import { Meet } from './Meet'
 import { LESSON_RETRIES, Trace, type RetryBudget } from './Trace'
@@ -186,7 +186,7 @@ interface Today {
   school: readonly string[]
 }
 
-export function EnglishLesson({ onDone, friend }: LessonProps) {
+export function EnglishLesson({ onDone, friend, free }: LessonProps) {
   const [plan, setPlan] = useState<TodayPlan | null>(null)
   const [stage, setStage] = useState<Stage>('meet')
   /** 描字從第幾輪開始（同一天回來接著上） */
@@ -227,10 +227,12 @@ export function EnglishLesson({ onDone, friend }: LessonProps) {
 
   useEffect(() => {
     live.current = true
+    const pick = free?.pick ?? pickVariety
     void Promise.all([loadProgress(), loadFormats(), loadLetterCtx()]).then(async ([p, , ctx]) => {
       const d = today()
       // 今天的字母：學校的字母還有沒熟練的先輪流（./today-plan.ts），都熟練了照原本的順序
-      let pl = chooseToday(planFor(p, d), p, ctx, d)
+      // 首頁的入口（T-210）：字母進來之前就挑好了，從頭上，不讀寫每天的進度
+      let pl = free?.english ? freePlan(p, free.english, d) : chooseToday(planFor(p, d), p, ctx, d, friend?.letter)
       if (friend && pl.review) {
         // 恐龍朋友圖鑑（T-203）：今天英文已經上完了（更新前上過、或認識朋友時上完了）：這一段直接算做完，不進字母遊戲時間
         if (live.current) onDone()
@@ -248,9 +250,10 @@ export function EnglishLesson({ onDone, friend }: LessonProps) {
       const reviews = pl.reviews ?? pickReviews(L, ctx, learned)
       pl = { ...pl, reviews, mz: clampLevel(pl.mz) }
       // 今天的玩法（同一天再進來沿用）：玩一玩泡泡／餵豆豆／翻翻牌；做出來字母迷宮／積木框（今天的字母是直線的字母才有積木框）
-      const look: QuizLook = forcedLook() ?? (await pickVariety<PlayLook>(PLAY_VARIETY, PLAY_LOOKS).catch(() => 'bubbles' as const))
+      const look: QuizLook = forcedLook() ?? (await pick<PlayLook>(PLAY_VARIETY, PLAY_LOOKS).catch(() => 'bubbles' as const))
       const frame = frameLetters(L, pool)
-      const make = makeKind(frame, frame ? await pickVariety<MakeKind>(MAKE_VARIETY, MAKE_KINDS).catch(() => 'maze' as const) : 'maze')
+      // 每次換的時候，只有迷宮可以玩的那一次也記下來，下一個直線的字母才會換成積木框
+      const make = makeKind(frame, frame || free ? await pick<MakeKind>(MAKE_VARIETY, frame ? MAKE_KINDS : ['maze']).catch(() => 'maze' as const) : 'maze')
       const style: PlayLook = look === 'flip' ? 'flip' : 'bubbles'
       // T-197：玩一玩 2 題，描字不縮
       const { qs, cards } = playQs(L, reviews, pool, learned, style, undefined, PLAY_N)
@@ -267,7 +270,7 @@ export function EnglishLesson({ onDone, friend }: LessonProps) {
         school: ctx.school,
       }
       playRs.current = pl.rs ?? []
-      await markStarted(pl)
+      if (!free) await markStarted(pl)
       if (!live.current) return
       if (pl.resume?.stage === 'end') {
         // 上完了、還沒說完晚安就離開（T-122）：停在今天的字母上一下，直接回到晚安道別（不重說 You did it!、不重上）
@@ -309,7 +312,7 @@ export function EnglishLesson({ onDone, friend }: LessonProps) {
   const next = async (s: Step, extra?: Partial<EnglishProgress>) => {
     if (waiting.current === s) return
     waiting.current = s
-    if (plan) void markStage(plan, s, 0, undefined, today(), extra)
+    if (plan && !free) void markStage(plan, s, 0, undefined, today(), extra)
     const ok = await nextStep()
     waiting.current = null
     if (ok && live.current) setStage(s)
@@ -327,6 +330,7 @@ export function EnglishLesson({ onDone, friend }: LessonProps) {
     if (!plan) return
     const mz = day.current?.make === 'maze' ? nextLevel(plan.mz ?? 0, r.clean, r.led) : (plan.mz ?? 0)
     setPlan({ ...plan, mz })
+    free?.english?.saveMz(mz)
     void next('write', { mz })
   }
 
@@ -336,7 +340,7 @@ export function EnglishLesson({ onDone, friend }: LessonProps) {
    */
   const finish = async () => {
     if (!plan) return
-    await markDone(plan, lessonGood(playRs.current))
+    if (!free) await markDone(plan, lessonGood(playRs.current))
     let k: string | null = null
     const t = day.current
     if (t) {
@@ -372,7 +376,7 @@ export function EnglishLesson({ onDone, friend }: LessonProps) {
     setQuizDone(n)
     setEarned(rs.map(earnedBy))
     if (earnedBy(rs[rs.length - 1])) setCheer((c) => c + 1)
-    if (plan && n < (day.current?.qs.length ?? 0)) void markStage(plan, 'play', n, rs)
+    if (plan && !free && n < (day.current?.qs.length ?? 0)) void markStage(plan, 'play', n, rs)
   }
 
   useEffect(() => {
@@ -491,7 +495,7 @@ export function EnglishLesson({ onDone, friend }: LessonProps) {
               exit={{ opacity: 0, transition: { duration: 0.3 } }}
             >
               {stage === 'meet' && <Meet letter={letter} review={plan!.review} repeat={plan!.repeat} preview={t?.preview} onDone={() => void next('trace')} />}
-              {stage === 'trace' && <Trace letter={letter} from={traceFrom} retry={retry.current} onRound={(i) => i > 0 && void markStage(plan!, 'trace', i)} onDone={() => (setTraced(true), void next('words'))} />}
+              {stage === 'trace' && <Trace letter={letter} from={traceFrom} retry={retry.current} onRound={(i) => i > 0 && !free && void markStage(plan!, 'trace', i)} onDone={() => (setTraced(true), void next('words'))} />}
               {/* 認識新朋友：他描完了，寶寶在旁邊歪歪地跟著描一次（T-206） */}
               {stage === 'trace' && friend && traced && <BabyTrace strokes={letter.upper} />}
               {stage === 'words' && <Words letter={letter} only={friend ? (friend.word ?? letter.words[0].w) : undefined} onLit={setWordAt} onDone={() => void next('play')} />}

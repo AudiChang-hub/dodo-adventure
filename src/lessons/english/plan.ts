@@ -167,6 +167,12 @@ export function planFor(p: EnglishProgress | null, d = today(), fresh = nameOrde
   return { idx: p.idx, seq, review: false, repeat: true, ...mz }
 }
 
+/** 首頁入口的一堂（T-210）：上 L 這個字母，從頭上、不重上也不複習；idx、seq 只拿來看以前上過哪些字母（不寫回去） */
+export function freePlan(p: EnglishProgress | null, x: { L: string; mz: number }, d = today()): TodayPlan {
+  const { idx, seq } = planFor(p, d)
+  return { idx, seq, review: false, repeat: false, L: x.L, school: x.L !== seq[idx], mz: x.mz }
+}
+
 export const loadProgress = () => getKV<EnglishProgress | null>(KV_KEY, null)
 
 /**
