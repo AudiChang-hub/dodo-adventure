@@ -184,7 +184,7 @@ export function LoadPart({ ctx, skin }: { ctx: PartCtx; skin: LoadSkin }) {
     lg.wake()
     setThings(true)
     if (!t0.current) t0.current = performance.now()
-    idle.start({ repeat: () => void ask(), hint: nudge })
+    idle.start({ repeat: () => live.current && void ask(), hint: nudge })
   }
 
   const takeOver = () => {

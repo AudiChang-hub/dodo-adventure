@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { motion } from 'motion/react'
 import { Emoji } from '../../art/Emoji'
-import { say, sfx, stopSpeech } from '../../lib/audio'
+import { say, sfx } from '../../lib/audio'
 import { wait } from '../../games/lines'
 import { useFlow } from '../../games/barge'
 import { PACE } from '../../games/pace'
@@ -9,6 +9,7 @@ import { logTeach } from '../../lib/record'
 import type { LessonLetter } from './data'
 import { Word } from './Word'
 import { firstFinger } from '../../games/NotYet'
+import { useLive, useStopInside } from '../../games/logic/kit'
 
 type Lit = 'big' | 'little' | 'both' | null
 
@@ -38,7 +39,8 @@ export function Meet({
   const talking = useRef(true)
   /** 開頭的介紹還在念（可以被搶掉） */
   const intro = useRef(true)
-  const live = useRef(true)
+  const live = useLive()
+  useStopInside()
   const leaveAt = useRef(0)
   const flow = useFlow()
   const mountAt = useRef(performance.now())
@@ -97,7 +99,6 @@ export function Meet({
     return () => {
       live.current = false
       clearTimeout(timer)
-      stopSpeech()
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])

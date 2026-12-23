@@ -2,8 +2,9 @@ import { useEffect, useRef, useState } from 'react'
 import { motion, useReducedMotion } from 'motion/react'
 import { wait } from '../../games/lines'
 import { useFlow } from '../../games/barge'
-import { say, sfx, stopSpeech } from '../../lib/audio'
+import { say, sfx } from '../../lib/audio'
 import { Sparkles } from '../../ui/Sparkles'
+import { useLive, useStopInside } from '../../games/logic/kit'
 import { letterOf } from './abc'
 
 /**
@@ -14,7 +15,8 @@ import { letterOf } from './abc'
 export function KnowNow({ letter, wall, onDone }: { letter: string; wall: readonly string[]; onDone: () => void }) {
   const still = useReducedMotion()
   const [lit, setLit] = useState(false)
-  const live = useRef(true)
+  const live = useLive()
+  useStopInside()
   const left = useRef(false)
   const flow = useFlow()
   const go = () => {
@@ -38,7 +40,6 @@ export function KnowNow({ letter, wall, onDone }: { letter: string; wall: readon
     })()
     return () => {
       live.current = false
-      stopSpeech()
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])

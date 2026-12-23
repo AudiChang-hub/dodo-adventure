@@ -12,9 +12,10 @@ import { wait } from '../../games/lines'
 import { useFlow } from '../../games/barge'
 import { PACE } from '../../games/pace'
 import { logAttempt, logTeach } from '../../lib/record'
-import { say, sfx, stopSpeech } from '../../lib/audio'
+import { say, sfx } from '../../lib/audio'
 import { LINES, type LessonLetter } from './data'
 import '../../games/draw/glyph.css'
+import { useLive, useStopInside } from '../../games/logic/kit'
 
 const LANE = 20
 /** 描字板的邏輯座標（跟 SVG viewBox、Ink 一樣） */
@@ -227,7 +228,8 @@ export function Trace({
   const armed = useRef(false)
   const armTimer = useRef(0)
   const flow = useFlow()
-  const live = useRef(true)
+  const live = useLive()
+  useStopInside()
   const devs = useRef<{ offRatio: number; meanDev: number }[]>([])
   const good = useRef(0)
   const t0 = useRef(0)
@@ -334,7 +336,7 @@ export function Trace({
         repeat: () => void showAgain(),
         hint: () => {
           // 只說一次；之後每 40 秒筆再安靜地描一次
-          if (!spoke.current) void say('d.intro.glyph')
+          if (!spoke.current && live.current) void say('d.intro.glyph')
           spoke.current = true
           void showAgain()
         },
@@ -445,7 +447,6 @@ export function Trace({
       clearTimeout(armTimer.current)
       clearTimeout(helpTimer.current)
       idle.stop()
-      stopSpeech()
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])

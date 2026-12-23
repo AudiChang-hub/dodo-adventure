@@ -131,7 +131,7 @@ export function PlacePart({ ctx, q }: { ctx: PartCtx; q: Extract<TopicQ, { kind:
     lg.wake()
     setShownState(true)
     if (!t0.current) t0.current = performance.now()
-    idle.start({ repeat: () => void say(...prompt), hint: nudge })
+    idle.start({ repeat: () => live.current && void say(...prompt), hint: nudge })
   }
 
   /** 孩子搶點：停掉語音、示範收起來（小動物回原位），直接輪到他 */

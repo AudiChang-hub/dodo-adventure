@@ -1,11 +1,11 @@
 // T-207 大改版驗收後的小問題：每一項的實機重現檢查。node scripts/check-polish.mjs [輸出資料夾]
-// ONLY=memory,choices,tabs,midnight,late,hold,first,phone,close,maze,mazeEnd,eggReset,lostFriend,leaveSay,closePlay 只跑幾段
+// ONLY=memory,choices,tabs,midnight,late,hold,first,phone,close,maze,mazeEnd,eggReset,lostFriend,leaveSay,leaveLessons,closePlay 只跑幾段（leaveLessons 是 leaveSay 裡離開三堂課的那一半）
 // 照時間點離開、點擊的都在頁面裡計時（不受 Playwright 來回快慢影響）。
 import fs from 'node:fs'
 import path from 'node:path'
 import { chromium } from '@playwright/test'
 import { startVite } from './devserver/start.mjs'
-import { armed, baseKv, center, dragTo, getKv, go, gone, noHScroll, open as openAt, overlap, pages, route, tapSel, todayStr, wait } from './devserver/dex-kit.mjs'
+import { armed, baseKv, center, dragTo, getKv, go, gone, noHScroll, open as openAt, overlap, pages, putKv, route, tapSel, todayStr, wait } from './devserver/dex-kit.mjs'
 
 const OUT = path.resolve(process.argv[2] ?? 'test-results/check-polish')
 fs.mkdirSync(OUT, { recursive: true })
@@ -653,9 +653,195 @@ const blocksPick = async () => {
   check('積木選好自由蓋：進去的第一句沒有被切掉', at >= 0 && !cutOf(l.slice(at)).length, l.map((x) => x.k).join(' '))
   await done(o, '積木選好自由蓋')
 }
+/**
+ * 從首頁的門進一堂課（真的點），說到一半或安靜的時候回首頁：首頁的第一句說得完、課不再說話。
+ * 首頁的第一句每次打開 App 只說一次。平板用手指第一次按下去的時候聲音還沒解鎖（要放開才算），
+ * 所以點門的那一下首頁來不及說，回來才說 Look! A new egg for you!；這裡把解鎖延後 0.9 秒照著演。
+ */
+const slowUnlock = () => {
+  const state = Object.getOwnPropertyDescriptor(BaseAudioContext.prototype, 'state').get
+  const fn = AudioContext.prototype.resume
+  let on = false
+  Object.defineProperty(BaseAudioContext.prototype, 'state', {
+    configurable: true,
+    get() {
+      return on ? state.call(this) : 'suspended'
+    },
+  })
+  AudioContext.prototype.resume = async function () {
+    await new Promise((r) => setTimeout(r, 900))
+    on = true
+    return fn.call(this)
+  }
+}
+/** 等到真的安靜：最後一句說完、1.5 秒沒有新的 */
+const quiet = (page) =>
+  page.waitForFunction(
+    () => {
+      const last = window.__log.filter((x) => !/^(sfx|gameSfx|fossilSfx)\./.test(x.k)).at(-1)
+      return !!last && /^(end:|stop$)/.test(last.k) && performance.now() - last.t > 1500
+    },
+    null,
+    { timeout: 60_000, polling: 50 },
+  )
+const DOOR_READY = { english: '.en-lesson[data-letter]', math: '[data-lesson-part]', chinese: '.stage-main > *' }
+const doorBack = async (subject, name, mid) => {
+  const kv = kvOf({ 'zhLesson:introSeen': true })
+  delete kv['friend.today']
+  const o = await open(kv, TAB, ['lesson.log', 'friend.today', 'lesson.free', 'lesson.english', 'lesson:math'])
+  const { page } = o
+  await page.addInitScript(slowUnlock)
+  await page.reload()
+  await page.waitForSelector('.fh-class-door')
+  await armed(page)
+  await spy(page, 'lesson')
+  await tapSel(page, `[data-class=${subject}]`)
+  await page.waitForSelector(DOOR_READY[subject], { timeout: 30_000 })
+  // 中文課 App 不出聲：說到一半跟安靜一樣，只走安靜的
+  if (mid) await page.waitForFunction(() => window.__log.some((x) => /^(hi|ph|ma)\./.test(x.k)), null, { timeout: 20_000 })
+  if (mid) await wait(300)
+  else await wait(1500).then(() => quiet(page))
+  const t = await page.evaluate(() => performance.now())
+  await tapSel(page, '.back-btn')
+  await gone(page, 'home')
+  await wait(3500)
+  const l = (await log(page)).filter((x) => x.t > t)
+  const seq = l.map((x) => `${x.k}@${Math.round(x.t - t)}`).join(' ')
+  const tag = `從首頁的門進${name}（${mid ? '說到一半' : '安靜時'}離開）`
+  check(`${tag}：首頁的第一句沒有被切掉`, l.some((x) => x.k === 'end:fd.egg.hi') && !cutOf(l).length, seq)
+  check(`${tag}：課裡不再說話`, !l.some((x) => isLine(x) && !/^(fd|pal)\./.test(x.k)), seq)
+  await done(o, tag)
+}
+/**
+ * 英文、數學課的每一步：聽到第 1、2、3 句的時候各離開一次，回到首頁課不再說話。
+ * [名稱, 科目, 存檔（停在哪一步）, 玩法（localStorage）, 要先做什麼]
+ */
+const enAt = (stage, L = 'L') => ({ 'lesson.english': { idx: 11, seq: 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', date: D, done: false, good: false, L, pv: 2, ...(stage ? { stage, round: 0 } : {}) } })
+const MA_PARTS = ['warm', 'count', 'game', 'make', 'write']
+const maAt = (part) => ({ 'lesson:math': { next: 3, day: D, n: 3, mode: 'new', max: 3, pv: 3, part: MA_PARTS.indexOf(part), partId: part, asked: 0, missed: 0 } })
+const STEP_TABS = [
+  [
+    ['英文認字母', 'english', enAt(null)],
+    ['英文單字', 'english', enAt('words')],
+    ['英文描字', 'english', enAt('trace')],
+    ['英文寫寫看', 'english', enAt('write')],
+  ],
+  [
+    ['英文點泡泡', 'english', enAt('play'), { 'dodo:en-quiz': 'bubbles' }],
+    ['英文餵豆豆', 'english', enAt('play'), { 'dodo:en-quiz': 'feed' }],
+    ['英文翻翻牌', 'english', enAt('play'), { 'dodo:en-quiz': 'flip' }],
+    ['英文字母迷宮', 'english', enAt('make'), { 'dodo:variety:english.make': 'maze' }],
+    ['英文積木框', 'english', enAt('make'), { 'dodo:variety:english.make': 'frame' }],
+    ['英文泡泡派對', 'english', enAt('write'), {}, 'party'],
+  ],
+  [
+    ['數學數一數', 'math', maAt('count')],
+    ['數學玩一玩', 'math', maAt('game')],
+    ['數學寫數字', 'math', maAt('write')],
+    ...['hop', 'fingers', 'find'].map((w) => [`數學暖身 ${w}`, 'math', maAt('warm'), { 'dodo:variety:math.warm': w }]),
+    ...['give', 'train', 'plant', 'stack', 'hop'].map((g) => [`數學做出來 ${g}`, 'math', maAt('make'), { 'dodo:variety:math.give': g }]),
+  ],
+]
+const lessonSteps = async (what, list) => {
+  const o = await open(kvOf())
+  const { page } = o
+  await wait(2500)
+  await spy(page, 'lesson')
+  for (const [name, subject, kv, ls = {}, first] of list) {
+    const bad = []
+    const late = []
+    const heardNs = []
+    for (const n of [1, 2, 3]) {
+      await putKv(page, kv)
+      await page.evaluate(
+        ([ls, r]) => {
+          for (const k of Object.keys(localStorage)) if (k.startsWith('dodo:variety:') || k === 'dodo:en-quiz') localStorage.removeItem(k)
+          for (const [k, v] of Object.entries(ls)) localStorage.setItem(k, v)
+          window.__log = []
+          window.__to(r)
+        },
+        [ls, { name: 'lesson', subject }],
+      )
+      await page.waitForSelector(DOOR_READY[subject], { timeout: 20_000 })
+      if (first === 'party') {
+        // 寫寫看直接算描完（跟真的描完走同一個 onDone）
+        await page.waitForFunction(() => window.__log.some((x) => /^en\./.test(x.k)), null, { timeout: 20_000 })
+        await finishStep(page)
+        await page.waitForSelector('.en-lesson[data-phase="party"]', { timeout: 10_000 })
+        await page.evaluate(() => (window.__log = []))
+      }
+      // 在頁面裡等、離開，外面再問結果（evaluate 等很久的 Promise 偶爾會被瀏覽器收走，錯誤看起來像頁面重新載入）
+      await page.evaluate((n) => {
+        window.__leftAt = undefined
+        const t0 = performance.now()
+        const id = setInterval(() => {
+          const heard = window.__log.filter((x) => !/^(end:|stop$|sfx\.|gameSfx\.|fossilSfx\.)/.test(x.k)).length >= n
+          if (!heard && performance.now() - t0 < 6000) return
+          clearInterval(id)
+          if (!heard) return void (window.__leftAt = null)
+          setTimeout(() => {
+            window.__leftAt = performance.now()
+            window.__to({ name: 'home' }, true)
+          }, 300)
+        }, 10)
+      }, n)
+      await page.waitForFunction(() => window.__leftAt !== undefined, null, { timeout: 20_000 })
+      const t = await page.evaluate(() => window.__leftAt)
+      if (t == null) await page.evaluate(() => window.__to({ name: 'home' }, true))
+      await gone(page, 'home')
+      await wait(1100)
+      if (t == null) break
+      heardNs.push(n)
+      const after = (await log(page)).filter((x) => x.t > t)
+      const l = after.filter((x) => isLine(x) && !/^(fd|pal)\./.test(x.k))
+      // 換頁當下 App 停一次；之後舊畫面卸載時再停，就會切掉首頁的第一句
+      late.push(...after.filter((x) => x.k === 'stop').slice(1).map((x) => `第${n}句：stop@${Math.round(x.t - t)}`))
+      bad.push(...l.map((x) => `第${n}句：${x.k}@${Math.round(x.t - t)}`))
+    }
+    check(`${name}說到一半離開：課裡不再說話`, heardNs.length > 0 && !bad.length, bad.join(' ') || `量了 ${heardNs.length} 次`)
+    check(`${name}說到一半離開：卸載時不再停語音（不切首頁的第一句）`, heardNs.length > 0 && !late.length, late.join(' '))
+  }
+  await done(o, what)
+}
+/** 直接讓畫面上這一步做完（跟真的做完走同一個 onDone） */
+const finishStep = (page) =>
+  page.evaluate(() => {
+    const el = document.querySelector('.en-pane').firstElementChild
+    let f = el[Object.keys(el).find((k) => k.startsWith('__reactFiber$'))]
+    while (f && typeof f.memoizedProps?.onDone !== 'function') f = f.return
+    f.memoizedProps.onDone()
+  })
+/** 課裡換步驟：上一步還在說的照舊停掉，不跟到下一步 */
+const stepStop = async () => {
+  const o = await open(kvOf(enAt(null)))
+  const { page } = o
+  await spy(page, 'lesson')
+  await go(page, { name: 'lesson', subject: 'english' })
+  await heard(page, 'ph.l.big')
+  await finishStep(page)
+  await page.waitForSelector('.next-step')
+  await armed(page)
+  await wait(700)
+  // 點大箭頭的時候還在說 And this is little l!／L says…
+  await page.waitForFunction(() => /^ph\./.test(window.__log.filter((x) => !/^(sfx|gameSfx|fossilSfx)\./.test(x.k)).at(-1)?.k ?? ''), null, { polling: 20 })
+  await tapSel(page, '.next-step')
+  const t = await page.evaluate(() => performance.now())
+  await page.waitForSelector('.en-lesson[data-phase="trace"] canvas', { timeout: 10_000 })
+  await wait(1500)
+  const l = (await log(page)).filter((x) => x.t > t)
+  const at = l.findIndex((x) => x.k === 'stop')
+  check('英文課換到下一步：上一步說到一半的停掉、不跟過去', at >= 0 && !l.slice(at).some((x) => /^ph\./.test(x.k)), l.map((x) => `${x.k}@${Math.round(x.t - t)}`).join(' '))
+  await done(o, '英文課換到下一步')
+}
 const leaveSay = async () => {
   const games = { 'corner.seen': ['blocks', 'fossil', 'drive', 'fire', 'maze', 'memory'], 'drive.state': { cars: [], weather: 'sun', rounds: 3 }, 'fire.state': { place: null, rounds: 3 } }
   await Promise.all([hops('離開畫畫選單、自由畫', PICK_HOPS), hops('離開著色本', COLOR_HOPS), hops('離開遊戲', CORNER_HOPS, games), cheerBack(), blocksPick()])
+  await leaveLessons()
+}
+const leaveLessons = async () => {
+  await Promise.all([doorBack('english', '英文', true), doorBack('math', '數字', true), stepStop()])
+  await Promise.all([doorBack('english', '英文', false), doorBack('math', '數字', false), doorBack('chinese', '中文', false)])
+  await Promise.all(STEP_TABS.map((list, i) => lessonSteps(`離開課的每一步 ${i + 1}`, list).catch((e) => check(`離開課的每一步 ${i + 1} 跑完`, false, String(e).slice(0, 300)))))
 }
 
 /** 8. 手機直式首頁：字幕折兩行也不壓到下面的東西 */
@@ -838,6 +1024,7 @@ const run = (k) => (!only || only.includes(k)) && parts[k]().catch((e) => check(
 const together = ['memory', 'tabs', 'midnight', 'phone', 'close', 'closePlay', 'maze', 'eggReset', 'lostFriend']
 await Promise.all(together.map(run))
 for (const k of Object.keys(parts)) if (!together.includes(k)) await run(k)
+if (only?.includes('leaveLessons')) await leaveLessons().catch((e) => check('leaveLessons 跑完', false, String(e).slice(0, 300)))
 let k = 0
 for (const p of pages) await p.screenshot({ path: path.join(OUT, `沒跑完-${++k}.png`) }).catch(() => {})
 await browser.close()

@@ -111,7 +111,7 @@ export function PickAllPart({ ctx, q }: { ctx: PartCtx; q: Extract<TopicQ, { kin
     lg.wake()
     setThings(true)
     if (!t0.current) t0.current = performance.now()
-    idle.start({ repeat: () => void say(...prompt), hint: nudge })
+    idle.start({ repeat: () => live.current && void say(...prompt), hint: nudge })
   }
 
   const takeOver = () => {
