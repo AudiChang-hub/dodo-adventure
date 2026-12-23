@@ -440,7 +440,8 @@ export function Trace({
 
   useEffect(() => {
     live.current = true
-    const boot = window.setTimeout(() => void start(from), 0)
+    // 排好了還沒開始就離開：不在下一個畫面說 Watch me!（T-208）
+    const boot = window.setTimeout(() => live.current && void start(from), 0)
     return () => {
       live.current = false
       clearTimeout(boot)

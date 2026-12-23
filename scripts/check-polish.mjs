@@ -1,5 +1,5 @@
 // T-207 大改版驗收後的小問題：每一項的實機重現檢查。node scripts/check-polish.mjs [輸出資料夾]
-// ONLY=memory,choices,tabs,midnight,late,hold,first,phone,close,maze,mazeEnd,eggReset,lostFriend,leaveSay,leaveLessons,stepGap,closePlay 只跑幾段（leaveLessons 是 leaveSay 裡離開三堂課的那一半）
+// ONLY=memory,choices,tabs,midnight,late,hold,first,phone,close,maze,mazeEnd,eggReset,lostFriend,leaveSay,leaveLessons,stepGap,stepEdge,stepSweep,closePlay 只跑幾段（leaveLessons 是 leaveSay 裡離開三堂課的那一半，stepEdge、stepSweep 是 stepGap 裡下一步剛掛上來的那一刻、淡出結束前後的時間點）
 // 照時間點離開、點擊的都在頁面裡計時（不受 Playwright 來回快慢影響）。
 import fs from 'node:fs'
 import path from 'node:path'
@@ -852,7 +852,8 @@ const backAfter = (page, ms, when) =>
   page.evaluate(
     ([ms, when]) => {
       window.__leftAt = undefined
-      const leave = () =>
+      const leave = () => {
+        window.__fromAt = performance.now()
         setTimeout(() => {
           const b = document.querySelector('.back-btn')
           const r = b.getBoundingClientRect()
@@ -861,11 +862,78 @@ const backAfter = (page, ms, when) =>
           b.dispatchEvent(new PointerEvent('pointerdown', at))
           b.dispatchEvent(new PointerEvent('pointerup', at))
         }, ms)
+      }
       if (!when) return void document.querySelector('.next-step').addEventListener('pointerdown', leave, { once: true })
       const id = setInterval(() => document.querySelector(when) && (clearInterval(id), leave()), 5)
     },
     [ms, when],
   )
+/**
+ * 下一步 render 和換路由撞在一起的三種時機，直接在頁面裡卡住，不靠運氣（pane：換步驟時換掉的那一塊）。
+ * - batch：舊的淡完、React 已經排好要掛下一步但還沒 render 就換路由，兩件事在同一次 render 做
+ * - commit：下一步 render 完、正要放進畫面（它的 effect 還沒跑）就換路由
+ * - timer：下一步的 effect 排好「馬上開場」的計時器（setTimeout 0）、還沒開口就換路由
+ * window.__edge 記下是不是真的撞上：before 是換路由以前下一步在不在畫面上，after 是緊接著的那一次 render 之後在不在
+ */
+const backEdge = (page, kind, pane) =>
+  page.evaluate(
+    ([kind, pane]) => {
+      window.__leftAt = undefined
+      window.__edge = undefined
+      const old = document.querySelector(pane)
+      const box = old.parentElement
+      const fresh = () => [...document.querySelectorAll(pane)].some((e) => e !== old)
+      const micro = async (n) => {
+        for (let i = 0; i < n; i++) await null
+      }
+      const leave = () => {
+        const before = fresh()
+        window.__leftAt = performance.now()
+        window.__to({ name: 'home' }, true)
+        void micro(50).then(() => (window.__edge = { before, after: fresh() }))
+      }
+      if (kind === 'batch') {
+        // 淡出是瀏覽器的動畫：排在 motion 自己的 onfinish 後面聽，它的收尾（都是 microtask）做完就輪到這裡，React 的 render 還在下一個 task
+        old.animate = function (...x) {
+          const a = Element.prototype.animate.apply(this, x)
+          queueMicrotask(() => a.addEventListener('finish', leave, { once: true }))
+          return a
+        }
+        return
+      }
+      if (kind === 'timer') {
+        const set = window.setTimeout
+        window.setTimeout = (f, ms, ...x) => {
+          const id = set(f, ms, ...x)
+          if (!ms && fresh()) {
+            window.setTimeout = set
+            leave()
+          }
+          return id
+        }
+        return
+      }
+      for (const m of ['appendChild', 'insertBefore'])
+        box[m] = function (n, ...x) {
+          const r = Node.prototype[m].call(this, n, ...x)
+          if (n !== old && n instanceof Element && n.matches(pane)) {
+            delete box.appendChild
+            delete box.insertBefore
+            leave()
+          }
+          return r
+        }
+    },
+    [kind, pane],
+  )
+const EDGE = { batch: '下一步掛上來的同一次 render', commit: '下一步剛 render 完、effect 還沒跑', timer: '下一步排好開場、還沒開口' }
+/** when 是毫秒或 EDGE 的其中一種 */
+const whenName = (when) => (EDGE[when] ? `${EDGE[when]}的時候返回` : `${when} 毫秒返回`)
+const edgeHit = async (page, tag, when) => {
+  if (!EDGE[when]) return
+  const e = await page.evaluate(() => window.__edge)
+  check(`${tag}：真的撞在一起`, !!e && e.before === (when !== 'batch') && e.after, JSON.stringify(e))
+}
 const leftLog = async (page) => {
   await page.waitForFunction(() => window.__leftAt !== undefined, null, { timeout: 20_000 })
   await gone(page, 'home')
@@ -891,12 +959,14 @@ const nextReady = async (page) => {
   await page.waitForSelector('.next-step', { timeout: 60_000 })
   await wait(700)
 }
-/** 從首頁的門進去（聲音慢慢解鎖，跟 doorBack 一樣），第一段真的上完；skip 是中間直接算做完的段落，最後一次點大箭頭之後 ms 毫秒返回 */
-const gapBack = async (subject, name, skip, ms) => {
+/** 從首頁的門進去（聲音慢慢解鎖，跟 doorBack 一樣），第一段真的上完；skip 是中間直接算做完的段落，最後一次點大箭頭之後 when 返回（毫秒或 EDGE 的時機） */
+const gapBack = async (subject, name, skip, when) => {
   const kv = kvOf()
   delete kv['friend.today']
   const o = await open(kv, TAB, ['lesson.log', 'friend.today', 'lesson.free', 'lesson.english', 'lesson:math'])
   const { page } = o
+  // 玩一玩固定泡泡：抽到翻翻牌的話，做完要再答題才有大箭頭
+  if (skip.includes(PLAY)) await page.evaluate(() => localStorage.setItem('dodo:en-quiz', 'bubbles'))
   await page.addInitScript(slowUnlock)
   await page.reload()
   await page.waitForSelector('.fh-class-door')
@@ -911,42 +981,139 @@ const gapBack = async (subject, name, skip, ms) => {
     await (subject === 'math' ? finishPart : finishStep)(page)
     await nextReady(page)
   }
-  await backAfter(page, ms)
+  await (EDGE[when] ? backEdge(page, when, '.en-pane') : backAfter(page, when))
   await tapSel(page, '.next-step')
   const { l, seq } = await leftLog(page)
-  const tag = `${name}，點大箭頭後 ${ms} 毫秒返回`
+  const tag = `${name}，點大箭頭後${EDGE[when] ? '，' : ' '}${whenName(when)}`
+  await edgeHit(page, tag, when)
   check(`${tag}：首頁的第一句完整說完`, l.some((x) => x.k === 'end:fd.egg.hi') && !cutOf(l).length, seq)
   quietAfter(tag, l, seq)
   await done(o, tag)
 }
-/** 認識新朋友：英文段上完、換到數字段的那 0.3 秒返回；ms 沒給是不離開，數字段照常開口 */
-const friendGap = async (ms) => {
+/**
+ * 認識新朋友：英文段上完、換到數字段的那 0.3 秒返回；when 沒給是不離開，數字段照常開口。
+ * 返回的從首頁點今天的朋友進去（聲音慢慢解鎖，跟 gapBack 一樣），首頁回來才說第一句，要說得完。
+ * first 是 false：首頁已經說過、回去是安靜的，課偷說的話不會被首頁的第一句蓋掉
+ */
+const friendGap = async (when, first = when !== undefined) => {
   const o = await open(kvOf({ 'friend.today': { date: D, art: 'automobile', seed: 77, L: 'C', word: 'car', id: BABY, seg: 'en' }, ...enAt('write', 'C') }))
   const { page } = o
+  if (first) {
+    await page.addInitScript(slowUnlock)
+    await page.reload()
+    await page.waitForSelector('.fh-new')
+    await armed(page)
+  }
   await spy(page, 'friend')
-  await go(page, { name: 'friend' })
+  await (first ? tapSel(page, '.fh-new') : go(page, { name: 'friend' }))
   await page.waitForSelector('.fm[data-seg="en"] .en-lesson[data-phase="write"]', { timeout: 30_000 })
   await wait(1500)
   await finishStep(page)
   await page.waitForSelector('.en-lesson[data-phase="party"]', { timeout: 10_000 })
   await wait(900)
-  if (ms === undefined) {
+  if (when === undefined) {
     await finishStep(page)
     await page.waitForSelector('.fm [data-lesson-part="open"]', { timeout: 20_000 })
     await heard(page, 'end:hi.bobo')
     check('認識新朋友英文段換數字段，沒有離開：數字段照常開口', true)
     return done(o, '認識新朋友換段沒有離開')
   }
-  await backAfter(page, ms, '.fm[data-seg="math"]')
+  await (EDGE[when] ? backEdge(page, when, '.fm-pane') : backAfter(page, when, '.fm[data-seg="math"]'))
   await finishStep(page)
   const { l, seq } = await leftLog(page)
-  const tag = `認識新朋友英文段換數字段，${ms} 毫秒返回`
+  const tag = `認識新朋友英文段換數字段，${whenName(when)}`
+  await edgeHit(page, tag, when)
+  if (first) check(`${tag}：首頁的第一句完整說完`, l.some((x) => x.k === 'end:fd.home.hello') && !cutOf(l).length, seq)
   quietAfter(tag, l, seq)
   await done(o, tag)
 }
 const TRACE = '.en-lesson[data-phase="trace"] canvas'
 const WORDS = '.en-lesson[data-phase="words"] .en-pane > *'
+const PLAY = '.en-lesson[data-phase="play"] .en-pane > *'
+/** 下一步剛掛上來的那一刻返回：時機在頁面裡卡住，跟電腦快慢無關，可以一起跑 */
+const stepEdge = async () => {
+  for (const when of ['batch', 'commit'])
+    await Promise.all(
+      [
+        ['英文認字母換描字', () => gapBack('english', '英文認字母換描字', [], when)],
+        ['英文玩一玩換做出來', () => gapBack('english', '英文玩一玩換做出來', [TRACE, WORDS, PLAY], when)],
+        ['認識新朋友換段', () => friendGap(when)],
+      ].map(([what, f]) => f().catch((e) => check(`${what}（${EDGE[when]}）跑完`, false, String(e).slice(0, 300)))),
+    )
+  // 首頁安靜的時候（第一句說過了）再量一次；馬上開場的只有描字、數字課
+  await Promise.all([
+    gapQuiet('英文認字母換描字', null, ['batch', 'commit', 'timer']),
+    gapQuiet('英文玩一玩換做出來', 'play', ['batch', 'commit']),
+    friendGap('timer', false),
+  ])
+}
+/** 從 stage 那一步點大箭頭、when 返回（毫秒或 EDGE 的時機），同一頁重複量；首頁的第一句已經說過了 */
+const gapPage = async () => {
+  const o = await open(kvOf())
+  const { page } = o
+  await wait(2500)
+  await spy(page, 'lesson')
+  const once = async (stage, when) => {
+    await putKv(page, enAt(stage))
+    await page.evaluate(() => {
+      localStorage.setItem('dodo:en-quiz', 'bubbles')
+      window.__log = []
+      window.__to({ name: 'lesson', subject: 'english' })
+    })
+    await page.waitForSelector(`.en-lesson[data-phase="${stage ?? 'meet'}"] .en-pane > *`, { timeout: 20_000 })
+    await wait(900)
+    await finishStep(page)
+    await nextReady(page)
+    await (EDGE[when] ? backEdge(page, when, '.en-pane') : backAfter(page, when))
+    await tapSel(page, '.next-step')
+    await page.waitForFunction(() => window.__leftAt !== undefined, null, { timeout: 20_000 })
+    await gone(page, 'home')
+    await wait(1300)
+    const [from, t] = await page.evaluate(() => [window.__fromAt, window.__leftAt])
+    const l = (await log(page)).filter((x) => x.t > t)
+    return { gap: Math.round(t - from), l, seq: l.map((x) => `${x.k}@${Math.round(x.t - t)}`).join(' ') }
+  }
+  return { o, page, once }
+}
+const gapQuiet = async (name, stage, whens) => {
+  const { o, page, once } = await gapPage()
+  for (const when of whens) {
+    const { l, seq } = await once(stage, when)
+    const tag = `${name}，點大箭頭後，${whenName(when)}（首頁安靜）`
+    await edgeHit(page, tag, when)
+    quietAfter(tag, l, seq)
+  }
+  await done(o, `${name}（首頁安靜）`)
+}
+/** 淡出結束前後（280～360 毫秒，每 10 毫秒一點）返回；間隔用頁面裡量到的，差太多的重來 */
+const SWEEP = Array.from({ length: 9 }, (_, i) => 280 + i * 10)
+const gapSweep = async (name, stage) => {
+  const { o, once } = await gapPage()
+  const got = []
+  const bad = []
+  const late = []
+  for (const ms of SWEEP)
+    for (let i = 0; i < 6; i++) {
+      const { gap, l, seq } = await once(stage, ms)
+      // 不管量到幾毫秒，出問題就算
+      if (l.some((x) => isLine(x) && !/^(fd\.|pal\.(?!help))/.test(x.k))) bad.push(`隔${gap}：${seq}`)
+      if (l.filter((x) => x.k === 'stop').length > 1) late.push(`隔${gap}：${seq}`)
+      got.push(gap)
+      if (Math.abs(gap - ms) <= 6) break
+    }
+  const tag = `${name}，點大箭頭後 280～360 毫秒返回`
+  check(`${tag}：每 10 毫秒都量到`, SWEEP.every((ms) => got.some((g) => Math.abs(g - ms) <= 6)), got.join(' '))
+  check(`${tag}：課裡不再說話`, !bad.length, bad.join(' | '))
+  check(`${tag}：課不再停語音（不切首頁的第一句）`, !late.length, late.join(' | '))
+  await done(o, tag)
+}
+const stepSweep = async () => {
+  await gapSweep('英文認字母換描字', null)
+  await gapSweep('英文玩一玩換做出來', 'play')
+}
 const stepGap = async () => {
+  await stepEdge()
+  await stepSweep()
   for (const ms of [30, 200]) {
     await gapBack('english', '英文認字母換描字', [], ms)
     await gapBack('english', '英文單字換玩一玩', [TRACE, WORDS], ms)
@@ -1144,6 +1311,7 @@ const worker = async () => {
 }
 await Promise.all([worker(), worker(), worker()])
 for (const k of Object.keys(parts)) if (!together.includes(k)) await run(k)
+for (const [k, f] of Object.entries({ stepEdge, stepSweep })) if (only?.includes(k)) await f().catch((e) => check(`${k} 跑完`, false, String(e).slice(0, 300)))
 if (only?.includes('leaveLessons')) await leaveLessons().catch((e) => check('leaveLessons 跑完', false, String(e).slice(0, 300)))
 let k = 0
 for (const p of pages) await p.screenshot({ path: path.join(OUT, `沒跑完-${++k}.png`) }).catch(() => {})
