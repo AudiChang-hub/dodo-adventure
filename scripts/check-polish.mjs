@@ -459,14 +459,19 @@ const holdOne = async (name, game, ready, from, moves) => {
   await ready(page)
   await spy(page, 'logic-play')
   const [x, y] = await from(page)
+  // 要滑過去的地方先量好：離開後舊畫面只再留 0.4 秒，那時候才量，電腦忙的時候板子已經不在了（會等到逾時）
+  const path = moves ? await moves(page) : []
   const cdp = await o.ctx.newCDPSession(page)
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y, id: 1 }] })
   await wait(150)
   await page.evaluate(() => window.__to({ name: 'logic' }, true))
   await gone(page, 'logic')
   const still = await page.locator('.drv-view, .fr-view').count()
-  for (const p of moves ? await moves(page) : []) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: p[0], y: p[1], id: 1 }] })
-  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+  // 照順序連著送，不一步一步等：放開的時候舊畫面要還在
+  await Promise.all([
+    ...path.map((p) => cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: p[0], y: p[1], id: 1 }] })),
+    cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }),
+  ])
   const phase = await page.evaluate(() => document.querySelector('.drv-view, .fr-view')?.dataset.phase)
   await wait(2500)
   const l = await log(page)
