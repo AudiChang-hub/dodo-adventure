@@ -1,5 +1,5 @@
 // T-207 大改版驗收後的小問題：每一項的實機重現檢查。node scripts/check-polish.mjs [輸出資料夾]
-// ONLY=memory,choices,tabs,midnight,late,hold,first,phone,close,maze,mazeEnd,eggReset,lostFriend,leaveSay,leaveLessons,closePlay 只跑幾段（leaveLessons 是 leaveSay 裡離開三堂課的那一半）
+// ONLY=memory,choices,tabs,midnight,late,hold,first,phone,close,maze,mazeEnd,eggReset,lostFriend,leaveSay,leaveLessons,stepGap,closePlay 只跑幾段（leaveLessons 是 leaveSay 裡離開三堂課的那一半）
 // 照時間點離開、點擊的都在頁面裡計時（不受 Playwright 來回快慢影響）。
 import fs from 'node:fs'
 import path from 'node:path'
@@ -844,6 +844,121 @@ const leaveLessons = async () => {
   await Promise.all(STEP_TABS.map((list, i) => lessonSteps(`離開課的每一步 ${i + 1}`, list).catch((e) => check(`離開課的每一步 ${i + 1} 跑完`, false, String(e).slice(0, 300)))))
 }
 
+/**
+ * 按了大箭頭、下一步還沒掛上來（舊的先淡出 0.3 秒）就按返回：下一步不能在首頁開口、卸載時也不能再停語音。
+ * 大箭頭真的用手指點；返回鍵在頁面裡計時，離按下大箭頭剛好 ms 毫秒（Playwright 一來一回的時間不固定）。
+ */
+const backAfter = (page, ms, when) =>
+  page.evaluate(
+    ([ms, when]) => {
+      window.__leftAt = undefined
+      const leave = () =>
+        setTimeout(() => {
+          const b = document.querySelector('.back-btn')
+          const r = b.getBoundingClientRect()
+          const at = { bubbles: true, pointerId: 99, pointerType: 'mouse', isPrimary: true, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 }
+          window.__leftAt = performance.now()
+          b.dispatchEvent(new PointerEvent('pointerdown', at))
+          b.dispatchEvent(new PointerEvent('pointerup', at))
+        }, ms)
+      if (!when) return void document.querySelector('.next-step').addEventListener('pointerdown', leave, { once: true })
+      const id = setInterval(() => document.querySelector(when) && (clearInterval(id), leave()), 5)
+    },
+    [ms, when],
+  )
+const leftLog = async (page) => {
+  await page.waitForFunction(() => window.__leftAt !== undefined, null, { timeout: 20_000 })
+  await gone(page, 'home')
+  await wait(3500)
+  const t = await page.evaluate(() => window.__leftAt)
+  const l = (await log(page)).filter((x) => x.t > t)
+  return { l, seq: l.map((x) => `${x.k}@${Math.round(x.t - t)}`).join(' ') }
+}
+/** 換頁當下 App 停一次；再多的就是課卸載時停的 */
+const quietAfter = (tag, l, seq) => {
+  check(`${tag}：課裡不再說話`, !l.some((x) => isLine(x) && !/^(fd\.|pal\.(?!help))/.test(x.k)), seq)
+  check(`${tag}：課不再停語音`, l.filter((x) => x.k === 'stop').length <= 1, seq)
+}
+/** 直接讓數字課這一段做完（跟真的做完走同一個 ctx.done） */
+const finishPart = (page) =>
+  page.evaluate(() => {
+    const el = [...document.querySelectorAll('.ma-fill')].at(-1).firstElementChild
+    let f = el[Object.keys(el).find((k) => k.startsWith('__reactFiber$'))]
+    while (f && !f.memoizedProps?.ctx) f = f.return
+    f.memoizedProps.ctx.done(0, 0)
+  })
+const nextReady = async (page) => {
+  await page.waitForSelector('.next-step', { timeout: 60_000 })
+  await wait(700)
+}
+/** 從首頁的門進去（聲音慢慢解鎖，跟 doorBack 一樣），第一段真的上完；skip 是中間直接算做完的段落，最後一次點大箭頭之後 ms 毫秒返回 */
+const gapBack = async (subject, name, skip, ms) => {
+  const kv = kvOf()
+  delete kv['friend.today']
+  const o = await open(kv, TAB, ['lesson.log', 'friend.today', 'lesson.free', 'lesson.english', 'lesson:math'])
+  const { page } = o
+  await page.addInitScript(slowUnlock)
+  await page.reload()
+  await page.waitForSelector('.fh-class-door')
+  await armed(page)
+  await spy(page, 'lesson')
+  await tapSel(page, `[data-class=${subject}]`)
+  await nextReady(page)
+  for (const sel of skip) {
+    await tapSel(page, '.next-step')
+    await page.waitForSelector(sel, { timeout: 10_000 })
+    await wait(900)
+    await (subject === 'math' ? finishPart : finishStep)(page)
+    await nextReady(page)
+  }
+  await backAfter(page, ms)
+  await tapSel(page, '.next-step')
+  const { l, seq } = await leftLog(page)
+  const tag = `${name}，點大箭頭後 ${ms} 毫秒返回`
+  check(`${tag}：首頁的第一句完整說完`, l.some((x) => x.k === 'end:fd.egg.hi') && !cutOf(l).length, seq)
+  quietAfter(tag, l, seq)
+  await done(o, tag)
+}
+/** 認識新朋友：英文段上完、換到數字段的那 0.3 秒返回；ms 沒給是不離開，數字段照常開口 */
+const friendGap = async (ms) => {
+  const o = await open(kvOf({ 'friend.today': { date: D, art: 'automobile', seed: 77, L: 'C', word: 'car', id: BABY, seg: 'en' }, ...enAt('write', 'C') }))
+  const { page } = o
+  await spy(page, 'friend')
+  await go(page, { name: 'friend' })
+  await page.waitForSelector('.fm[data-seg="en"] .en-lesson[data-phase="write"]', { timeout: 30_000 })
+  await wait(1500)
+  await finishStep(page)
+  await page.waitForSelector('.en-lesson[data-phase="party"]', { timeout: 10_000 })
+  await wait(900)
+  if (ms === undefined) {
+    await finishStep(page)
+    await page.waitForSelector('.fm [data-lesson-part="open"]', { timeout: 20_000 })
+    await heard(page, 'end:hi.bobo')
+    check('認識新朋友英文段換數字段，沒有離開：數字段照常開口', true)
+    return done(o, '認識新朋友換段沒有離開')
+  }
+  await backAfter(page, ms, '.fm[data-seg="math"]')
+  await finishStep(page)
+  const { l, seq } = await leftLog(page)
+  const tag = `認識新朋友英文段換數字段，${ms} 毫秒返回`
+  quietAfter(tag, l, seq)
+  await done(o, tag)
+}
+const TRACE = '.en-lesson[data-phase="trace"] canvas'
+const WORDS = '.en-lesson[data-phase="words"] .en-pane > *'
+const stepGap = async () => {
+  for (const ms of [30, 200]) {
+    await gapBack('english', '英文認字母換描字', [], ms)
+    await gapBack('english', '英文單字換玩一玩', [TRACE, WORDS], ms)
+    await gapBack('math', '數字開場換暖身', [], ms)
+    await gapBack('math', '數字暖身換數一數', ['[data-lesson-part="warm"]'], ms)
+    await friendGap(ms)
+  }
+  // 沒有離開：換步驟照舊停掉上一句，下一步照常開口
+  await stepStop()
+  await friendGap()
+}
+
 /** 8. 手機直式首頁：字幕折兩行也不壓到下面的東西 */
 const phone = async () => {
   for (const vp of [PHONE, { width: 360, height: 760 }]) {
@@ -1018,7 +1133,7 @@ const maze = async () => {
 }
 
 const only = process.env.ONLY?.split(',')
-const parts = { memory, choices, tabs, midnight, late, hold, first, phone, close, maze, mazeEnd, eggReset, lostFriend, leaveSay, closePlay }
+const parts = { memory, choices, tabs, midnight, late, hold, first, phone, close, maze, mazeEnd, eggReset, lostFriend, leaveSay, stepGap, closePlay }
 const run = (k) => (!only || only.includes(k)) && parts[k]().catch((e) => check(`${k} 跑完`, false, String(e).slice(0, 300)))
 // 跟時間點無關的同時跑；照時間點離開、按住、聽第一句的一個一個跑（電腦忙的時候不準）
 const together = ['memory', 'tabs', 'midnight', 'phone', 'close', 'closePlay', 'maze', 'eggReset', 'lostFriend']
