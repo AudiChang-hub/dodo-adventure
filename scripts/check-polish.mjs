@@ -1022,7 +1022,12 @@ const parts = { memory, choices, tabs, midnight, late, hold, first, phone, close
 const run = (k) => (!only || only.includes(k)) && parts[k]().catch((e) => check(`${k} 跑完`, false, String(e).slice(0, 300)))
 // 跟時間點無關的同時跑；照時間點離開、按住、聽第一句的一個一個跑（電腦忙的時候不準）
 const together = ['memory', 'tabs', 'midnight', 'phone', 'close', 'closePlay', 'maze', 'eggReset', 'lostFriend']
-await Promise.all(together.map(run))
+// 一次最多 3 段，一段跑完補下一段：9 段一起載入頁面，電腦忙的時候會超過 30 秒
+const queue = [...together]
+const worker = async () => {
+  while (queue.length) await run(queue.shift())
+}
+await Promise.all([worker(), worker(), worker()])
 for (const k of Object.keys(parts)) if (!together.includes(k)) await run(k)
 if (only?.includes('leaveLessons')) await leaveLessons().catch((e) => check('leaveLessons 跑完', false, String(e).slice(0, 300)))
 let k = 0
