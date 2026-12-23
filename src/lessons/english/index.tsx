@@ -59,7 +59,7 @@ import { KnowNow } from './KnowNow'
 import { StoneIcon, type StoneKind } from './a3-art'
 import { today } from '../../lib/db'
 import '../../games/coplay.css'
-import { useLive, useStopInside } from '../../games/logic/kit'
+import { StepInside, useLive, useStopInside } from '../../games/logic/kit'
 import './english.css'
 import './abc.css'
 import './a3.css'
@@ -495,29 +495,31 @@ export function EnglishLesson({ onDone, friend, free }: LessonProps) {
               animate={{ opacity: 1, transition: { duration: 0.45, ease: [0.22, 1, 0.36, 1] } }}
               exit={{ opacity: 0, transition: { duration: 0.3 } }}
             >
-              {stage === 'meet' && <Meet letter={letter} review={plan!.review} repeat={plan!.repeat} preview={t?.preview} onDone={() => void next('trace')} />}
-              {stage === 'trace' && <Trace letter={letter} from={traceFrom} retry={retry.current} onRound={(i) => i > 0 && !free && void markStage(plan!, 'trace', i)} onDone={() => (setTraced(true), void next('words'))} />}
-              {/* 認識新朋友：他描完了，寶寶在旁邊歪歪地跟著描一次（T-206） */}
-              {stage === 'trace' && friend && traced && <BabyTrace strokes={letter.upper} />}
-              {stage === 'words' && <Words letter={letter} only={friend ? (friend.word ?? letter.words[0].w) : undefined} onLit={setWordAt} onDone={() => void next('play')} />}
-              {stage === 'play' && t && look === 'flip' && !flipped && <FlipMatch letters={t.cards} onDone={() => live.current && setFlipped(true)} />}
-              {stage === 'play' && t && (look !== 'flip' || flipped) && (
-                <Quiz qs={qs} look={look} from={quizAt.from} answers={quizAt.answers} replay={quizAt.replay} lastStop={false} opener={friend ? `pal.help.${letter.L}` : undefined} onProgress={progress} onDone={playDone} />
-              )}
-              {stage === 'make' && t && plan && (t.make === 'frame' && t.frame ? <Frame target={letter.L} letters={t.frame} onDone={makeDone} /> : <LetterMaze target={letter.L} others={t.mazeOthers} level={plan.mz ?? 0} onDone={makeDone} />)}
-              {stage === 'write' && <WriteChoice letter={letter} retry={retry.current} onDone={() => void finish()} />}
-              {stage === 'know' && known && <KnowNow letter={known} wall={knowWall(known, t?.school ?? [])} onDone={() => live.current && setStage('party')} />}
-              {stage === 'party' && <BubbleParty letter={letter} onDone={partyDone} />}
-              {stage === 'abc' && plan && <Play plan={plan} onView={setPv} onDone={playOver} />}
-              {stage === 'end' && (
-                <div className="en-end">
-                  <span className="en-letter is-big is-lit">{letter.L}</span>
-                  <span className="en-letter is-little is-lit">{letter.l}</span>
-                  <div className="en-end-spark">
-                    <Sparkles count={18} />
+              <StepInside live={live}>
+                {stage === 'meet' && <Meet letter={letter} review={plan!.review} repeat={plan!.repeat} preview={t?.preview} onDone={() => void next('trace')} />}
+                {stage === 'trace' && <Trace letter={letter} from={traceFrom} retry={retry.current} onRound={(i) => i > 0 && !free && void markStage(plan!, 'trace', i)} onDone={() => (setTraced(true), void next('words'))} />}
+                {/* 認識新朋友：他描完了，寶寶在旁邊歪歪地跟著描一次（T-206） */}
+                {stage === 'trace' && friend && traced && <BabyTrace strokes={letter.upper} />}
+                {stage === 'words' && <Words letter={letter} only={friend ? (friend.word ?? letter.words[0].w) : undefined} onLit={setWordAt} onDone={() => void next('play')} />}
+                {stage === 'play' && t && look === 'flip' && !flipped && <FlipMatch letters={t.cards} onDone={() => live.current && setFlipped(true)} />}
+                {stage === 'play' && t && (look !== 'flip' || flipped) && (
+                  <Quiz qs={qs} look={look} from={quizAt.from} answers={quizAt.answers} replay={quizAt.replay} lastStop={false} opener={friend ? `pal.help.${letter.L}` : undefined} onProgress={progress} onDone={playDone} />
+                )}
+                {stage === 'make' && t && plan && (t.make === 'frame' && t.frame ? <Frame target={letter.L} letters={t.frame} onDone={makeDone} /> : <LetterMaze target={letter.L} others={t.mazeOthers} level={plan.mz ?? 0} onDone={makeDone} />)}
+                {stage === 'write' && <WriteChoice letter={letter} retry={retry.current} onDone={() => void finish()} />}
+                {stage === 'know' && known && <KnowNow letter={known} wall={knowWall(known, t?.school ?? [])} onDone={() => live.current && setStage('party')} />}
+                {stage === 'party' && <BubbleParty letter={letter} onDone={partyDone} />}
+                {stage === 'abc' && plan && <Play plan={plan} onView={setPv} onDone={playOver} />}
+                {stage === 'end' && (
+                  <div className="en-end">
+                    <span className="en-letter is-big is-lit">{letter.L}</span>
+                    <span className="en-letter is-little is-lit">{letter.l}</span>
+                    <div className="en-end-spark">
+                      <Sparkles count={18} />
+                    </div>
                   </div>
-                </div>
-              )}
+                )}
+              </StepInside>
             </motion.div>
           )}
         </AnimatePresence>

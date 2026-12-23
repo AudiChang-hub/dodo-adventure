@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { stopSpeech } from '../../lib/audio'
 import { currentRoute, useRoute } from '../../lib/nav'
 
@@ -35,6 +35,17 @@ export function useStopInside(over?: { readonly current: boolean }) {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
+}
+
+/**
+ * 課裡的一步：輪到它掛上來的時候課已經離開了，就不掛（T-208）。
+ * AnimatePresence mode="wait" 讓舊的一步先淡出 0.3 秒，新的才掛上；這 0.3 秒裡按返回，新的一步掛上時路由已經是首頁，
+ * 它的 useLive、useStopInside 會把首頁當成自己的畫面：在首頁開口，卸載時又切掉首頁的第一句。
+ * live 是課最外層的 useLive（進課時就記下路由）。只看掛上來的那一刻：已經在畫面上的一步，離開時照舊留著跟整頁一起淡出。
+ */
+export function StepInside({ live, children }: { live: { readonly current: boolean }; children: ReactNode }) {
+  const [on] = useState(() => live.current)
+  return on ? children : null
 }
 
 /** el 的某一點在 layer 裡的百分比座標（手指的位置）；dx、dy 是 el 裡的比例 */

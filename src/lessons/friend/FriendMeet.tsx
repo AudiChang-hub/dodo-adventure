@@ -19,7 +19,7 @@ import { holdBedtime } from '../../lib/session'
 import { markOpenAnnounced } from '../../lib/play-gate'
 import { loadStamps, stampOf, type FriendToday, type Stamp } from '../../lib/friend-dex'
 import { useTaps } from '../../ui/tap'
-import { useLive } from '../../games/logic/kit'
+import { StepInside, useLive } from '../../games/logic/kit'
 import { ensureToday, hatch, moveTo, stampLetter, stampNumber } from './today'
 import '../../games/coplay.css'
 import './friend.css'
@@ -40,6 +40,8 @@ export function FriendMeet() {
   const [stamps, setStamps] = useState<Stamp | null>(null)
   const run = useRef<Promise<number> | null>(null)
   const live = useRef(true)
+  /** 還在認識新朋友的畫面（換段的 0.3 秒裡按返回，下一段不掛上來，T-208） */
+  const here = useLive()
   const busy = useRef(false)
 
   useEffect(() => holdBedtime(), [])
@@ -131,9 +133,11 @@ export function FriendMeet() {
             animate={{ opacity: 1, transition: { duration: 0.45 } }}
             exit={{ opacity: 0, transition: { duration: 0.3 } }}
           >
-            {t.seg === 'en' && <EnglishLesson friend={{ word: t.word, letter: t.L }} onDone={() => void enDone()} />}
-            {t.seg === 'math' && <MathLesson friend={{}} onDone={() => void mathDone()} />}
-            {(t.seg === 'stamp' || t.seg === 'done') && stamps && <StampPart t={t} stamp={stamps} onShown={() => void moveTo(t, 'done').then((x) => live.current && setT(x))} />}
+            <StepInside live={here}>
+              {t.seg === 'en' && <EnglishLesson friend={{ word: t.word, letter: t.L }} onDone={() => void enDone()} />}
+              {t.seg === 'math' && <MathLesson friend={{}} onDone={() => void mathDone()} />}
+              {(t.seg === 'stamp' || t.seg === 'done') && stamps && <StampPart t={t} stamp={stamps} onShown={() => void moveTo(t, 'done').then((x) => live.current && setT(x))} />}
+            </StepInside>
           </motion.div>
         )}
       </AnimatePresence>
