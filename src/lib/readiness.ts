@@ -91,6 +91,8 @@ export interface LessonRun {
   date: string
   start: number
   done?: number
+  /** 首頁入口的課（T-210，lesson.free.log）：每次點進去就換，中途離開不算警訊；作答一樣算 */
+  free?: 1
 }
 
 // ── 家長觀察（NEXT-5、NEXT-6）────────────────────────────────
@@ -190,9 +192,13 @@ export function readiness({ attempts, runs, observation, today }: ReadinessInput
 
   // NEXT-4 學習的樣子：最近 2 週每堂課的提示平均 ≤ 1 次、中途離開 ≤ 20%
   const from = dayNo(today) - 13
+  const leftRate = (rs: LessonRun[]) => {
+    const daily = rs.filter((r) => !r.free)
+    return daily.length ? daily.filter((r) => !r.done).length / daily.length : 0
+  }
   const recentRuns = runs.filter((r) => dayNo(r.date) >= from)
   const done = recentRuns.filter((r) => r.done)
-  const left = recentRuns.length ? Math.round((100 * (recentRuns.length - done.length)) / recentRuns.length) : 0
+  const left = Math.round(100 * leftRate(recentRuns))
   const lessonA = attempts.filter((a) => dayNo(a.date) >= from && (a.station === 'english' || a.station === 'math' || a.station === 'mandarin') && phaseOf(a) !== 'teach')
   const hints = lessonA.filter((a) => a.hintUsed).length
   const perLesson = done.length ? hints / done.length : 0
@@ -214,8 +220,7 @@ export function readiness({ attempts, runs, observation, today }: ReadinessInput
     : { id: 'NEXT-5', area: '家長觀察', ok: checked >= OBSERVE_NEED, detail: `${observation!.date} 勾了 ${checked} 項做得到（要 ${OBSERVE_NEED} 項）` }
 
   // NEXT-6 警訊：家長覺得有壓力；最近一週中途離開變多（> 40%，而且比前一週多）
-  const week = (a: number, b: number) => runs.filter((r) => dayNo(r.date) > dayNo(today) - a && dayNo(r.date) <= dayNo(today) - b)
-  const leftRate = (rs: LessonRun[]) => (rs.length ? rs.filter((r) => !r.done).length / rs.length : 0)
+  const week = (a: number, b: number) => runs.filter((r) => !r.free && dayNo(r.date) > dayNo(today) - a && dayNo(r.date) <= dayNo(today) - b)
   const thisWeek = week(7, 0)
   const lastWeek = week(14, 7)
   const leaving = thisWeek.length >= 3 && leftRate(thisWeek) > 0.4 && leftRate(thisWeek) > leftRate(lastWeek)

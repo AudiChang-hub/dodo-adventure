@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { getKV, setKV, today } from '../../lib/db'
 import { lessonRuns } from '../../lib/lesson-log'
+import { freeRuns } from '../../lessons/free/store'
 import { OBSERVE, OBSERVE_DAYS, OBSERVE_NEED, readiness, type LessonRun, type Observation } from '../../lib/readiness'
 import type { ParentData } from './data'
 import { afterChecks, useChecks } from '../../lib/parent-check'
@@ -18,8 +19,8 @@ export function NextStep({ d }: { d: ParentData }) {
   const [runs, setRuns] = useState<LessonRun[]>([])
   const [log, setLog] = useState<Observation[]>([])
   useEffect(() => {
-    void Promise.all([lessonRuns(), getKV<Observation[]>(OBSERVE_KEY, [])]).then(([r, o]) => {
-      setRuns(r)
+    void Promise.all([lessonRuns(), freeRuns(), getKV<Observation[]>(OBSERVE_KEY, [])]).then(([r, f, o]) => {
+      setRuns([...r, ...f])
       setLog(o)
     })
   }, [])
