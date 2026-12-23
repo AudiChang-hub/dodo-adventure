@@ -18,6 +18,7 @@ import { whoGrows, yesterdayPal } from '../../lib/pals'
 import { allPals, currentBuddy, grewDay, savedBuddy, usePals } from '../../lib/pals-store'
 import { useLive } from '../../games/logic/kit'
 import { hasLine } from '../../content/registry'
+import { ClassDoors } from './ClassDoors'
 import { FriendEgg } from './FriendEgg'
 import { FriendGrid } from './FriendGrid'
 import { GrowUp } from './GrowUp'
@@ -45,6 +46,7 @@ let greeted = false
  * - 月亮：他說要睡了，點一下、停一下再點，去睡覺畫面，隨時能按房子回來（一天一次的晚安，第 4 題；時間到的晚安照舊由 lib/session 處理）。
  * - 朋友會長大（T-206）：睡一覺滿了的，隔天第一次打開先看它長大（GrowUp）再進首頁；月亮旁邊是今天的夥伴，點了進它的朋友卡（照顧在那裡）；
  *   昨天一起玩過的朋友會說一句昨天的事。
+ * - 本子左邊三個入口：中文、英文、數字（T-210，ClassDoors.tsx），隨時能點、每次內容都不同，跟今天的朋友、遊戲角的門分開。
  * 這是唯一的首頁：舊的三扇課門首頁 2026-12-22 拿掉（家長決定一次上線，不做切回的開關）。
  */
 export function FriendHome() {
@@ -329,6 +331,8 @@ function Home({ day }: { day: string }) {
           </motion.button>
         </div>
       </aside>
+
+      <ClassDoors tap={tap} />
 
       <main className="fh-book">
         <FriendGrid lead={met} demo={demo} events={met} />
