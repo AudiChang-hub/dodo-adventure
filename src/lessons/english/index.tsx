@@ -59,7 +59,7 @@ import { KnowNow } from './KnowNow'
 import { StoneIcon, type StoneKind } from './a3-art'
 import { today } from '../../lib/db'
 import '../../games/coplay.css'
-import { StepInside, useLive, useStopInside } from '../../games/logic/kit'
+import { StepInside, useEntryRoute, useLive, useStopInside } from '../../games/logic/kit'
 import './english.css'
 import './abc.css'
 import './a3.css'
@@ -219,6 +219,7 @@ export function EnglishLesson({ onDone, friend, free }: LessonProps) {
   /** 描字描完了（等下一步）：寶寶跟著描 */
   const [traced, setTraced] = useState(false)
   const live = useLive()
+  const entry = useEntryRoute()
   useStopInside()
   /** 描字、寫寫看共用的重描次數（T-122 整堂最多一次；T-125 起 0 次：沒描好就由筆帶著描完） */
   const retry = useRef<RetryBudget>({ left: LESSON_RETRIES })
@@ -495,7 +496,7 @@ export function EnglishLesson({ onDone, friend, free }: LessonProps) {
               animate={{ opacity: 1, transition: { duration: 0.45, ease: [0.22, 1, 0.36, 1] } }}
               exit={{ opacity: 0, transition: { duration: 0.3 } }}
             >
-              <StepInside live={live}>
+              <StepInside at={entry}>
                 {stage === 'meet' && <Meet letter={letter} review={plan!.review} repeat={plan!.repeat} preview={t?.preview} onDone={() => void next('trace')} />}
                 {stage === 'trace' && <Trace letter={letter} from={traceFrom} retry={retry.current} onRound={(i) => i > 0 && !free && void markStage(plan!, 'trace', i)} onDone={() => (setTraced(true), void next('words'))} />}
                 {/* 認識新朋友：他描完了，寶寶在旁邊歪歪地跟著描一次（T-206） */}

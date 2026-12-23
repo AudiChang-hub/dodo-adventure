@@ -213,6 +213,8 @@ export function MathLesson({ onDone, friend, free }: LessonProps) {
       proceed()
     }
     const t = window.setTimeout(async () => {
+      // 排好了還沒開口就離開：不在下一個畫面說 Hi! I'm Bobo!（T-208）
+      if (!live.current) return
       setMood('happy')
       sfx.pop()
       // 先叫自己的名字 Hi! I'm Bobo!（T-137）；同一串念，開場時點大數字照舊整串停掉（T-108）。點波波重說的只有今天的數字
