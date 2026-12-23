@@ -1,5 +1,5 @@
 // T-207 大改版驗收後的小問題：每一項的實機重現檢查。node scripts/check-polish.mjs [輸出資料夾]
-// ONLY=memory,choices,tabs,midnight,late,hold,first,phone,close,maze,mazeEnd,eggReset,lostFriend,leaveSay 只跑幾段
+// ONLY=memory,choices,tabs,midnight,late,hold,first,phone,close,maze,mazeEnd,eggReset,lostFriend,leaveSay,closePlay 只跑幾段
 // 照時間點離開、點擊的都在頁面裡計時（不受 Playwright 來回快慢影響）。
 import fs from 'node:fs'
 import path from 'node:path'
@@ -742,6 +742,77 @@ const close = async () => {
   await c.ctx.close()
 }
 
+/** T-208：朋友卡小遊戲玩到一半直接關 App，待滿 10 秒的那一局照樣算陪伴；一局只算一次、一天最多 3 次不變 */
+const closePlay = async () => {
+  const enter = async () => {
+    const o = await open(kvOf())
+    await go(o.page, { name: 'friend-play', key: PAL, game: 'shadow' })
+    await o.page.waitForSelector('.fp-opt[data-right]', { timeout: 30_000 })
+    return o
+  }
+  const pal = async (page) => (await getKv(page, 'pals'))[PAL]
+  const finish = async (page) => {
+    for (const r of [0, 1]) {
+      await page.waitForSelector(`[data-round="${r}"] .fp-opt[data-right]`, { timeout: 20_000 })
+      await wait(500)
+      await tapSel(page, '.fp-opt[data-right]')
+    }
+    await page.waitForSelector('[data-next="again"]', { timeout: 20_000 })
+    await wait(400)
+  }
+  const killed = async (ms, want, what) => {
+    const o = await enter()
+    await wait(ms)
+    await o.page.close({ runBeforeUnload: true })
+    await wait(600)
+    const again = await o.ctx.newPage()
+    await again.goto(URL)
+    await again.waitForSelector('.screen')
+    await wait(500)
+    const p = await pal(again)
+    check(what, p.together === want && (p.togetherDay?.n ?? 0) === want - 5, `陪伴 ${p.together}`)
+    await o.ctx.close()
+  }
+  const left = async (ms, want, what) => {
+    const o = await enter()
+    await wait(ms)
+    await go(o.page, { name: 'friend-card', key: PAL })
+    await wait(1500)
+    check(what, (await pal(o.page)).together === want, `陪伴 ${(await pal(o.page)).together}`)
+    await done(o, what)
+  }
+  const long = async () => {
+    const o = await enter()
+    const { page } = o
+    await wait(10_500)
+    await finish(page)
+    check('小遊戲玩超過 10 秒才做完：這一局只算一次', (await pal(page)).together === 6, `陪伴 ${(await pal(page)).together}`)
+    await wait(10_500)
+    check('小遊戲停在玩完的畫面：不再算', (await pal(page)).together === 6, `陪伴 ${(await pal(page)).together}`)
+    await done(o, '小遊戲玩久一點')
+  }
+  const rounds = async () => {
+    const o = await enter()
+    const { page } = o
+    const n = []
+    for (let i = 0; i < 4; i++) {
+      await finish(page)
+      n.push((await pal(page)).together)
+      if (i < 3) await tapSel(page, '[data-next="again"]')
+    }
+    check('小遊戲很快做完連玩四局：一局一次，一天最多還是 3 次', n.join() === '6,7,8,8' && (await pal(page)).togetherDay.n === 3, n.join())
+    await done(o, '小遊戲連玩四局')
+  }
+  await Promise.all([
+    killed(11_500, 6, '小遊戲玩超過 10 秒直接關掉：再打開已經算了一次'),
+    killed(5000, 5, '小遊戲玩 5 秒就關掉：不算'),
+    left(11_500, 6, '小遊戲玩超過 10 秒離開：算一次'),
+    left(5000, 5, '小遊戲玩 5 秒離開：不算'),
+    long(),
+    rounds(),
+  ])
+}
+
 /** 11. 字母迷宮看今天上的字母（學校的字母輪流時記在 L，不是順序裡的那一個）；迷宮的進度不動 */
 const maze = async () => {
   const mz = { level: 9, recent: ['a'], taught: [1], sigs: ['s'], theme: 'fish', goal: 'apple' }
@@ -756,10 +827,10 @@ const maze = async () => {
 }
 
 const only = process.env.ONLY?.split(',')
-const parts = { memory, choices, tabs, midnight, late, hold, first, phone, close, maze, mazeEnd, eggReset, lostFriend, leaveSay }
+const parts = { memory, choices, tabs, midnight, late, hold, first, phone, close, maze, mazeEnd, eggReset, lostFriend, leaveSay, closePlay }
 const run = (k) => (!only || only.includes(k)) && parts[k]().catch((e) => check(`${k} 跑完`, false, String(e).slice(0, 300)))
 // 跟時間點無關的同時跑；照時間點離開、按住、聽第一句的一個一個跑（電腦忙的時候不準）
-const together = ['memory', 'tabs', 'midnight', 'phone', 'close', 'maze', 'eggReset', 'lostFriend']
+const together = ['memory', 'tabs', 'midnight', 'phone', 'close', 'closePlay', 'maze', 'eggReset', 'lostFriend']
 await Promise.all(together.map(run))
 for (const k of Object.keys(parts)) if (!together.includes(k)) await run(k)
 let k = 0
