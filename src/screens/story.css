@@ -656,7 +656,8 @@
   justify-content: center;
   gap: 8%;
 }
-.en-word {
+/* 限定在 .en-match：英文課的單字（lessons/english/Word.tsx）也叫 .en-word，兩邊不互相蓋（T-209）。:where 不加優先順序 */
+:where(.en-match) .en-word {
   display: grid;
   place-items: center;
   min-width: 34%;
@@ -672,6 +673,7 @@
   font-size: clamp(34px, 8.5vmin, 84px);
   line-height: 1;
   letter-spacing: 0.02em;
+  white-space: nowrap;
   color: var(--ink, #2e2a25);
   transition:
     opacity 0.4s var(--ease-out, ease-out),
