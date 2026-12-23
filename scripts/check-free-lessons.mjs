@@ -202,8 +202,12 @@ async function old() {
   await finish(page, READY.chinese)
   await wait(1600)
   check('朋友卡的「一起讀」：用下一篇、記在原本的上課紀錄、上完回朋友卡', (await getKv(page, 'lesson.free')).chinese.last === 6 && (await getKv(page, 'lesson.log')).some((r) => r.subject === 'chinese' && r.done) && (await logOf(page)).length === 3 && (await route(page)).name === 'friend-card')
-  await page.evaluate(() => import('/dodo-adventure/src/lessons/chinese/progress.ts').then((m) => m.markRead(6)))
-  check('上完的篇加進「上過的篇」，舊的都在', same(await getKv(page, 'zhLesson:done'), [1, 2, 3, 6]))
+  // 真的念完一篇時課裡叫的那一個
+  await page.evaluate(async () => {
+    const { openFree } = await import('/dodo-adventure/src/lessons/free/store.ts')
+    await (await openFree({ name: 'lesson', subject: 'chinese', free: 1 }, 'chinese', true)).mode.chinese.saveDone()
+  })
+  check('上完的篇加進「上過的篇」，舊的都在', same(await getKv(page, 'zhLesson:done'), [1, 2, 3, 7]) && same((await getKv(page, 'lesson.free')).chinese.fin, [7]))
   await done(o, '舊存檔')
 }
 
