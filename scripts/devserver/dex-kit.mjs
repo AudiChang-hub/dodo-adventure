@@ -88,6 +88,14 @@ export const armed = (page) =>
     await new Promise((r) => requestAnimationFrame(r))
   })
 export const route = (page) => page.evaluate(() => import('/dodo-adventure/src/lib/nav.ts').then((m) => m.currentRoute()))
+/** 等到真的換到那一頁（不能用 waitForFunction 等 import()：它把還沒好的 Promise 當成「成立」，會馬上回來） */
+export const gone = async (page, name) => {
+  for (let i = 0; i < 1200; i++) {
+    if ((await route(page)).name === name) return
+    await wait(50)
+  }
+  throw new Error(`等不到換到 ${name}`)
+}
 export const go = (page, r) => page.evaluate((r) => window.__go(r), r)
 export const noHScroll = (page) => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)
 /** 兩個元素的框疊在一起了沒 */

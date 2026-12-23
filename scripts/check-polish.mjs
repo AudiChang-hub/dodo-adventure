@@ -5,7 +5,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { chromium } from '@playwright/test'
 import { startVite } from './devserver/start.mjs'
-import { armed, baseKv, center, dragTo, getKv, go, noHScroll, open as openAt, overlap, pages, route, tapSel, todayStr, wait } from './devserver/dex-kit.mjs'
+import { armed, baseKv, center, dragTo, getKv, go, gone, noHScroll, open as openAt, overlap, pages, route, tapSel, todayStr, wait } from './devserver/dex-kit.mjs'
 
 const OUT = path.resolve(process.argv[2] ?? 'test-results/check-polish')
 fs.mkdirSync(OUT, { recursive: true })
@@ -71,15 +71,6 @@ const leaveAt = (page, k, ms, to, { n = 1, back = true } = {}) =>
     },
     [k, ms, to, n, back],
   )
-/** 等到真的換到那一頁（不能用 waitForFunction 等 import()：它把還沒好的 Promise 當成「成立」，會馬上回來） */
-const gone = async (page, name) => {
-  for (let i = 0; i < 1200; i++) {
-    if ((await route(page)).name === name) return
-    await wait(50)
-  }
-  throw new Error(`等不到換到 ${name}`)
-}
-
 /** 翻翻牌：把每一對翻開（從第一對到最後一對） */
 const flipAll = async (page) => {
   await page.waitForSelector('.mm[data-turn], .mm:not([data-hold])', { timeout: 20_000 })
