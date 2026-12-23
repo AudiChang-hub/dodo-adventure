@@ -6,7 +6,7 @@ import { Dino } from '../../art/Dino'
 import { BackButton } from '../../ui/Back'
 import { HomeIcon } from '../../games/Shell'
 import { Sparkles } from '../../ui/Sparkles'
-import { say, sfx, stopSpeech } from '../../lib/audio'
+import { say, sfx } from '../../lib/audio'
 import { wait } from '../../games/lines'
 import type { LessonProps } from '../types'
 import { lexWord, wordKey } from '../../content/lexicon'
@@ -59,6 +59,7 @@ import { KnowNow } from './KnowNow'
 import { StoneIcon, type StoneKind } from './a3-art'
 import { today } from '../../lib/db'
 import '../../games/coplay.css'
+import { useLive, useStopInside } from '../../games/logic/kit'
 import './english.css'
 import './abc.css'
 import './a3.css'
@@ -217,7 +218,8 @@ export function EnglishLesson({ onDone, friend, free }: LessonProps) {
   }
   /** 描字描完了（等下一步）：寶寶跟著描 */
   const [traced, setTraced] = useState(false)
-  const live = useRef(true)
+  const live = useLive()
+  useStopInside()
   /** 描字、寫寫看共用的重描次數（T-122 整堂最多一次；T-125 起 0 次：沒描好就由筆帶著描完） */
   const retry = useRef<RetryBudget>({ left: LESSON_RETRIES })
   /** 字母遊戲時間現在在哪一段（小石頭、陪玩小字） */
@@ -298,7 +300,6 @@ export function EnglishLesson({ onDone, friend, free }: LessonProps) {
     })
     return () => {
       live.current = false
-      stopSpeech()
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])

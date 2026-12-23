@@ -6,9 +6,10 @@ import { onBlank, useFlow, useListenGate, wiggle } from '../../games/barge'
 import { firstFinger, localPoint, useNotYet } from '../../games/NotYet'
 import { PACE } from '../../games/pace'
 import { praiseKey, wait } from '../../games/lines'
-import { heardSince, say, sfx, stopSpeech } from '../../lib/audio'
+import { heardSince, say, sfx } from '../../lib/audio'
 import { logAttempt } from '../../lib/record'
 import { Sparkles } from '../../ui/Sparkles'
+import { useLive, useStopInside } from '../../games/logic/kit'
 import { pointIn } from '../math/kit'
 import { BRICK_COLORS, BarBrick } from './a3-art'
 import { FRAME_BARS, FRAME_H, FRAME_W, MAKE_GAME } from './today-plan'
@@ -40,7 +41,8 @@ export function Frame({ target, letters, onDone }: { target: string; letters: re
   const layer = useRef<HTMLDivElement | null>(null)
   const frames = useRef(new Map<string, HTMLElement>())
   const pile = useRef<HTMLButtonElement | null>(null)
-  const live = useRef(true)
+  const live = useLive()
+  useStopInside()
   const flow = useFlow()
   const lg = useListenGate()
   const idle = useIdle()
@@ -76,7 +78,7 @@ export function Frame({ target, letters, onDone }: { target: string; letters: re
           } else if (phase.current === 'build') point('pile')
         },
         hint: () => {
-          if (asked || phase.current !== 'turn') return
+          if (asked || phase.current !== 'turn' || !live.current) return
           asked = true
           void say(...prompt)
         },
@@ -111,7 +113,6 @@ export function Frame({ target, letters, onDone }: { target: string; letters: re
       live.current = false
       clearTimeout(arm)
       idle.stop()
-      stopSpeech()
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])

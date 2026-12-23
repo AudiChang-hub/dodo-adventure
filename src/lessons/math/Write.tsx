@@ -217,7 +217,7 @@ export function WritePart({ ctx }: { ctx: PartCtx }) {
   const openTurn = () => {
     phase.current = 'turn'
     if (!t0.current) t0.current = performance.now()
-    idle.start({ repeat: () => void say('ma.write.go'), hint: () => void showAgain() })
+    idle.start({ repeat: () => live.current && void say('ma.write.go'), hint: () => void showAgain() })
     clearTimeout(helpTimer.current)
     helpTimer.current = window.setTimeout(() => void helpFinish(), HELP_MS)
   }

@@ -174,13 +174,13 @@ export function Quiz({ spec, host, onDone, showing }: { spec: QuizSpec; host: Pa
         {
           repeat: () => {
             show()
-            void say(...spec.prompt)
+            if (live.current) void say(...spec.prompt)
           },
           hint: show,
         },
         { repeat: spec.nudgeMs },
       )
-    else idle.start({ repeat: () => void say(...spec.prompt), hint: show })
+    else idle.start({ repeat: () => live.current && void say(...spec.prompt), hint: show })
   }
 
   /** 孩子搶點：停掉語音、示範收起來，直接輪到他（不再說 Your turn、不重講） */

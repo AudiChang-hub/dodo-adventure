@@ -6,11 +6,12 @@ import { onBlank, sayRevealing, useFlow, useListenGate } from '../../games/barge
 import { firstFinger, localPoint, nearest, useNotYet } from '../../games/NotYet'
 import { PACE } from '../../games/pace'
 import { praiseKey, retryKey, wait } from '../../games/lines'
-import { heardSince, say, sfx, stopSpeech } from '../../lib/audio'
+import { heardSince, say, sfx } from '../../lib/audio'
 import { hasLine } from '../../content/lines'
 import { logAttempt } from '../../lib/record'
 import { withMetrics } from '../../lib/listen-gate'
 import { nextStep } from '../../ui/NextStep'
+import { useLive, useStopInside } from '../../games/logic/kit'
 import { pointIn } from '../math/kit'
 import { needsDemo, noteFormat, type Format } from '../formats'
 import type { QuizResult } from './plan'
@@ -178,12 +179,13 @@ export function Quiz({
   const layer = useRef<HTMLDivElement | null>(null)
   const bubble = useRef<HTMLDivElement | null>(null)
   const tiles = useRef(new Map<string, HTMLElement>())
-  const live = useRef(true)
+  const live = useLive()
   /**
    * 題目都做完、交給課去慶祝了（T-143）：之後題目淡出卸載時不停掉語音。
    * 以前題目淡出（0.3 秒）卸載時 stopSpeech，把課剛開口的 You did it! 切掉（盲測 9231aa6 的重現測試抓到）
    */
   const over = useRef(false)
+  useStopInside(over)
   const done = (rs: QuizResult[]) => {
     over.current = true
     onDone(rs)
@@ -230,7 +232,7 @@ export function Quiz({
       {
         repeat: () => setHint(true),
         hint: () => {
-          if (asked) return
+          if (asked || !live.current) return
           asked = true
           void say(...qk.prompt)
         },
@@ -336,7 +338,6 @@ export function Quiz({
       live.current = false
       clearTimeout(armTimer.current)
       idle.stop()
-      if (!over.current) stopSpeech()
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])

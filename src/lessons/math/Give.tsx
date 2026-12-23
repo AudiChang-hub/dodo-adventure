@@ -185,7 +185,7 @@ export function GivePart({ ctx }: { ctx: PartCtx }) {
     lg.wake()
     setThings(true)
     if (!t0.current) t0.current = performance.now()
-    idle.start({ repeat: () => void ask(), hint: nudge })
+    idle.start({ repeat: () => live.current && void ask(), hint: nudge })
   }
 
   /** 孩子搶點：停掉語音；示範收掉（盤子清空），手幫忙放的停在那裡，直接輪到他 */

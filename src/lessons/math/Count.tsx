@@ -126,7 +126,7 @@ export function CountPart({ ctx }: { ctx: PartCtx }) {
     if (!t0.current) t0.current = performance.now()
     // 輪到孩子：一律用手指著第一個要數的（只有發光，三歲看不出要點它）
     if (!tapped.current) setLead('hand')
-    idle.start({ repeat: () => void say('m.count.go'), hint: nudge })
+    idle.start({ repeat: () => live.current && void say('m.count.go'), hint: nudge })
   }
 
   /** 孩子搶點：停掉語音、示範收掉（數到一半的號碼清掉），直接輪到他 */

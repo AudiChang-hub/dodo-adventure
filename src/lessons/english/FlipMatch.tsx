@@ -6,8 +6,9 @@ import { onBlank, useFlow } from '../../games/barge'
 import { firstFinger, localPoint, useNotYet } from '../../games/NotYet'
 import { PACE } from '../../games/pace'
 import { wait } from '../../games/lines'
-import { say, sfx, stopSpeech } from '../../lib/audio'
+import { say, sfx } from '../../lib/audio'
 import { Sparkles } from '../../ui/Sparkles'
+import { useLive, useStopInside } from '../../games/logic/kit'
 import { pointIn } from '../math/kit'
 import { shuf } from './today-plan'
 
@@ -38,7 +39,8 @@ export function FlipMatch({ letters, onDone }: { letters: readonly string[]; onD
   const [accept, setAccept] = useState(false)
   const layer = useRef<HTMLDivElement | null>(null)
   const els = useRef(new Map<string, HTMLElement>())
-  const live = useRef(true)
+  const live = useLive()
+  useStopInside()
   const flow = useFlow()
   const idle = useIdle()
   const notYet = useNotYet()
@@ -65,7 +67,7 @@ export function FlipMatch({ letters, onDone }: { letters: readonly string[]; onD
           setPress((p) => p + 1)
         },
         hint: () => {
-          if (asked) return
+          if (asked || !live.current) return
           asked = true
           void say('en.abc.flip')
         },
@@ -93,7 +95,6 @@ export function FlipMatch({ letters, onDone }: { letters: readonly string[]; onD
       live.current = false
       clearTimeout(arm)
       idle.stop()
-      stopSpeech()
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])

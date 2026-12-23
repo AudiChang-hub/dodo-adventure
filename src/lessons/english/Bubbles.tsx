@@ -3,8 +3,9 @@ import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { firstFinger } from '../../games/NotYet'
 import { Hand } from '../../games/Demo'
 import { wait } from '../../games/lines'
-import { say, sfx, stopSpeech } from '../../lib/audio'
+import { say, sfx } from '../../lib/audio'
 import { logTeach } from '../../lib/record'
+import { useLive, useStopInside } from '../../games/logic/kit'
 import { turnStyle, type OptView } from './QuizParts'
 import type { LessonLetter } from './data'
 
@@ -107,8 +108,10 @@ export function BubbleParty({ letter, onDone }: { letter: LessonLetter; onDone: 
   const [gone, setGone] = useState<number[]>([])
   const [hand, setHand] = useState(false)
   const [tap, setTap] = useState(0)
-  const live = useRef(true)
+  const live = useLive()
   const over = useRef(false)
+  // 卸載時停掉字母名；派對自己結束（課接著說 You did it!）的不停，免得把那一句切掉（T-143）
+  useStopInside(over)
   const t0 = useRef(performance.now())
   const end = () => {
     if (over.current || !live.current) return
@@ -156,14 +159,6 @@ export function BubbleParty({ letter, onDone }: { letter: LessonLetter; onDone: 
         end()
       })()
   }
-
-  // 離開時停掉字母名；派對自己結束（課接著說 You did it!）的不停，免得把那一句切掉（T-143）
-  useEffect(
-    () => () => {
-      if (!over.current) stopSpeech()
-    },
-    [],
-  )
 
   const first = PARTY.findIndex((_, i) => !gone.includes(i))
   return (

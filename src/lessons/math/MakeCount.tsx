@@ -172,7 +172,7 @@ function useMake(ctx: PartCtx, cfg: MakeCfg) {
     lg.wake()
     setThings(true)
     if (!t0.current) t0.current = performance.now()
-    idle.start({ repeat: () => void ask(), hint: nudge })
+    idle.start({ repeat: () => live.current && void ask(), hint: nudge })
   }
 
   const takeOver = () => {

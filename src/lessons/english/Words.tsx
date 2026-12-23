@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { motion } from 'motion/react'
 import { Emoji } from '../../art/Emoji'
-import { say, sfx, stopSpeech } from '../../lib/audio'
+import { say, sfx } from '../../lib/audio'
 import { wait } from '../../games/lines'
 import { useFlow } from '../../games/barge'
 import { PACE } from '../../games/pace'
@@ -15,6 +15,7 @@ import { wordId, type LessonLetter } from './data'
 import { Word } from './Word'
 import { taughtWords } from './abc'
 import { firstFinger } from '../../games/NotYet'
+import { useLive, useStopInside } from '../../games/logic/kit'
 
 /** 產生好的中文音檔（public/audio/zh/index.json）：沒產生的詞只念英文，不留一段空白 */
 let zhReady: Promise<Set<string>> | null = null
@@ -66,7 +67,8 @@ export function Words({
   const talking = useRef(true)
   /** 開頭三個字的介紹還在念（可以被搶掉） */
   const intro = useRef(true)
-  const live = useRef(true)
+  const live = useLive()
+  useStopInside()
   const leaveAt = useRef(0)
   const flow = useFlow()
   const mountAt = useRef(performance.now())
@@ -116,7 +118,6 @@ export function Words({
     return () => {
       live.current = false
       clearTimeout(timer)
-      stopSpeech()
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])

@@ -11,6 +11,7 @@ import { COLORS } from '../../content/park'
 import { getTodayWorld } from '../../lib/today-world'
 import { logAttempt } from '../../lib/record'
 import { say, sfx, stopSpeech } from '../../lib/audio'
+import { useLive } from '../../games/logic/kit'
 import { Trace, WRITE_ROUNDS, type RetryBudget } from './Trace'
 import type { LessonLetter } from './data'
 import './lines-write'
@@ -155,7 +156,7 @@ function Pick({ letter, onPick }: { letter: LessonLetter; onPick: (m: 'trace' | 
   const [showing, setShowing] = useState<'trace' | 'color' | null>('trace')
   const [point, setPoint] = useState<{ x: number; y: number } | null>(null)
   const chosen = useRef(false)
-  const live = useRef(true)
+  const live = useLive()
   const flow = useFlow()
   const box = useRef<HTMLDivElement>(null)
   const traceCard = useRef<HTMLButtonElement>(null)
@@ -284,7 +285,7 @@ function ColorLetter({ letter, onDone }: { letter: LessonLetter; onDone: () => v
   const count = useRef(0)
   const drawing = useRef<{ id: number; last: P2; mark: Mark } | null>(null)
   const svg = useRef<SVGSVGElement>(null)
-  const live = useRef(true)
+  const live = useLive()
   const flow = useFlow()
   const idle = useIdle()
   const busy = useRef(false)
@@ -368,7 +369,7 @@ function ColorLetter({ letter, onDone }: { letter: LessonLetter; onDone: () => v
         repeat: () => (touched.current ? pointCheck() : void showMe(true)),
         hint: () => {
           if (touched.current) return pointCheck()
-          if (!spoke.current) void say('en.color.go')
+          if (!spoke.current && live.current) void say('en.color.go')
           spoke.current = true
           void showMe(true)
         },

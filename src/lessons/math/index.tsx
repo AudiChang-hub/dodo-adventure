@@ -8,7 +8,7 @@ import { wait } from '../../games/lines'
 import { useFlow } from '../../games/barge'
 import { PACE } from '../../games/pace'
 import { Sparkles } from '../../ui/Sparkles'
-import { say, sfx, stopSpeech } from '../../lib/audio'
+import { say, sfx } from '../../lib/audio'
 import { DUR, EASE } from '../../ui/motion'
 import type { Mood } from '../../art/Dino'
 import { leaveLesson } from '../LessonScreen'
@@ -33,6 +33,7 @@ import { PlantPart } from './Plant'
 import { loadPlays, pickGivePlay, type GivePlay } from './plays'
 import { getTodayWorld } from '../../lib/today-world'
 import { Scene } from '../../art/storybook/scenes'
+import { useStopInside } from '../../games/logic/kit'
 import './math.css'
 
 const PART_VIEW = { count: CountPart, write: WritePart }
@@ -145,6 +146,7 @@ export function MathLesson({ onDone, friend, free }: LessonProps) {
   /** 開場中點波波：重說的那一次（開場要等它說完） */
   const replay = useRef<Promise<void> | null>(null)
   const live = useLive()
+  useStopInside()
   const flow = useFlow()
   const pending = useNextPending()
   /** 開場時點大數字：停掉語音，直接開始第一段（T-108） */
@@ -176,7 +178,6 @@ export function MathLesson({ onDone, friend, free }: LessonProps) {
       setGameSet(set)
       setLesson(l)
     })()
-    return () => stopSpeech()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 

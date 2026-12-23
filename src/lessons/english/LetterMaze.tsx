@@ -7,8 +7,9 @@ import { useFlow, useListenGate, wiggle } from '../../games/barge'
 import { firstFinger, localPoint, useNotYet } from '../../games/NotYet'
 import { PACE } from '../../games/pace'
 import { praiseKey, wait } from '../../games/lines'
-import { heardSince, say, sfx, stopSpeech } from '../../lib/audio'
+import { heardSince, say, sfx } from '../../lib/audio'
 import { logAttempt } from '../../lib/record'
+import { useLive, useStopInside } from '../../games/logic/kit'
 import { pointIn } from '../math/kit'
 import { MAKE_GAME } from './today-plan'
 import { cleanRun, letterMaze, mazeOptions, nearestLeft, route, stepOn, targetsOf, type LetterMaze as Maze, type MazeRun } from './letter-maze'
@@ -63,7 +64,8 @@ export function LetterMaze({
   const board = useRef<HTMLDivElement | null>(null)
   const dinoEl = useRef<HTMLDivElement | null>(null)
   const els = useRef(new Map<number, HTMLElement>())
-  const live = useRef(true)
+  const live = useLive()
+  useStopInside()
   const flow = useFlow()
   const lg = useListenGate()
   const idle = useIdle()
@@ -108,7 +110,7 @@ export function LetterMaze({
       {
         repeat: nudge,
         hint: () => {
-          if (asked) return
+          if (asked || !live.current) return
           asked = true
           void say(...prompt)
         },
@@ -135,7 +137,6 @@ export function LetterMaze({
       live.current = false
       clearTimeout(arm)
       idle.stop()
-      stopSpeech()
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
