@@ -1,5 +1,5 @@
 // T-207 大改版驗收後的小問題：每一項的實機重現檢查。node scripts/check-polish.mjs [輸出資料夾]
-// ONLY=memory,choices,tabs,midnight,late,hold,first,phone,close,maze,mazeEnd,eggReset,lostFriend 只跑幾段
+// ONLY=memory,choices,tabs,midnight,late,hold,first,phone,close,maze,mazeEnd,eggReset,lostFriend,leaveSay 只跑幾段
 // 照時間點離開、點擊的都在頁面裡計時（不受 Playwright 來回快慢影響）。
 import fs from 'node:fs'
 import path from 'node:path'
@@ -543,6 +543,51 @@ const first = async () => {
   await done(o, '選單說到一半回首頁')
 }
 
+/**
+ * T-208：離開一個畫面之後，舊畫面不再說話，下一個畫面的第一句說得完。
+ * 每一段走兩次：舊畫面第一句說到一半（300 毫秒）就離開；安靜的時候離開。都從首頁重新進去，同一個分頁一段接一段走。
+ * [名稱, 從哪裡, 等到什麼出現, 到哪裡, 往回, 下一個畫面的第一句（null：下一個畫面不說話）, 舊畫面的台詞]
+ */
+const HOME = { name: 'home' }
+const PICK_HOPS = [['畫畫選單回首頁', { name: 'draw' }, '[data-draw-pick]', HOME, true, null, /^d\.pick/]]
+/** 台詞（不是音效、不是說完、不是停） */
+const isLine = (x) => !/^(end:|stop$|sfx\.|gameSfx\.|fossilSfx\.)/.test(x.k)
+/** 說完以前就聽到 stop 的台詞 */
+const cutOf = (l) => l.filter((x, i) => isLine(x) && l.slice(i + 1).find((y) => y.k === 'stop' || y.k === `end:${x.k}`)?.k === 'stop')
+const hops = async (what, list, kv = {}) => {
+  const o = await open(kvOf(kv))
+  const { page } = o
+  await wait(2000)
+  await spy(page, '')
+  for (const mid of [true, false])
+    for (const [name, from, sel, to, back, key, old] of list) {
+      await page.evaluate((r) => ((window.__log = []), window.__to(r)), from)
+      await page.waitForSelector(sel, { timeout: 20_000 })
+      if (mid) await page.waitForFunction((re) => window.__log.some((x) => new RegExp(re).test(x.k)), old.source, { timeout: 20_000 })
+      const t = await page.evaluate(
+        async ([to, back, ms]) => {
+          await new Promise((r) => setTimeout(r, ms))
+          const at = performance.now()
+          window.__to(to, back)
+          return at
+        },
+        [to, back, mid ? 300 : 1800],
+      )
+      await gone(page, to.name)
+      await wait(1800)
+      const l = (await log(page)).filter((x) => x.t > t)
+      const tag = `${name}（${mid ? '說到一半' : '安靜時'}離開）`
+      const seq = l.map((x) => `${x.k}@${Math.round(x.t - t)}`).join(' ')
+      if (key) check(`${tag}：下一個畫面的第一句沒有被切掉`, l.some((x) => key.test(x.k)) && !cutOf(l).length, seq)
+      check(`${tag}：舊畫面不再說話`, !l.some((x) => isLine(x) && old.test(x.k)), seq)
+      await page.evaluate((r) => window.__to(r, true), HOME)
+      await gone(page, 'home')
+      await wait(700)
+    }
+  await done(o, what)
+}
+const leaveSay = () => hops('離開畫畫選單', PICK_HOPS)
+
 /** 8. 手機直式首頁：字幕折兩行也不壓到下面的東西 */
 const phone = async () => {
   for (const vp of [PHONE, { width: 360, height: 760 }]) {
@@ -646,7 +691,7 @@ const maze = async () => {
 }
 
 const only = process.env.ONLY?.split(',')
-const parts = { memory, choices, tabs, midnight, late, hold, first, phone, close, maze, mazeEnd, eggReset, lostFriend }
+const parts = { memory, choices, tabs, midnight, late, hold, first, phone, close, maze, mazeEnd, eggReset, lostFriend, leaveSay }
 const run = (k) => (!only || only.includes(k)) && parts[k]().catch((e) => check(`${k} 跑完`, false, String(e).slice(0, 300)))
 // 跟時間點無關的同時跑；照時間點離開、按住、聽第一句的一個一個跑（電腦忙的時候不準）
 const together = ['memory', 'tabs', 'midnight', 'phone', 'close', 'maze', 'eggReset', 'lostFriend']
