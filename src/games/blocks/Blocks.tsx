@@ -5,6 +5,7 @@ import { go, useBack } from '../../lib/nav'
 import { say, sfx, stopSpeech } from '../../lib/audio'
 import { bedtimeIfDue } from '../../lib/session'
 import { useTaps } from '../../ui/tap'
+import { useStopInside } from '../logic/kit'
 import { CopyArt, FreeArt } from './art'
 import { BLOCKS_COPLAY } from './coplay'
 import { Build } from './Build'
@@ -41,13 +42,11 @@ export function Blocks() {
 function BlocksPick({ onPick }: { onPick: (m: Mode) => void }) {
   const tap = useTaps()
   const gone = useRef(false)
+  useStopInside()
   useEffect(() => {
     if (bedtimeIfDue()) return
     const t = window.setTimeout(() => void say('bk.pick'), 0)
-    return () => {
-      clearTimeout(t)
-      stopSpeech()
-    }
+    return () => clearTimeout(t)
   }, [])
   // 自由蓋放第一個（左邊，T-172：他喜歡自己亂蓋，家長 2026-12-14）；照圖蓋留著（CG-3 先看計畫再動手、MA-6 用形狀拼出圖案），升級改慢了（plan.ts）
   const cards = [

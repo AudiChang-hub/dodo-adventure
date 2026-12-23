@@ -1,11 +1,11 @@
 // T-207 大改版驗收後的小問題：每一項的實機重現檢查。node scripts/check-polish.mjs [輸出資料夾]
-// ONLY=memory,choices,tabs,midnight,late,hold,first,phone,close,maze,mazeEnd,eggReset,lostFriend 只跑幾段
+// ONLY=memory,choices,tabs,midnight,late,hold,first,phone,close,maze,mazeEnd,eggReset,lostFriend,leaveSay,closePlay 只跑幾段
 // 照時間點離開、點擊的都在頁面裡計時（不受 Playwright 來回快慢影響）。
 import fs from 'node:fs'
 import path from 'node:path'
 import { chromium } from '@playwright/test'
 import { startVite } from './devserver/start.mjs'
-import { armed, baseKv, center, dragTo, getKv, go, noHScroll, open as openAt, overlap, pages, route, tapSel, todayStr, wait } from './devserver/dex-kit.mjs'
+import { armed, baseKv, center, dragTo, getKv, go, gone, noHScroll, open as openAt, overlap, pages, route, tapSel, todayStr, wait } from './devserver/dex-kit.mjs'
 
 const OUT = path.resolve(process.argv[2] ?? 'test-results/check-polish')
 fs.mkdirSync(OUT, { recursive: true })
@@ -71,15 +71,6 @@ const leaveAt = (page, k, ms, to, { n = 1, back = true } = {}) =>
     },
     [k, ms, to, n, back],
   )
-/** 等到真的換到那一頁（不能用 waitForFunction 等 import()：它把還沒好的 Promise 當成「成立」，會馬上回來） */
-const gone = async (page, name) => {
-  for (let i = 0; i < 1200; i++) {
-    if ((await route(page)).name === name) return
-    await wait(50)
-  }
-  throw new Error(`等不到換到 ${name}`)
-}
-
 /** 翻翻牌：把每一對翻開（從第一對到最後一對） */
 const flipAll = async (page) => {
   await page.waitForSelector('.mm[data-turn], .mm:not([data-hold])', { timeout: 20_000 })
@@ -552,6 +543,116 @@ const first = async () => {
   await done(o, '選單說到一半回首頁')
 }
 
+/**
+ * T-208：離開一個畫面之後，舊畫面不再說話，下一個畫面的第一句說得完。
+ * 每一段走兩次：舊畫面第一句說到一半（300 毫秒）就離開；安靜的時候離開。都從首頁重新進去，同一個分頁一段接一段走。
+ * [名稱, 從哪裡, 等到什麼出現, 到哪裡, 往回, 下一個畫面的第一句（null：下一個畫面不說話）, 舊畫面的台詞, 只走一次時：聽到什麼之後幾毫秒離開]
+ */
+const HOME = { name: 'home' }
+const LOGIC = { name: 'logic' }
+const PLAY_FREE = { name: 'play', game: 'd-free', station: 'draw' }
+const PLAY_COLOR = { name: 'play', game: 'd-color', station: 'draw', pic: 'fish' }
+const corner = (game) => ({ name: 'logic-play', game })
+const PICK_HOPS = [
+  ['畫畫選單回首頁', { name: 'draw' }, '[data-draw-pick]', HOME, true, null, /^d\.pick/],
+  ['畫畫選單進著色本', { name: 'draw' }, '[data-draw-pick]', { name: 'coloring' }, false, /^d\.book/, /^d\.pick/],
+  ['畫畫選單進自由畫', { name: 'draw' }, '[data-draw-pick]', PLAY_FREE, false, /^d\.intro/, /^d\.pick/],
+  ['自由畫回畫畫選單', PLAY_FREE, '.tool-room', { name: 'draw' }, true, /^d\.pick/, /^d\.(intro|free|idea)/],
+]
+const COLOR_HOPS = [
+  // 第一次玩有示範：手正要開始塗、Scribble, scribble! 之前走掉
+  ['塗一張圖示範到一半回著色本', PLAY_COLOR, '[data-paper]', { name: 'coloring' }, true, /^d\.book/, /^(d\.(intro|color)|teach)/, [/^sfx\.pop$/, 800]],
+  ['著色本回畫畫選單', { name: 'coloring' }, '[data-coloring-book]', { name: 'draw' }, true, /^d\.pick/, /^d\.book/],
+  ['著色本進一張圖', { name: 'coloring' }, '[data-coloring-book]', PLAY_COLOR, false, /^(d\.(intro|color)|teach)/, /^d\.book/],
+  ['塗一張圖回著色本', PLAY_COLOR, '[data-paper]', { name: 'coloring' }, true, /^d\.book/, /^(d\.(intro|color)|teach)/],
+]
+const CORNER_HOPS = [
+  ['積木回遊戲角', corner('blocks'), '[data-blocks-pick]', LOGIC, true, /^lg\.pick/, /^bk\./],
+  ['畫路開車回遊戲角', corner('drive'), '.drv-card', LOGIC, true, /^lg\.pick/, /^drv\./],
+  ['消防車回遊戲角', corner('fire'), '.fr-truck-btn', LOGIC, true, /^lg\.pick/, /^fr\./],
+  ['挖化石回遊戲角', corner('fossil'), '.fs[data-items]:not([data-items="0"])', LOGIC, true, /^lg\.pick/, /^fs\./],
+]
+/** 台詞（不是音效、不是說完、不是停） */
+const isLine = (x) => !/^(end:|stop$|sfx\.|gameSfx\.|fossilSfx\.)/.test(x.k)
+/** 說完以前就聽到 stop 的台詞 */
+const cutOf = (l) => l.filter((x, i) => isLine(x) && l.slice(i + 1).find((y) => y.k === 'stop' || y.k === `end:${x.k}`)?.k === 'stop')
+const hops = async (what, list, kv = {}) => {
+  const o = await open(kvOf(kv))
+  const { page } = o
+  await wait(2000)
+  await spy(page, '')
+  for (const mid of [true, false])
+    for (const [name, from, sel, to, back, key, old, once] of list) {
+      if (once && !mid) continue
+      const [re, ms] = once ?? (mid ? [old, 300] : [null, 1800])
+      await page.evaluate((r) => ((window.__log = []), window.__to(r)), from)
+      await page.waitForSelector(sel, { timeout: 20_000 })
+      if (re) await page.waitForFunction((re) => window.__log.some((x) => new RegExp(re).test(x.k)), re.source, { timeout: 20_000 })
+      const t = await page.evaluate(
+        async ([to, back, ms]) => {
+          await new Promise((r) => setTimeout(r, ms))
+          const at = performance.now()
+          window.__to(to, back)
+          return at
+        },
+        [to, back, ms],
+      )
+      await gone(page, to.name)
+      await wait(1800)
+      const l = (await log(page)).filter((x) => x.t > t)
+      const tag = once ? name : `${name}（${mid ? '說到一半' : '安靜時'}離開）`
+      const seq = l.map((x) => `${x.k}@${Math.round(x.t - t)}`).join(' ')
+      if (key) check(`${tag}：下一個畫面的第一句沒有被切掉`, l.some((x) => key.test(x.k)) && !cutOf(l).length, seq)
+      check(`${tag}：舊畫面不再說話`, !l.some((x) => isLine(x) && old.test(x.k)), seq)
+      await page.evaluate((r) => window.__to(r, true), HOME)
+      await gone(page, 'home')
+      await wait(700)
+    }
+  await done(o, what)
+}
+/** 畫完在慶祝的時候按返回：選單的第一句說得完，I love it! 不跟過去 */
+const cheerBack = async () => {
+  const o = await open(kvOf())
+  const { page } = o
+  await go(page, PLAY_FREE)
+  await page.waitForSelector('.tool-room')
+  await armed(page)
+  const [x, y] = await center(page, '.tool-room')
+  await dragTo(page, [[x - 150, y], [x + 150, y + 60], [x - 100, y + 120]])
+  // 剛放開畫紙的那一下不算完成
+  await wait(1500)
+  await spy(page, 'play')
+  await tapSel(page, '[aria-label="完成"]')
+  await page.waitForSelector('.cheer', { timeout: 20_000 })
+  await wait(500)
+  await tapSel(page, '.back-btn')
+  await gone(page, 'draw')
+  await wait(1800)
+  const l = (await log(page)).filter((x) => x.left)
+  check('自由畫慶祝時按返回：畫畫選單的第一句沒有被切掉', l.some((x) => x.k === 'd.pick.intro') && !cutOf(l).length, l.map((x) => x.k).join(' '))
+  await done(o, '自由畫慶祝時按返回')
+}
+/** 積木：選好的當下 Copy, or build? 就停，不跟進去 */
+const blocksPick = async () => {
+  const o = await open(kvOf())
+  const { page } = o
+  await spy(page, 'logic-play')
+  await go(page, corner('blocks'))
+  await heard(page, 'bk.pick')
+  await armed(page)
+  await tapSel(page, '[data-blocks-pick] [data-pick="free"]')
+  await heard(page, 'bk.free.intro')
+  await wait(1800)
+  const l = await log(page)
+  const at = l.findIndex((x) => x.k === 'bk.free.intro')
+  check('積木選好自由蓋：進去的第一句沒有被切掉', at >= 0 && !cutOf(l.slice(at)).length, l.map((x) => x.k).join(' '))
+  await done(o, '積木選好自由蓋')
+}
+const leaveSay = async () => {
+  const games = { 'corner.seen': ['blocks', 'fossil', 'drive', 'fire', 'maze', 'memory'], 'drive.state': { cars: [], weather: 'sun', rounds: 3 }, 'fire.state': { place: null, rounds: 3 } }
+  await Promise.all([hops('離開畫畫選單、自由畫', PICK_HOPS), hops('離開著色本', COLOR_HOPS), hops('離開遊戲', CORNER_HOPS, games), cheerBack(), blocksPick()])
+}
+
 /** 8. 手機直式首頁：字幕折兩行也不壓到下面的東西 */
 const phone = async () => {
   for (const vp of [PHONE, { width: 360, height: 760 }]) {
@@ -641,6 +742,77 @@ const close = async () => {
   await c.ctx.close()
 }
 
+/** T-208：朋友卡小遊戲玩到一半直接關 App，待滿 10 秒的那一局照樣算陪伴；一局只算一次、一天最多 3 次不變 */
+const closePlay = async () => {
+  const enter = async () => {
+    const o = await open(kvOf())
+    await go(o.page, { name: 'friend-play', key: PAL, game: 'shadow' })
+    await o.page.waitForSelector('.fp-opt[data-right]', { timeout: 30_000 })
+    return o
+  }
+  const pal = async (page) => (await getKv(page, 'pals'))[PAL]
+  const finish = async (page) => {
+    for (const r of [0, 1]) {
+      await page.waitForSelector(`[data-round="${r}"] .fp-opt[data-right]`, { timeout: 20_000 })
+      await wait(500)
+      await tapSel(page, '.fp-opt[data-right]')
+    }
+    await page.waitForSelector('[data-next="again"]', { timeout: 20_000 })
+    await wait(400)
+  }
+  const killed = async (ms, want, what) => {
+    const o = await enter()
+    await wait(ms)
+    await o.page.close({ runBeforeUnload: true })
+    await wait(600)
+    const again = await o.ctx.newPage()
+    await again.goto(URL)
+    await again.waitForSelector('.screen')
+    await wait(500)
+    const p = await pal(again)
+    check(what, p.together === want && (p.togetherDay?.n ?? 0) === want - 5, `陪伴 ${p.together}`)
+    await o.ctx.close()
+  }
+  const left = async (ms, want, what) => {
+    const o = await enter()
+    await wait(ms)
+    await go(o.page, { name: 'friend-card', key: PAL })
+    await wait(1500)
+    check(what, (await pal(o.page)).together === want, `陪伴 ${(await pal(o.page)).together}`)
+    await done(o, what)
+  }
+  const long = async () => {
+    const o = await enter()
+    const { page } = o
+    await wait(10_500)
+    await finish(page)
+    check('小遊戲玩超過 10 秒才做完：這一局只算一次', (await pal(page)).together === 6, `陪伴 ${(await pal(page)).together}`)
+    await wait(10_500)
+    check('小遊戲停在玩完的畫面：不再算', (await pal(page)).together === 6, `陪伴 ${(await pal(page)).together}`)
+    await done(o, '小遊戲玩久一點')
+  }
+  const rounds = async () => {
+    const o = await enter()
+    const { page } = o
+    const n = []
+    for (let i = 0; i < 4; i++) {
+      await finish(page)
+      n.push((await pal(page)).together)
+      if (i < 3) await tapSel(page, '[data-next="again"]')
+    }
+    check('小遊戲很快做完連玩四局：一局一次，一天最多還是 3 次', n.join() === '6,7,8,8' && (await pal(page)).togetherDay.n === 3, n.join())
+    await done(o, '小遊戲連玩四局')
+  }
+  await Promise.all([
+    killed(11_500, 6, '小遊戲玩超過 10 秒直接關掉：再打開已經算了一次'),
+    killed(5000, 5, '小遊戲玩 5 秒就關掉：不算'),
+    left(11_500, 6, '小遊戲玩超過 10 秒離開：算一次'),
+    left(5000, 5, '小遊戲玩 5 秒離開：不算'),
+    long(),
+    rounds(),
+  ])
+}
+
 /** 11. 字母迷宮看今天上的字母（學校的字母輪流時記在 L，不是順序裡的那一個）；迷宮的進度不動 */
 const maze = async () => {
   const mz = { level: 9, recent: ['a'], taught: [1], sigs: ['s'], theme: 'fish', goal: 'apple' }
@@ -655,10 +827,10 @@ const maze = async () => {
 }
 
 const only = process.env.ONLY?.split(',')
-const parts = { memory, choices, tabs, midnight, late, hold, first, phone, close, maze, mazeEnd, eggReset, lostFriend }
+const parts = { memory, choices, tabs, midnight, late, hold, first, phone, close, maze, mazeEnd, eggReset, lostFriend, leaveSay, closePlay }
 const run = (k) => (!only || only.includes(k)) && parts[k]().catch((e) => check(`${k} 跑完`, false, String(e).slice(0, 300)))
 // 跟時間點無關的同時跑；照時間點離開、按住、聽第一句的一個一個跑（電腦忙的時候不準）
-const together = ['memory', 'tabs', 'midnight', 'phone', 'close', 'maze', 'eggReset', 'lostFriend']
+const together = ['memory', 'tabs', 'midnight', 'phone', 'close', 'closePlay', 'maze', 'eggReset', 'lostFriend']
 await Promise.all(together.map(run))
 for (const k of Object.keys(parts)) if (!together.includes(k)) await run(k)
 let k = 0

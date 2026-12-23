@@ -7,11 +7,11 @@ import { useIdle } from '../idle'
 import { wait, within } from '../lines'
 import { DoneChoices } from '../draw/DoneChoices'
 import { saveDrawing, svgThumb } from '../draw/save'
-import { say, sfx, stopSpeech } from '../../lib/audio'
+import { say, sfx } from '../../lib/audio'
 import { logAttempt } from '../../lib/record'
 import { go } from '../../lib/nav'
 import { bedtimeIfDue } from '../../lib/session'
-import { useLive } from '../logic/kit'
+import { useLive, useStopInside } from '../logic/kit'
 import { BoneArt, DinoParts, FossilPickArt, PLACE_LOOK, SkeletonParts, SurpriseArt, type EggStep, type PlaceLook } from './art'
 import { FOSSIL_COPLAY } from './coplay'
 import { BONE_KEYS, introKey, nameKey, surpriseKey } from './lines'
@@ -178,6 +178,7 @@ function ThumbPic({ round, svgRef, look, egg }: { round: FossilRound; svgRef: Re
 function FossilView({ resting, onDone, onAgain }: { resting: boolean; onDone: () => void; onAgain: () => void }) {
   const live = useLive()
   const idle = useIdle()
+  useStopInside()
   const notYet = useNotYet()
   const still = !!useReducedMotion()
   const box = useRef<HTMLDivElement | null>(null)
@@ -266,6 +267,7 @@ function FossilView({ resting, onDone, onAgain }: { resting: boolean; onDone: ()
   const logged = useRef(false)
 
   const talk = (...keys: string[]) => {
+    if (!live.current) return Promise.resolve()
     speech.current = say(...keys)
     return speech.current
   }
@@ -326,7 +328,6 @@ function FossilView({ resting, onDone, onAgain }: { resting: boolean; onDone: ()
     return () => {
       clearTimeout(t)
       idle.stop()
-      stopSpeech()
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready])

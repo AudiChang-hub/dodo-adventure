@@ -15,9 +15,10 @@ import { useAdopt } from './adopt'
 import { game as gameDef } from '../../content/games'
 import { markPlayed, plays } from '../../lib/adaptive'
 import { logAttempt, logTeach } from '../../lib/record'
-import { hushSpeech, isSpeaking, say, sfx, stopSpeech } from '../../lib/audio'
+import { hushSpeech, isSpeaking, say, sfx } from '../../lib/audio'
 import { wait, within } from '../lines'
 import { useIdle } from '../idle'
+import { useLive, useStopInside } from '../logic/kit'
 import { DUR, EASE, ms } from '../../ui/motion'
 import './coloring.css'
 
@@ -134,7 +135,8 @@ export function ColoringGame({ gameId, pic: picId, onDone, onExit }: GameProps) 
   const toolRef = useRef(tool)
   toolRef.current = tool
   const busy = useRef(true)
-  const live_ = useRef(true)
+  const live_ = useLive()
+  useStopInside()
   const finishing = useRef(false)
   const readySaid = useRef(false)
   /** 孩子自己塗了幾筆（夠長的；點一下、橡皮擦不算）：完成鍵出現的條件之一 */
@@ -289,21 +291,18 @@ export function ColoringGame({ gameId, pic: picId, onDone, onExit }: GameProps) 
     }
     t0.current = performance.now()
     // 閒置：15 秒再唸一次 → 再 15 秒手在最大的那一塊上比劃一下 → 之後每 40 秒手再安靜地比劃一次
-    idle.start({ repeat: () => void say(def.intro), hint: () => void showAgain() })
+    idle.start({ repeat: () => live_.current && void say(def.intro), hint: () => void showAgain() })
   }
 
   useEffect(() => {
-    live_.current = true
     // 延到下一輪才開始：StrictMode 開發模式會先掛載、卸載再掛載一次，避免兩條流程同時跑
     const boot = window.setTimeout(() => {
       markPlayed(def.id)
       void start()
     }, 0)
     return () => {
-      live_.current = false
       clearTimeout(boot)
       idle.stop()
-      stopSpeech()
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
@@ -408,7 +407,7 @@ export function ColoringGame({ gameId, pic: picId, onDone, onExit }: GameProps) 
     if (ok && !ready) setReady(true)
     if (ok && !readySaid.current) {
       readySaid.current = true
-      void say('d.color.ready')
+      if (live_.current) void say('d.color.ready')
     }
   }
 

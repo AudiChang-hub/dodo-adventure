@@ -185,14 +185,14 @@
   height: auto;
 }
 
-/* 單字：今天的字母上色 */
-.en-word {
+/* 單字：今天的字母上色。限定在 .en-lesson：故事的字卡（screens/story.css）也叫 .en-word，兩邊不互相蓋（T-209） */
+:where(.en-lesson) .en-word {
   font: 600 calc(min(46px, 5.4vmin) * var(--fit, 1)) / 1 'Fredoka', sans-serif;
   white-space: nowrap;
   color: var(--ink-soft);
   letter-spacing: 0.01em;
 }
-.en-word b {
+:where(.en-lesson) .en-word b {
   font-weight: 700;
   color: var(--en-ink);
 }

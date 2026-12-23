@@ -73,8 +73,10 @@ export function FriendPlay({ k, game }: { k: string; game: FriendGame }) {
   const [round, setRound] = useState(0)
   const [over, setOver] = useState(false)
   const started = useRef(performance.now())
-  /** 這一局結算過了：作答、陪伴一局只記一次 */
+  /** 這一局的作答記過了：一局只記一次 */
   const logged = useRef(false)
+  /** 這一局的陪伴算過了：一局只算一次 */
+  const counted = useRef(false)
   const live = useLive()
   const tap = useTaps()
   const me = s?.def.art ?? 't-rex'
@@ -107,15 +109,25 @@ export function FriendPlay({ k, game }: { k: string; game: FriendGame }) {
       metrics: { misses: o.misses, done: done ? 1 : 0, stage4: s4 ? 1 : 0 },
     }).catch(() => {})
   }
+  const count = () => {
+    if (counted.current) return
+    counted.current = true
+    together(k, 'play')
+  }
+  // 做到一半、待了一會兒：一樣算陪伴（答對答錯、做完沒做完都一樣）。
+  // 待滿的當下就記，不等離開（T-208）：玩到一半直接關 App，來不及跑離開的程式
+  useEffect(() => {
+    if (over) return
+    const timer = window.setTimeout(count, STAY_MS)
+    return () => clearTimeout(timer)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [round, over])
   // 中途離開也記一筆（done 0）
   useEffect(() => {
     // 開發模式會多掛載一次：重新開始算
     logged.current = false
     return () => {
-      if (logged.current) return
-      record({ misses: 0 }, false)
-      // 做到一半離開、待了一會兒：一樣算陪伴（答對答錯、做完沒做完都一樣）
-      if (performance.now() - started.current > STAY_MS) together(k, 'play')
+      if (!logged.current) record({ misses: 0 }, false)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
@@ -124,7 +136,7 @@ export function FriendPlay({ k, game }: { k: string; game: FriendGame }) {
     // 這一局算過了、或已經離開（離開的時候會自己記一筆）：不再算、不出聲
     if (logged.current || !live.current) return
     record(o, true)
-    together(k, 'play')
+    count()
     void stamp(k, 'g', game).catch(() => {})
     setOver(true)
     sfx.done()
@@ -172,6 +184,7 @@ export function FriendPlay({ k, game }: { k: string; game: FriendGame }) {
                 {...tap('again', () => {
                   sfx.pop()
                   logged.current = false
+                  counted.current = false
                   started.current = performance.now()
                   setOver(false)
                   setRound((r) => r + 1)

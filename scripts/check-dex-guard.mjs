@@ -3,7 +3,7 @@
 // ONLY=grow,review,leave,bed,clock,stale,cut,mimic,newgames 只跑幾段
 import { chromium } from '@playwright/test'
 import { startVite } from './devserver/start.mjs'
-import { baseKv, center, dragTo, getKv, go, open as openAt, overlap, pages, putKv, route, tapSel, todayStr, wait } from './devserver/dex-kit.mjs'
+import { baseKv, center, dragTo, getKv, go, gone, open as openAt, overlap, pages, putKv, route, tapSel, todayStr, wait } from './devserver/dex-kit.mjs'
 
 const vite = await startVite({ name: 'guard', portEnv: 'GUARD_PORT', tail: '不合格 ? 項' })
 const URL = `${vite.origin}/dodo-adventure/`
@@ -159,7 +159,7 @@ const leave = async () => {
       }
       await finish(page)
       await tapSel(page, '.back-btn')
-      await page.waitForFunction(() => import('/dodo-adventure/src/lib/nav.ts').then((m) => m.currentRoute().name === 'friend-card'), null, { timeout: 10_000 })
+      await gone(page, 'friend-card')
       await wait(4500)
       const st = await page.evaluate(() => ({ said: window.__said, done: window.__done }))
       const n = nToday(await palOf(page, PAL))
@@ -406,7 +406,7 @@ const quiet = async (name, kv, act) => {
     a.onSpeech((e) => (e.type === 'whole' || (e.type === 'seg' && e.seg === 0)) && note(e.key))
   })
   await act(page, o.ctx)
-  await page.waitForFunction(() => import('/dodo-adventure/src/lib/nav.ts').then((m) => m.currentRoute().name === 'logic'), null, { timeout: 20_000 })
+  await gone(page, 'logic')
   await wait(3500)
   const log = await page.evaluate(() => window.__log)
   // 選單自己的台詞不算；遊戲的台詞（drv.、fr.）和任何音效都不行
