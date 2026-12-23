@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
-import { useRoute } from '../../lib/nav'
+import { stopSpeech } from '../../lib/audio'
+import { currentRoute, useRoute } from '../../lib/nav'
 
 // 兩種玩法共用的小工具（T-152）
 
@@ -18,6 +19,20 @@ export function useLive() {
     if (route !== at.current) live.current = false
   }, [route])
   return live
+}
+
+/**
+ * 卸載時停語音，只在還留在同一個畫面的時候（再玩一次、選好進去玩）。
+ * 換頁造成的卸載不停：換頁當下 App 已經停過了，這裡比新畫面晚 0.4 秒，會切掉新畫面的第一句（T-208）。
+ * 用這個的畫面，離開後才會說的話要先看 useLive，不然會在下一個畫面說完整句。
+ */
+export function useStopInside() {
+  useEffect(() => {
+    const here = currentRoute()
+    return () => {
+      if (currentRoute() === here) stopSpeech()
+    }
+  }, [])
 }
 
 /** el 的某一點在 layer 裡的百分比座標（手指的位置）；dx、dy 是 el 裡的比例 */

@@ -546,10 +546,32 @@ const first = async () => {
 /**
  * T-208：離開一個畫面之後，舊畫面不再說話，下一個畫面的第一句說得完。
  * 每一段走兩次：舊畫面第一句說到一半（300 毫秒）就離開；安靜的時候離開。都從首頁重新進去，同一個分頁一段接一段走。
- * [名稱, 從哪裡, 等到什麼出現, 到哪裡, 往回, 下一個畫面的第一句（null：下一個畫面不說話）, 舊畫面的台詞]
+ * [名稱, 從哪裡, 等到什麼出現, 到哪裡, 往回, 下一個畫面的第一句（null：下一個畫面不說話）, 舊畫面的台詞, 只走一次時：聽到什麼之後幾毫秒離開]
  */
 const HOME = { name: 'home' }
-const PICK_HOPS = [['畫畫選單回首頁', { name: 'draw' }, '[data-draw-pick]', HOME, true, null, /^d\.pick/]]
+const LOGIC = { name: 'logic' }
+const PLAY_FREE = { name: 'play', game: 'd-free', station: 'draw' }
+const PLAY_COLOR = { name: 'play', game: 'd-color', station: 'draw', pic: 'fish' }
+const corner = (game) => ({ name: 'logic-play', game })
+const PICK_HOPS = [
+  ['畫畫選單回首頁', { name: 'draw' }, '[data-draw-pick]', HOME, true, null, /^d\.pick/],
+  ['畫畫選單進著色本', { name: 'draw' }, '[data-draw-pick]', { name: 'coloring' }, false, /^d\.book/, /^d\.pick/],
+  ['畫畫選單進自由畫', { name: 'draw' }, '[data-draw-pick]', PLAY_FREE, false, /^d\.intro/, /^d\.pick/],
+  ['自由畫回畫畫選單', PLAY_FREE, '.tool-room', { name: 'draw' }, true, /^d\.pick/, /^d\.(intro|free|idea)/],
+]
+const COLOR_HOPS = [
+  // 第一次玩有示範：手正要開始塗、Scribble, scribble! 之前走掉
+  ['塗一張圖示範到一半回著色本', PLAY_COLOR, '[data-paper]', { name: 'coloring' }, true, /^d\.book/, /^(d\.(intro|color)|teach)/, [/^sfx\.pop$/, 800]],
+  ['著色本回畫畫選單', { name: 'coloring' }, '[data-coloring-book]', { name: 'draw' }, true, /^d\.pick/, /^d\.book/],
+  ['著色本進一張圖', { name: 'coloring' }, '[data-coloring-book]', PLAY_COLOR, false, /^(d\.(intro|color)|teach)/, /^d\.book/],
+  ['塗一張圖回著色本', PLAY_COLOR, '[data-paper]', { name: 'coloring' }, true, /^d\.book/, /^(d\.(intro|color)|teach)/],
+]
+const CORNER_HOPS = [
+  ['積木回遊戲角', corner('blocks'), '[data-blocks-pick]', LOGIC, true, /^lg\.pick/, /^bk\./],
+  ['畫路開車回遊戲角', corner('drive'), '.drv-card', LOGIC, true, /^lg\.pick/, /^drv\./],
+  ['消防車回遊戲角', corner('fire'), '.fr-truck-btn', LOGIC, true, /^lg\.pick/, /^fr\./],
+  ['挖化石回遊戲角', corner('fossil'), '.fs[data-items]:not([data-items="0"])', LOGIC, true, /^lg\.pick/, /^fs\./],
+]
 /** 台詞（不是音效、不是說完、不是停） */
 const isLine = (x) => !/^(end:|stop$|sfx\.|gameSfx\.|fossilSfx\.)/.test(x.k)
 /** 說完以前就聽到 stop 的台詞 */
@@ -560,10 +582,12 @@ const hops = async (what, list, kv = {}) => {
   await wait(2000)
   await spy(page, '')
   for (const mid of [true, false])
-    for (const [name, from, sel, to, back, key, old] of list) {
+    for (const [name, from, sel, to, back, key, old, once] of list) {
+      if (once && !mid) continue
+      const [re, ms] = once ?? (mid ? [old, 300] : [null, 1800])
       await page.evaluate((r) => ((window.__log = []), window.__to(r)), from)
       await page.waitForSelector(sel, { timeout: 20_000 })
-      if (mid) await page.waitForFunction((re) => window.__log.some((x) => new RegExp(re).test(x.k)), old.source, { timeout: 20_000 })
+      if (re) await page.waitForFunction((re) => window.__log.some((x) => new RegExp(re).test(x.k)), re.source, { timeout: 20_000 })
       const t = await page.evaluate(
         async ([to, back, ms]) => {
           await new Promise((r) => setTimeout(r, ms))
@@ -571,12 +595,12 @@ const hops = async (what, list, kv = {}) => {
           window.__to(to, back)
           return at
         },
-        [to, back, mid ? 300 : 1800],
+        [to, back, ms],
       )
       await gone(page, to.name)
       await wait(1800)
       const l = (await log(page)).filter((x) => x.t > t)
-      const tag = `${name}（${mid ? '說到一半' : '安靜時'}離開）`
+      const tag = once ? name : `${name}（${mid ? '說到一半' : '安靜時'}離開）`
       const seq = l.map((x) => `${x.k}@${Math.round(x.t - t)}`).join(' ')
       if (key) check(`${tag}：下一個畫面的第一句沒有被切掉`, l.some((x) => key.test(x.k)) && !cutOf(l).length, seq)
       check(`${tag}：舊畫面不再說話`, !l.some((x) => isLine(x) && old.test(x.k)), seq)
@@ -586,7 +610,48 @@ const hops = async (what, list, kv = {}) => {
     }
   await done(o, what)
 }
-const leaveSay = () => hops('離開畫畫選單', PICK_HOPS)
+/** 畫完在慶祝的時候按返回：選單的第一句說得完，I love it! 不跟過去 */
+const cheerBack = async () => {
+  const o = await open(kvOf())
+  const { page } = o
+  await go(page, PLAY_FREE)
+  await page.waitForSelector('.tool-room')
+  await armed(page)
+  const [x, y] = await center(page, '.tool-room')
+  await dragTo(page, [[x - 150, y], [x + 150, y + 60], [x - 100, y + 120]])
+  // 剛放開畫紙的那一下不算完成
+  await wait(1500)
+  await spy(page, 'play')
+  await tapSel(page, '[aria-label="完成"]')
+  await page.waitForSelector('.cheer', { timeout: 20_000 })
+  await wait(500)
+  await tapSel(page, '.back-btn')
+  await gone(page, 'draw')
+  await wait(1800)
+  const l = (await log(page)).filter((x) => x.left)
+  check('自由畫慶祝時按返回：畫畫選單的第一句沒有被切掉', l.some((x) => x.k === 'd.pick.intro') && !cutOf(l).length, l.map((x) => x.k).join(' '))
+  await done(o, '自由畫慶祝時按返回')
+}
+/** 積木：選好的當下 Copy, or build? 就停，不跟進去 */
+const blocksPick = async () => {
+  const o = await open(kvOf())
+  const { page } = o
+  await spy(page, 'logic-play')
+  await go(page, corner('blocks'))
+  await heard(page, 'bk.pick')
+  await armed(page)
+  await tapSel(page, '[data-blocks-pick] [data-pick="free"]')
+  await heard(page, 'bk.free.intro')
+  await wait(1800)
+  const l = await log(page)
+  const at = l.findIndex((x) => x.k === 'bk.free.intro')
+  check('積木選好自由蓋：進去的第一句沒有被切掉', at >= 0 && !cutOf(l.slice(at)).length, l.map((x) => x.k).join(' '))
+  await done(o, '積木選好自由蓋')
+}
+const leaveSay = async () => {
+  const games = { 'corner.seen': ['blocks', 'fossil', 'drive', 'fire', 'maze', 'memory'], 'drive.state': { cars: [], weather: 'sun', rounds: 3 }, 'fire.state': { place: null, rounds: 3 } }
+  await Promise.all([hops('離開畫畫選單、自由畫', PICK_HOPS), hops('離開著色本', COLOR_HOPS), hops('離開遊戲', CORNER_HOPS, games), cheerBack(), blocksPick()])
+}
 
 /** 8. 手機直式首頁：字幕折兩行也不壓到下面的東西 */
 const phone = async () => {

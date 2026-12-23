@@ -17,11 +17,12 @@ import { go } from '../../lib/nav'
 import { game as gameDef } from '../../content/games'
 import { markPlayed } from '../../lib/adaptive'
 import { logAttempt } from '../../lib/record'
-import { hushSpeech, isSpeaking, say, sfx, stopSpeech } from '../../lib/audio'
+import { hushSpeech, isSpeaking, say, sfx } from '../../lib/audio'
 import { motion, useAnimate } from 'motion/react'
 import { Sparkles } from '../../ui/Sparkles'
 import { wait, within } from '../lines'
 import { useIdle } from '../idle'
+import { useLive, useStopInside } from '../logic/kit'
 import { firstFinger } from '../NotYet'
 
 /** 手指、筆剛離開畫紙這麼久以內點到完成鍵：當成畫畫的手順便碰到，不算（準則 DRAW-6） */
@@ -82,7 +83,8 @@ export function FreeDraw({ gameId, onDone, onExit }: GameProps) {
   /** 擦的時候跟著手指的圈圈 */
   const ring = useRef<HTMLDivElement>(null)
   const t0 = useRef(performance.now())
-  const live = useRef(true)
+  const live = useLive()
+  useStopInside()
   const busy = useRef(false)
   const idle = useIdle()
   const drawing = useRef(false)
@@ -102,7 +104,6 @@ export function FreeDraw({ gameId, onDone, onExit }: GameProps) {
   const [pokes, setPokes] = useState(0)
 
   useEffect(() => {
-    live.current = true
     // 延到下一輪才說：換畫面時 App 會在子元件掛上之後才 stopSpeech()（App.tsx 的 useEffect [key]），
     // 一掛上就說的開場句會被它切掉；StrictMode 重新掛載時也不會說兩次
     const boot = window.setTimeout(async () => {
@@ -110,15 +111,13 @@ export function FreeDraw({ gameId, onDone, onExit }: GameProps) {
       await say(def.intro)
       // 發呆時說今天的一句（T-127）：「什麼都可以畫」對三歲等於沒有起點
       const idea = world ? ideaKey(world.id) : def.intro
-      if (live.current) idle.start({ repeat: () => void say(idea), hint: () => void showAgain() })
+      if (live.current) idle.start({ repeat: () => live.current && void say(idea), hint: () => void showAgain() })
     }, 0)
     if (world) void preloadEmoji(world.stamps)
     void pickVariety(BRUSH_VARIETY, pool).then((b) => live.current && setBrush(b))
     return () => {
-      live.current = false
       clearTimeout(boot)
       idle.stop()
-      stopSpeech()
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [def])
@@ -155,7 +154,7 @@ export function FreeDraw({ gameId, onDone, onExit }: GameProps) {
     const strokes = ink.current?.strokes() ?? []
     if (busy.current) return
     // 只有擦過（沒有畫）也是空白的畫紙
-    if (!strokes.some((s) => !isEraser(s))) return void say(def.intro)
+    if (!strokes.some((s) => !isEraser(s))) return void (live.current && say(def.intro))
     busy.current = true
     idle.stop()
     hideHand()
@@ -198,6 +197,8 @@ export function FreeDraw({ gameId, onDone, onExit }: GameProps) {
         backdrop: backdrop.current ? 1 : 0,
       },
     })
+    // 存的時候已經離開：不在下一個畫面說 I love it!（T-208）
+    if (!live.current) return
     // 作品和星星：停 SHOW_MS（點畫紙不會提早結束，T-110）
     const showAt = performance.now()
     setShow(true)

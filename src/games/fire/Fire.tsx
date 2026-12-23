@@ -9,11 +9,11 @@ import { useIdle } from '../idle'
 import { wait, within } from '../lines'
 import { DoneChoices } from '../draw/DoneChoices'
 import { useTaps } from '../../ui/tap'
-import { say, sfx, stopSpeech } from '../../lib/audio'
+import { say, sfx } from '../../lib/audio'
 import { logExplore } from '../../lib/explore'
 import { go } from '../../lib/nav'
 import { bedtimeIfDue } from '../../lib/session'
-import { useLive } from '../logic/kit'
+import { useLive, useStopInside } from '../logic/kit'
 import { BH, BW, Board, PalAt, boardPoint, useGamePal, type Pt } from '../kit/Board'
 import { gameSfx } from '../kit/sound'
 import { FirePickArt, Ladder, PlaceArt, SmokeArt, Station, Truck } from './art'
@@ -50,6 +50,7 @@ function FireView({ onAgain }: { onAgain: () => void }) {
   const pal = useGamePal()
   const live = useLive()
   const idle = useIdle()
+  useStopInside()
   const still = !!useReducedMotion()
   const tap = useTaps()
   const board = useRef<HTMLDivElement>(null)
@@ -92,7 +93,6 @@ function FireView({ onAgain }: { onAgain: () => void }) {
     return () => {
       on = false
       idle.stop()
-      stopSpeech()
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])

@@ -5,9 +5,9 @@ import { motion } from 'motion/react'
 import { Shell } from '../Shell'
 import { CATS, PICTURES, type Picture } from './pictures'
 import { go } from '../../lib/nav'
-import { say, sfx, stopSpeech } from '../../lib/audio'
+import { say, sfx } from '../../lib/audio'
 import { useTaps } from '../../ui/tap'
-import { useLive } from '../logic/kit'
+import { useLive, useStopInside } from '../logic/kit'
 import './coloring.css'
 
 // 畫畫的入口（T-138，家長 2026-11-11：「畫圖的部分我希望有著色本，這樣比較好玩」）：
@@ -19,12 +19,10 @@ const PAPER = '#FBF8F2'
 
 /** 進來說一句：延到下一輪才說（換畫面時 App 會在子元件掛上之後才 stopSpeech，一掛上就說的會被切掉） */
 function useHello(line: string) {
+  useStopInside()
   useEffect(() => {
     const t = window.setTimeout(() => void say(line), 0)
-    return () => {
-      clearTimeout(t)
-      stopSpeech()
-    }
+    return () => clearTimeout(t)
   }, [line])
 }
 
@@ -104,6 +102,7 @@ export function DrawPick() {
   const tap = useTaps()
   const once = useGoOnce()
   const live = useLive()
+  useStopInside()
   /** 還沒玩過著色本：一進來就推薦（只在進來那一刻看一次，玩到一半不會變） */
   const [hint] = useState(() => plays('d-color') === 0)
   /** 手：一進來就在著色本上輕輕點（beckon）；豆豆說到著色本時點一下（said）；說完收起來（gone） */
@@ -123,7 +122,6 @@ export function DrawPick() {
     return () => {
       alive = false
       clearTimeout(t)
-      stopSpeech()
     }
   }, [hint])
   // 說到著色本、手點一下以後就收起來（亮圈留著）
