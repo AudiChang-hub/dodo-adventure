@@ -1,5 +1,5 @@
 // T-207 大改版驗收後的小問題：每一項的實機重現檢查。node scripts/check-polish.mjs [輸出資料夾]
-// ONLY=memory,choices,tabs,midnight,late,hold,first,phone,close,maze,mazeEnd,eggReset,lostFriend,leaveSay,leaveLessons,stepGap,stepEdge,stepSweep,closePlay,leaveIdle,phoneEn,backTwice,partBoot 只跑幾段（leaveLessons 是 leaveSay 裡離開三堂課的那一半，stepEdge、stepSweep 是 stepGap 裡下一步剛掛上來的那一刻、淡出結束前後的時間點）
+// ONLY=memory,choices,tabs,midnight,late,hold,first,phone,close,maze,mazeEnd,eggReset,lostFriend,leaveSay,leaveLessons,stepGap,stepEdge,stepSweep,closePlay,leaveIdle,phoneEn,backTwice,partBoot,holdBack 只跑幾段（leaveLessons 是 leaveSay 裡離開三堂課的那一半，stepEdge、stepSweep 是 stepGap 裡下一步剛掛上來的那一刻、淡出結束前後的時間點）
 // 照時間點離開、點擊的都在頁面裡計時（不受 Playwright 來回快慢影響）。
 import fs from 'node:fs'
 import path from 'node:path'
@@ -1596,8 +1596,119 @@ const bootTab = async (list) => {
 /** 時機卡在頁面裡，分三頁一起跑 */
 const partBoot = () => Promise.all([0, 1, 2].map((k) => bootTab(BOOTS.filter((_, i) => i % 3 === k))))
 
+/**
+ * T-211：認識新朋友換段（英文段 → 數字段 → 蓋印章）時，手指按在返回鍵上、放開以前那一塊剛好被換掉：按一次就要回首頁。
+ * 手指是真的觸控（CDP）：換段開始淡出就按下去，等舊的返回鍵真的被拆掉之後才放開。
+ */
+const holdBack = async () => {
+  const touch = (cdp) => (type, ...pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y, id = 1]) => ({ x, y, id })) })
+  /** 走到 seg 快做完；回傳按住返回鍵、等它被拆掉的函式 */
+  const ready = async (seg) => {
+    const today = { date: D, art: 'automobile', seed: 77, L: 'C', word: 'car', id: BABY, seg }
+    const o = await open(kvOf({ 'friend.today': today, ...(seg === 'en' ? enAt('write', 'C') : maAt('write')) }))
+    const { page } = o
+    await wait(2000)
+    await spy(page, 'friend')
+    await go(page, { name: 'friend' })
+    if (seg === 'en') {
+      await page.waitForSelector('.fm[data-seg="en"] .en-lesson[data-phase="write"]', { timeout: 30_000 })
+      await wait(1500)
+      await finishStep(page)
+      await page.waitForSelector('.en-lesson[data-phase="party"]', { timeout: 10_000 })
+      await wait(900)
+    } else {
+      await page.waitForSelector('.fm [data-lesson-part="open"]', { timeout: 30_000 })
+      await wait(1500)
+    }
+    const at = await center(page, '.back-btn')
+    const send = touch(await o.ctx.newCDPSession(page))
+    // 換段開始後 ms 毫秒按下去（按住），記下按在哪一顆上
+    const press = async (ms = 0) => {
+      await page.evaluate(() => {
+        window.__old = document.querySelector('.back-btn')
+        window.__old.addEventListener('touchstart', () => (window.__pressed = true))
+      })
+      if (seg === 'en') await finishStep(page)
+      else
+        await page.evaluate(() => {
+          const el = document.querySelector('[data-lesson-part]')
+          let f = el[Object.keys(el).find((k) => k.startsWith('__reactFiber$'))]
+          // 數字段最外層的 onDone（課裡面各段沒有）
+          let hit = null
+          for (; f; f = f.return) if (typeof f.memoizedProps?.onDone === 'function') hit ??= f.memoizedProps.onDone
+          hit()
+        })
+      const next = seg === 'en' ? 'math' : 'stamp'
+      await page.waitForFunction((s) => document.querySelector('.fm')?.dataset.seg === s, next, { polling: 5, timeout: 20_000 })
+      if (ms) await wait(ms)
+      await send('touchStart', at)
+    }
+    const swapped = async () => {
+      await page.waitForFunction(() => !window.__old.isConnected, null, { polling: 5, timeout: 10_000 })
+      check(`${tag(seg)}：真的按在被換掉的那一顆返回鍵上`, await page.evaluate(() => window.__pressed === true))
+    }
+    return { o, page, at, send, press, swapped }
+  }
+  const tag = (seg) => (seg === 'en' ? '英文段換數字段' : '數字段換蓋印章')
+  const stay = async (page) => {
+    await wait(2000)
+    return (await route(page)).name
+  }
+
+  const once = async (seg, ms, held) => {
+    const { o, page, send, press, swapped } = await ready(seg)
+    await press(ms)
+    await swapped()
+    if (held) await wait(held)
+    const n = await page.evaluate(() => (window.__log = []).length)
+    await send('touchEnd')
+    const at = await stay(page)
+    check(`${tag(seg)}，按住返回${ms ? `（換段後 ${ms} 毫秒按下）` : ''}、換掉之後才放開：回首頁`, at === 'home', `停在 ${at}`)
+    const l = (await log(page)).slice(n)
+    check(`${tag(seg)}，按住返回、換掉之後才放開：首頁沒有課的聲音`, !l.some((x) => x.left && isLine(x) && !/^(fd\.|pal\.(?!help))/.test(x.k)), l.map((x) => x.k).join())
+    await done(o, `${tag(seg)}按住返回 ${ms}`)
+  }
+
+  // 按住的時候已經到別的畫面了：放開不能再多跳一層
+  const moved = async () => {
+    const { o, page, send, press, swapped } = await ready('en')
+    await press()
+    await swapped()
+    await page.evaluate(() => window.__to({ name: 'draw' }))
+    await gone(page, 'draw')
+    await wait(1300)
+    await send('touchEnd')
+    const at = await stay(page)
+    check('按住返回的時候已經換到別的畫面：放開不多跳一層', at === 'draw', `停在 ${at}`)
+    await done(o, '按住返回時換畫面')
+  }
+  // 滑走了、整隻手壓下去：照舊不算
+  const slid = async () => {
+    const { o, page, at: [x, y], send, press, swapped } = await ready('en')
+    await press()
+    await swapped()
+    await send('touchMove', [x + 90, y + 60])
+    await send('touchEnd')
+    check('換段時按住返回、滑走才放開：照舊不算', (await stay(page)) === 'friend')
+    await done(o, '按住返回滑走')
+  }
+  const palm = async () => {
+    const { o, page, at: [x, y], send, press, swapped } = await ready('en')
+    await press()
+    await swapped()
+    await send('touchStart', [x, y], [600, 500, 2], [700, 500, 3])
+    await send('touchEnd')
+    check('換段時整隻手壓在返回鍵上：照舊不算', (await stay(page)) === 'friend')
+    await done(o, '換段時整隻手壓著')
+  }
+  // 按下去要趕在 0.3 秒的淡出裡：一次最多兩頁
+  await Promise.all([once('en', 0, 0), once('en', 200, 80)])
+  await Promise.all([once('math', 0, 0), moved()])
+  await Promise.all([slid(), palm()])
+}
+
 const only = process.env.ONLY?.split(',')
-const parts = { memory, choices, tabs, midnight, late, hold, first, phone, close, maze, mazeEnd, eggReset, lostFriend, leaveSay, stepGap, closePlay, leaveIdle, phoneEn, backTwice, partBoot }
+const parts = { memory, choices, tabs, midnight, late, hold, first, phone, close, maze, mazeEnd, eggReset, lostFriend, leaveSay, stepGap, closePlay, leaveIdle, phoneEn, backTwice, partBoot, holdBack }
 const run = (k) => (!only || only.includes(k)) && parts[k]().catch((e) => check(`${k} 跑完`, false, String(e).slice(0, 300)))
 // 跟時間點無關的同時跑；照時間點離開、按住、聽第一句的一個一個跑（電腦忙的時候不準）
 const together = ['memory', 'tabs', 'midnight', 'phone', 'close', 'closePlay', 'maze', 'eggReset', 'lostFriend', 'leaveIdle', 'phoneEn', 'backTwice', 'partBoot']
