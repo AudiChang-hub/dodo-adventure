@@ -1,4 +1,4 @@
-// 首頁三個入口（T-210）的實機檢查和截圖：node scripts/check-free-lessons.mjs [輸出資料夾]；ONLY=home,rounds,friend,old,phone,oldTab,fresh 只跑一段
+// 首頁三個入口（T-210）的實機檢查和截圖：node scripts/check-free-lessons.mjs [輸出資料夾]；ONLY=home,rounds,friend,old,phone,oldTab,fresh,twoFingers 只跑一段
 // 用 Playwright 的觸控從首頁點進去，看畫面上的字母、數字、課文是不是真的換了；存檔（IndexedDB）裡每天的課有沒有被動到。
 import fs from 'node:fs'
 import path from 'node:path'
@@ -314,7 +314,32 @@ async function fresh() {
   await done(o, '上過數學的孩子')
 }
 
-const parts = { home: homePart, rounds, friend, old, phone, oldTab, fresh }
+/** T-211：兩根手指同時按兩個入口：只進一堂、只記一堂 */
+async function twoFingers() {
+  const o = await open(TAB, {})
+  const { page } = o
+  const cdp = await o.ctx.newCDPSession(page)
+  const send = (type, ...pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts })
+  for (const [a, b, how] of [['english', 'math', '一起放開'], ['chinese', 'english', '一起放開'], ['math', 'chinese', '先後放開']]) {
+    await page.waitForSelector('.fh-class-door')
+    await armed(page)
+    await wait(600)
+    const n = (await logOf(page)).length
+    const [p, q] = await Promise.all([a, b].map(async (s, id) => ((r) => ({ x: r.x + r.width / 2, y: r.y + r.height / 2, id }))(await page.locator(`[data-class=${s}]`).boundingBox())))
+    await send('touchStart', p)
+    await send('touchStart', p, q)
+    if (how === '先後放開') await send('touchEnd', q)
+    await send('touchEnd')
+    await wait(3000)
+    const runs = (await logOf(page)).slice(n)
+    const r = await route(page)
+    check(`兩指同時按 ${a}、${b}（${how}）：只記一堂，就是畫面上那一堂`, runs.length === 1 && r.name === 'lesson' && r.subject === runs[0].subject, `記了 ${runs.map((x) => x.subject).join('、')}，畫面是 ${r.subject ?? r.name}`)
+    await home(page)
+  }
+  await done(o, '兩指同時按')
+}
+
+const parts = { home: homePart, rounds, friend, old, phone, oldTab, fresh, twoFingers }
 const only = process.env.ONLY?.split(',')
 await Promise.all(
   Object.entries(parts)

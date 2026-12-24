@@ -1,5 +1,5 @@
 import { DinoArt, DINO_BOX } from '../../art/Dino'
-import { go } from '../../lib/nav'
+import { currentRoute, go } from '../../lib/nav'
 import { sfx } from '../../lib/audio'
 import type { useTaps } from '../../ui/tap'
 import type { Subject } from '../../lessons/types'
@@ -40,6 +40,8 @@ export function ClassDoors({ tap }: { tap: ReturnType<typeof useTaps> }) {
             data-class={subject}
             aria-label={name}
             {...tap(`class-${subject}`, () => {
+              // 兩根手指同時按兩個入口（T-211）：第一下已經離開首頁了，第二下不算，不然兩堂都算用掉
+              if (currentRoute().name !== 'home') return
               sfx.pop()
               go({ name: 'lesson', subject, free: Date.now() })
             })}
