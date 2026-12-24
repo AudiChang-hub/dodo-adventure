@@ -1,5 +1,5 @@
 // T-207 大改版驗收後的小問題：每一項的實機重現檢查。node scripts/check-polish.mjs [輸出資料夾]
-// ONLY=memory,choices,tabs,midnight,late,hold,first,phone,close,maze,mazeEnd,eggReset,lostFriend,leaveSay,leaveLessons,stepGap,stepEdge,stepSweep,closePlay,leaveIdle 只跑幾段（leaveLessons 是 leaveSay 裡離開三堂課的那一半，stepEdge、stepSweep 是 stepGap 裡下一步剛掛上來的那一刻、淡出結束前後的時間點）
+// ONLY=memory,choices,tabs,midnight,late,hold,first,phone,close,maze,mazeEnd,eggReset,lostFriend,leaveSay,leaveLessons,stepGap,stepEdge,stepSweep,closePlay,leaveIdle,phoneEn 只跑幾段（leaveLessons 是 leaveSay 裡離開三堂課的那一半，stepEdge、stepSweep 是 stepGap 裡下一步剛掛上來的那一刻、淡出結束前後的時間點）
 // 照時間點離開、點擊的都在頁面裡計時（不受 Playwright 來回快慢影響）。
 import fs from 'node:fs'
 import path from 'node:path'
@@ -1422,11 +1422,57 @@ const blocksBoot = async ({ page, enter }) => {
 }
 const leaveIdle = () => Promise.all([blocksTab('積木離開後', blocksIdle), blocksTab('推倒塔離開後', toppleIdle), blocksTab('積木還沒開口就離開', blocksBoot)])
 
+/** T-211：手機直式的英文課，字幕不壓到左上角的房子；平板橫向照舊在正中間 */
+const phoneEn = async () => {
+  const one = async ([vp, name]) => {
+    const o = await open(kvOf(enAt(null)), vp)
+    const { page } = o
+    await go(page, { name: 'lesson', subject: 'english' })
+    await page.waitForSelector('.en-lesson[data-letter] .en-pane > *', { timeout: 30_000 })
+    await wait(1500)
+    // 英文課會說的：最長的 6 句、最短的 2 句
+    const keys = await page.evaluate(async () => {
+      const m = await import('/dodo-adventure/src/content/lines.ts')
+      const len = (k) => m.plainText(m.line(k)).length
+      const all = m.allLines().map((x) => (Array.isArray(x) ? x[0] : x.key)).filter((k) => /^(en|ph|hi\.dodo|teach\..*dodo|pal\.help)/.test(k)).sort((a, b) => len(b) - len(a))
+      return [...all.slice(0, 6), ...all.slice(-2)]
+    })
+    const bad = []
+    const mid = []
+    let max = 0
+    for (const k of keys) {
+      const pill = '.sub-pill:not([data-gone])'
+      const was = await page.evaluate((pill) => document.querySelector(pill)?.dataset.line ?? '', pill)
+      await page.evaluate((k) => void import('/dodo-adventure/src/lib/audio.ts').then((m) => m.say(k)), k)
+      // 等這一句的字幕換上來再量：剛開機、音檔還沒載好時會超過 0.7 秒
+      await page.waitForFunction(([pill, was]) => [...document.querySelectorAll(pill)].some((e) => e.dataset.line !== was), [pill, was], { timeout: 10_000 }).catch(() => {})
+      await wait(700)
+      const r = await page.evaluate(() => {
+        const p = [...document.querySelectorAll('.sub-pill:not([data-gone])')].at(-1)?.getBoundingClientRect()
+        const b = document.querySelector('.en-back .back-btn').getBoundingClientRect()
+        if (!p) return null
+        return { hit: !(b.right <= p.left || p.right <= b.left || b.bottom <= p.top || p.bottom <= b.top), out: p.left < 0 || p.right > innerWidth, x: (p.left + p.right) / 2, top: p.top, bottom: Math.round(p.bottom), box: [p.left, p.top, p.right, p.bottom].map(Math.round).join() }
+      })
+      if (!r) bad.push(`${k}：沒有字幕`)
+      else {
+        if (r.bottom > max) (max = r.bottom, await shot(page, `T211-英文課字幕-${vp.width}`))
+        if (r.hit) bad.push(`${k} 壓到房子（${r.box}）`)
+        if (r.out) bad.push(`${k} 超出畫面（${r.box}）`)
+        mid.push(Math.abs(r.x - vp.width / 2) <= 1 && Math.abs(r.top - 22) <= 1)
+      }
+    }
+    check(`${name}：英文課的字幕不壓到房子、不超出畫面`, !bad.length, bad.join('；') || `${keys.length} 句，最低到 ${max}px`)
+    if (vp === TAB) check('平板橫向：英文課的字幕還是在正中間、離上面 22px', mid.length === keys.length && mid.every(Boolean))
+    await done(o, `英文課字幕 ${name}`)
+  }
+  await Promise.all([[PHONE, '手機直式 390'], [{ width: 360, height: 760 }, '手機直式 360'], [TAB, '平板橫向']].map(one))
+}
+
 const only = process.env.ONLY?.split(',')
-const parts = { memory, choices, tabs, midnight, late, hold, first, phone, close, maze, mazeEnd, eggReset, lostFriend, leaveSay, stepGap, closePlay, leaveIdle }
+const parts = { memory, choices, tabs, midnight, late, hold, first, phone, close, maze, mazeEnd, eggReset, lostFriend, leaveSay, stepGap, closePlay, leaveIdle, phoneEn }
 const run = (k) => (!only || only.includes(k)) && parts[k]().catch((e) => check(`${k} 跑完`, false, String(e).slice(0, 300)))
 // 跟時間點無關的同時跑；照時間點離開、按住、聽第一句的一個一個跑（電腦忙的時候不準）
-const together = ['memory', 'tabs', 'midnight', 'phone', 'close', 'closePlay', 'maze', 'eggReset', 'lostFriend', 'leaveIdle']
+const together = ['memory', 'tabs', 'midnight', 'phone', 'close', 'closePlay', 'maze', 'eggReset', 'lostFriend', 'leaveIdle', 'phoneEn']
 // 一次最多 3 段，一段跑完補下一段：9 段一起載入頁面，電腦忙的時候會超過 30 秒
 const queue = [...together]
 const worker = async () => {
