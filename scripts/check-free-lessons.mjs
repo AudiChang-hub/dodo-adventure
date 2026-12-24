@@ -1,4 +1,4 @@
-// 首頁三個入口（T-210）的實機檢查和截圖：node scripts/check-free-lessons.mjs [輸出資料夾]；ONLY=home,rounds,friend,old,phone 只跑一段
+// 首頁三個入口（T-210）的實機檢查和截圖：node scripts/check-free-lessons.mjs [輸出資料夾]；ONLY=home,rounds,friend,old,phone,oldTab 只跑一段
 // 用 Playwright 的觸控從首頁點進去，看畫面上的字母、數字、課文是不是真的換了；存檔（IndexedDB）裡每天的課有沒有被動到。
 import fs from 'node:fs'
 import path from 'node:path'
@@ -224,7 +224,69 @@ async function phone() {
   await done(o, '手機')
 }
 
-const parts = { home: homePart, rounds, friend, old, phone }
+/** T-211：重置學習進度以前就開著的舊分頁，不能把入口的紀錄寫回來 */
+async function oldTab() {
+  const KEYS = ['lesson.free', 'lesson.free.log', 'zhLesson:done', 'zhLesson:times']
+  const left = async (page) => {
+    const v = await Promise.all(KEYS.map((k) => getKv(page, k)))
+    return KEYS.filter((_, i) => v[i] !== null).join(' ')
+  }
+  const wipe = (page) => page.evaluate(() => import('/dodo-adventure/src/lib/reset.ts').then((m) => m.wipeLocal({ keepDrawings: true })))
+  const o = await open(TAB, { 'zhLesson:done': [1, 2, 3], 'zhLesson:times': { 1: 1, 2: 1, 3: 1 } })
+  const A = o.page
+  const B = await o.ctx.newPage()
+  B.on('pageerror', (e) => o.errors.push(String(e)))
+  await B.goto(URL)
+  for (const [subject, name] of [['english', '英文'], ['math', '數字'], ['chinese', '中文']]) {
+    await B.bringToFront()
+    await B.waitForSelector('.fh-class-door')
+    await armed(B)
+    await wait(600)
+    await wipe(A)
+    let loads = 0
+    B.once('load', () => loads++)
+    await tapSel(B, `[data-class=${subject}]`)
+    await wait(3000)
+    check(`重置後舊分頁點${name}入口：沒有寫回任何紀錄`, !(await left(A)), await left(A))
+    await B.waitForSelector('.fh-class-door', { timeout: 20_000 })
+    check(`重置後舊分頁點${name}入口：自己換成新的、停在首頁`, loads === 1 && (await route(B)).name === 'home', `載入 ${loads} 次`)
+  }
+  // 中文上到一半才重置：念完一篇時課裡叫的 saveDone、上完時叫的 finish
+  await B.evaluate(async () => {
+    const { openFree } = await import('/dodo-adventure/src/lessons/free/store.ts')
+    window.__open = await openFree({ name: 'lesson', subject: 'chinese', free: 7 }, 'chinese', true)
+  })
+  check('中文先開好了', (await getKv(A, 'lesson.free.log'))?.length === 1)
+  await wipe(A)
+  await B.evaluate(() => void window.__open.mode.chinese.saveDone().then(() => window.__open.finish()))
+  await wait(2500)
+  check('中文上到一半被重置，上完：沒有寫回「上過」', !(await left(A)), await left(A))
+  // 正在打開的那一瞬間重置：先後差 0、15 毫秒都一樣
+  const bad = []
+  for (const [subject, ms] of ['english', 'math', 'chinese'].flatMap((s) => [0, 15].map((ms) => [s, ms]))) {
+    await B.waitForSelector('.fh-class-door', { timeout: 20_000 })
+    await wait(700)
+    await B.evaluate(
+      async ([subject, ms]) => {
+        const [{ openFree }, { wipeLocal }] = await Promise.all(['lessons/free/store', 'lib/reset'].map((f) => import(`/dodo-adventure/src/${f}.ts`)))
+        void openFree({ name: 'lesson', subject, free: 8 }, subject, true)
+          .then((x) => x.mode.chinese?.saveDone())
+          .catch(() => {})
+        setTimeout(() => void wipeLocal({ keepDrawings: true }), ms)
+      },
+      [subject, ms],
+    )
+    await wait(1200)
+    const l = await left(A)
+    if (l) bad.push(`${subject} ${ms}ms：${l}`)
+    await wipe(A)
+    await B.reload()
+  }
+  check('正在打開入口的那一瞬間重置：也不會寫回去', !bad.length, bad.join('；'))
+  await done(o, '重置後的舊分頁')
+}
+
+const parts = { home: homePart, rounds, friend, old, phone, oldTab }
 const only = process.env.ONLY?.split(',')
 await Promise.all(
   Object.entries(parts)
