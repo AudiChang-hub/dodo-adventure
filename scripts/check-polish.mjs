@@ -1,5 +1,5 @@
 // T-207 大改版驗收後的小問題：每一項的實機重現檢查。node scripts/check-polish.mjs [輸出資料夾]
-// ONLY=memory,choices,tabs,midnight,late,hold,first,phone,close,maze,mazeEnd,eggReset,lostFriend,leaveSay,leaveLessons,stepGap,stepEdge,stepSweep,closePlay,leaveIdle,phoneEn 只跑幾段（leaveLessons 是 leaveSay 裡離開三堂課的那一半，stepEdge、stepSweep 是 stepGap 裡下一步剛掛上來的那一刻、淡出結束前後的時間點）
+// ONLY=memory,choices,tabs,midnight,late,hold,first,phone,close,maze,mazeEnd,eggReset,lostFriend,leaveSay,leaveLessons,stepGap,stepEdge,stepSweep,closePlay,leaveIdle,phoneEn,backTwice 只跑幾段（leaveLessons 是 leaveSay 裡離開三堂課的那一半，stepEdge、stepSweep 是 stepGap 裡下一步剛掛上來的那一刻、淡出結束前後的時間點）
 // 照時間點離開、點擊的都在頁面裡計時（不受 Playwright 來回快慢影響）。
 import fs from 'node:fs'
 import path from 'node:path'
@@ -1468,11 +1468,91 @@ const phoneEn = async () => {
   await Promise.all([[PHONE, '手機直式 390'], [{ width: 360, height: 760 }, '手機直式 360'], [TAB, '平板橫向']].map(one))
 }
 
+/** T-211：同一個畫面 go 兩次（連點、重試）之後，返回照樣有反應 */
+const backTwice = async () => {
+  const o = await open(kvOf())
+  const { page } = o
+  await wait(1500)
+  const to = (r, back) => page.evaluate(([r, back]) => window.__to(r, back), [r, back])
+  await spy(page, '')
+  // 先把 nav 留在頁面上再直接叫：在 evaluate 裡等 import() 的 Promise 偶爾會被瀏覽器回收，Playwright 會誤報成換頁
+  await page.evaluate(() => void import('/dodo-adventure/src/lib/nav.ts').then((m) => (window.__nav = m)))
+  await page.waitForFunction(() => !!window.__nav)
+  const back = () => page.evaluate(() => void window.__nav.back())
+  const at = () => page.evaluate(() => window.__nav.currentRoute().name)
+  const BED = { name: 'bedtime' }
+  const goesHome = async (what) => {
+    await wait(1500)
+    const now = await at()
+    check(`${what}：回首頁`, now === 'home', `停在 ${now}`)
+    if (now !== 'home') await to(HOME, true)
+    await wait(1500)
+  }
+  await to(BED)
+  await wait(1500)
+  await to(BED)
+  await wait(300)
+  await tapSel(page, '.bed-home .back-btn')
+  await goesHome('睡覺畫面 go 兩次，按左上角的房子')
+  await to(BED)
+  await to(BED)
+  await wait(1500)
+  await back()
+  await goesHome('睡覺畫面連著 go 兩次，Android 返回')
+  await to(BED)
+  await wait(1500)
+  await to(HOME, true)
+  await wait(100)
+  await to(BED)
+  await wait(1500)
+  await back()
+  await goesHome('睡覺畫面還在淡出就又進去，Android 返回')
+
+  await to(corner('blocks'))
+  await page.waitForSelector('[data-blocks-pick] [data-pick="copy"]', { timeout: 20_000 })
+  await armed(page)
+  await wait(300)
+  await tapSel(page, '[data-blocks-pick] [data-pick="copy"]')
+  await page.waitForSelector('[data-logic-game="blocks"]', { timeout: 15_000 })
+  await to(corner('blocks'))
+  await wait(1500)
+  await back()
+  await wait(1200)
+  check('積木 go 兩次，Android 返回：先回選照圖蓋還是自由蓋，不多跳一層', (await at()) === 'logic-play' && (await page.locator('[data-blocks-pick]').count()) === 1, await at())
+  await to(HOME, true)
+  await wait(1500)
+
+  // 睡覺畫面剛 render 完、effect 還沒跑就回首頁：它的返回不能記在首頁上
+  const r = await page.evaluate(async () => {
+    const nav = window.__nav
+    const P = Node.prototype
+    const old = { appendChild: P.appendChild, insertBefore: P.insertBefore }
+    let hit = false
+    for (const m of Object.keys(old))
+      P[m] = function (n, ...x) {
+        const out = old[m].call(this, n, ...x)
+        if (!hit && n instanceof Element && this.isConnected && n.querySelector('.bed-home')) {
+          hit = true
+          Object.assign(P, old)
+          nav.go({ name: 'home' })
+        }
+        return out
+      }
+    nav.go({ name: 'bedtime' })
+    await new Promise((r) => setTimeout(r, 100))
+    Object.assign(P, old)
+    return { hit, at: nav.currentRoute().name, took: nav.back() }
+  })
+  check('睡覺畫面剛掛上來就回首頁：真的撞在一起', r.hit && r.at === 'home', JSON.stringify(r))
+  check('睡覺畫面剛掛上來就回首頁：首頁的返回不會被它接走', r.took === false, JSON.stringify(r))
+  await done(o, '同一個畫面 go 兩次')
+}
+
 const only = process.env.ONLY?.split(',')
-const parts = { memory, choices, tabs, midnight, late, hold, first, phone, close, maze, mazeEnd, eggReset, lostFriend, leaveSay, stepGap, closePlay, leaveIdle, phoneEn }
+const parts = { memory, choices, tabs, midnight, late, hold, first, phone, close, maze, mazeEnd, eggReset, lostFriend, leaveSay, stepGap, closePlay, leaveIdle, phoneEn, backTwice }
 const run = (k) => (!only || only.includes(k)) && parts[k]().catch((e) => check(`${k} 跑完`, false, String(e).slice(0, 300)))
 // 跟時間點無關的同時跑；照時間點離開、按住、聽第一句的一個一個跑（電腦忙的時候不準）
-const together = ['memory', 'tabs', 'midnight', 'phone', 'close', 'closePlay', 'maze', 'eggReset', 'lostFriend', 'leaveIdle', 'phoneEn']
+const together = ['memory', 'tabs', 'midnight', 'phone', 'close', 'closePlay', 'maze', 'eggReset', 'lostFriend', 'leaveIdle', 'phoneEn', 'backTwice']
 // 一次最多 3 段，一段跑完補下一段：9 段一起載入頁面，電腦忙的時候會超過 30 秒
 const queue = [...together]
 const worker = async () => {

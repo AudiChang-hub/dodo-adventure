@@ -71,9 +71,16 @@ ctx = await chromium.launchPersistentContext(path.join(tmp, 'profile'), {
 })
 const sw = ctx.serviceWorkers()[0] ?? (await ctx.waitForEvent('serviceworker'))
 
-/** 不帶使用者操作地在頁面裡算一個運算式（見最上面的注意） */
+/**
+ * 不帶使用者操作地在頁面裡算一個運算式（見最上面的注意）。
+ * 結果的 Promise 記在頁面上，重試時拿同一個，不再執行一次（T-211）：以前重試會把 go() 做兩次。
+ * 整頁重新載入過的，頁面上什麼都沒了（路由也回到首頁），才會在新的頁面從頭執行。
+ */
 const cdps = new WeakMap()
-async function ev(page, expression) {
+let evN = 0
+async function ev(page, code) {
+  const id = ++evN
+  const expression = `((m) => (m.has(${id}) || m.set(${id}, (async () => (${code}))()), m.get(${id})))((window.__ev ??= new Map()))`
   for (let i = 0; ; i++) {
     try {
       const r = await cdps.get(page).send('Runtime.evaluate', { expression, userGesture: false, awaitPromise: true, returnByValue: true })
