@@ -14,7 +14,7 @@ import type { FreeMode, Subject } from '../types'
 import { ORDER } from '../english/data'
 import { loadProgress } from '../english/plan'
 import { mathSaved } from '../math/plan'
-import { FREE_KEY, FREE_LOG_KEY, freeMathLesson, nextInRound, nextText, numberPool, otherWorlds, varyEach, type Round, type Vary, type ZhRound } from './rules'
+import { FREE_KEY, FREE_LOG_KEY, freeMathLesson, nextInRound, nextText, openNumbers, otherWorlds, varyEach, type Round, type Vary, type ZhRound } from './rules'
 
 const LOG_KEEP = 300
 
@@ -99,7 +99,7 @@ async function choose(subject: Subject): Promise<{ what: string; mode: FreeMode 
     const m = await mathSaved()
     const { n, top, firm } = await change((s) => {
       const firm = !!s.firm || m.firm
-      const r = nextInRound(numberPool(firm), s.math, m.today ?? undefined)
+      const r = nextInRound(openNumbers(firm, m.taught, s.top ?? 0), s.math, m.today ?? undefined)
       const top = Math.max(r.pick, s.top ?? 0)
       return { out: { n: r.pick, top, firm }, next: { ...s, math: r.round, top, ...(firm ? { firm: true as const } : {}) } }
     })

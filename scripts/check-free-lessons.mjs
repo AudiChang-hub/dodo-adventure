@@ -1,4 +1,4 @@
-// 首頁三個入口（T-210）的實機檢查和截圖：node scripts/check-free-lessons.mjs [輸出資料夾]；ONLY=home,rounds,friend,old,phone,oldTab 只跑一段
+// 首頁三個入口（T-210）的實機檢查和截圖：node scripts/check-free-lessons.mjs [輸出資料夾]；ONLY=home,rounds,friend,old,phone,oldTab,fresh 只跑一段
 // 用 Playwright 的觸控從首頁點進去，看畫面上的字母、數字、課文是不是真的換了；存檔（IndexedDB）裡每天的課有沒有被動到。
 import fs from 'node:fs'
 import path from 'node:path'
@@ -286,7 +286,35 @@ async function oldTab() {
   await done(o, '重置後的舊分頁')
 }
 
-const parts = { home: homePart, rounds, friend, old, phone, oldTab }
+/** T-211：從沒上過數學的孩子從入口進數字課：從 1 開始，題目只用上過的和這一堂的 */
+async function fresh() {
+  const walk = async (kv, n) => {
+    const o = await open(TAB, kv, ['lesson.log', 'lesson.free', 'lesson.free.log', ...(kv['lesson:math'] ? [] : ['lesson:math'])])
+    const xs = await o.page.evaluate(async (n) => {
+      const { openFree } = await import('/dodo-adventure/src/lessons/free/store.ts')
+      const out = []
+      for (let i = 0; i < n; i++) out.push((await openFree({ name: 'lesson', subject: 'math', free: i + 1 }, 'math', true)).mode.math.lesson)
+      return out
+    }, n)
+    await done(o, kv['lesson:math'] ? '上過數學的孩子' : '全新的孩子')
+    return xs
+  }
+  const xs = await walk({}, 6)
+  const bad = xs.filter((l, i) => Array.from({ length: l.max }, (_, k) => k + 1).some((k) => k !== l.n && !xs.slice(0, i).some((p) => p.n === k)))
+  check('全新的孩子連進數字入口：題目用的數字都上過、或是這一堂的', !bad.length, xs.map((l) => `${l.n}（到 ${l.max}）`).join(' '))
+  check('全新的孩子：前 5 次都不同、從 1 開始，第 6 次不是剛剛那個', xs[0].n === 1 && uniq(xs.slice(0, 5).map((l) => l.n)) && xs[5].n !== xs[4].n)
+  // 每天的課上過的孩子照舊：1～5 隨便挑，不是照順序。20 個孩子的第一次，不會剛好都是 1、2
+  const kids = []
+  const o = await open(TAB, { 'lesson:math': { next: 4 } }, ['lesson.log', 'lesson.free', 'lesson.free.log'])
+  for (let i = 0; i < 20; i++) {
+    await putKv(o.page, {}, ['lesson.free'])
+    kids.push(await o.page.evaluate(async (i) => (await (await import('/dodo-adventure/src/lessons/free/store.ts')).openFree({ name: 'lesson', subject: 'math', free: 100 + i }, 'math', true)).mode.math.lesson, i))
+  }
+  check('上過數學的孩子照舊：1～5 都抽得到，選項到教過的為止', kids.some((l) => l.n >= 4) && kids.every((l) => l.n >= 1 && l.n <= 5 && l.max === Math.max(l.n, 3)), kids.map((l) => l.n).join(' '))
+  await done(o, '上過數學的孩子')
+}
+
+const parts = { home: homePart, rounds, friend, old, phone, oldTab, fresh }
 const only = process.env.ONLY?.split(',')
 await Promise.all(
   Object.entries(parts)

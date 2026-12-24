@@ -40,6 +40,13 @@ export function nextInRound<T>(pool: readonly T[], r: Round<T> | undefined, avoi
 export const numberPool = (firm: boolean) => range(1, firm ? LAST : FIRM)
 
 /**
+ * 這一次可以挑哪些數字（T-211）。
+ * - 每天的課上過數學了（taught ≥ 1）：numberPool 全部，照舊。
+ * - 從沒上過數學的孩子：從 1 開始一個一個開，只到入口上過的最大數字（top）的下一個；直接跳到 4、5，選項就會考到沒教過的 2、3（不教不考）。
+ */
+export const openNumbers = (firm: boolean, taught: number, top: number) => numberPool(firm).filter((n) => taught > 0 || n <= top + 1)
+
+/**
  * 從入口上的數學課（math/plan.ts 的 Lesson）：今天的數字就是挑到的 n，從頭上，每一段都跟平常一樣。
  * taught：教過的最大數字（每天的課教到的、入口上過的）；選項只用教過的。
  */
