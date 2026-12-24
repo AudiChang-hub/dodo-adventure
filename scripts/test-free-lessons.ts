@@ -3,11 +3,12 @@
 // 驗收：同一天英文連進 27 次、數字 6 次、中文 5 次都照輪；換輪不會馬上又是剛剛那個；家長挑的篇當天第一次先上；玩法每次換；
 // 入口的課不算今天的朋友上完、不開遊戲角；從入口先上過課，今天朋友的字母不變；新的存檔重置時會清掉。
 import assert from 'node:assert/strict'
-import { FREE_KEY, FREE_LOG_KEY, freeMathLesson, nextInRound, nextText, numberPool, otherWorlds, pendingPick, reviewOf, varyEach, type ParentPick, type Round, type Vary, type ZhRound } from '../src/lessons/free/rules'
+import { FREE_KEY, FREE_LOG_KEY, freeMathLesson, nextInRound, nextText, numberPool, openNumbers, otherWorlds, pendingPick, reviewOf, varyEach, type ParentPick, type Round, type Vary, type ZhRound } from '../src/lessons/free/rules'
 import { ZH_ORDER } from '../src/lessons/chinese/free'
 import { ORDER } from '../src/lessons/english/data'
 import { chooseToday } from '../src/lessons/english/today-plan'
 import { freePlan, planFor } from '../src/lessons/english/plan'
+import { countHowMany, countRounds, giveRounds, reviewQs } from '../src/lessons/math/plan'
 import { GIVE_PLAYS } from '../src/lessons/math/plays'
 import { WORLDS } from '../src/lib/today-world'
 import { playGate } from '../src/lib/play-gate'
@@ -72,6 +73,31 @@ t('數學課：從頭上，選項只用教過的數字，不超過 10', () => {
   assert.deepEqual(freeMathLesson(2, 4), { mode: 'review', n: 2, max: 4, part: 0 })
   assert.deepEqual(freeMathLesson(5, 1), { mode: 'review', n: 5, max: 5, part: 0 })
   assert.equal(freeMathLesson(3, 99).max, 10)
+})
+t('全新的孩子連進數字入口（T-211）：從 1 開始一個一個開，題目、選項只有上過的和這一堂的；都上過才隨便輪', () => {
+  for (let s = 1; s <= 200; s++) {
+    const rnd = rng(s)
+    const seen = new Set<number>()
+    let r: Round<number> | undefined
+    let top = 0
+    const xs = Array.from({ length: 8 }, () => {
+      const x = nextInRound(openNumbers(false, 0, top), r, undefined, rnd)
+      r = x.round
+      top = Math.max(top, x.pick)
+      seen.add(x.pick)
+      const l = freeMathLesson(x.pick, top)
+      const asked = [l.n, ...countRounds(l).flatMap((c) => [c.n, ...(countHowMany(l, c.n) ?? [])]), ...giveRounds(l).map((g) => g.n), ...reviewQs(l).flatMap((q) => [q.n, ...q.options])]
+      for (const k of asked) assert.ok(seen.has(k), `第 ${seen.size} 堂（數字 ${l.n}）考到沒教過的 ${k}`)
+      return x.pick
+    })
+    assert.deepEqual(xs.slice(0, 5), [1, 2, 3, 4, 5])
+    xs.forEach((x, i) => i && assert.notEqual(x, xs[i - 1]))
+  }
+})
+t('上過數學的孩子可以挑的數字照舊：1～5 都有，熟練了到 10，不看入口上過哪些', () => {
+  for (let taught = 1; taught <= 10; taught++)
+    for (const top of [0, 3, 10])
+      for (const firm of [false, true]) assert.deepEqual(openNumbers(firm, taught, top), numberPool(firm))
 })
 
 const zhWalk = (times: number, done: number[], start: number, pick: ParentPick = null, z?: ZhRound) =>

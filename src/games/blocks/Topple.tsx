@@ -163,7 +163,8 @@ export function ToppleStage({ geo, bricks, buildMs, onEnd }: { geo: FreeGeo; bri
       void say('bk.tp.hi').then(() => {
         if (!live.current || !tapWake.current) return
         idle.start({
-          repeat: () => void say('bk.tp.hi'),
+          // 離開後舊畫面還會淡出一下，這時候才到點就不說（T-211）
+          repeat: () => live.current && void say('bk.tp.hi'),
           hint: () => setHand({ x: ((box.x + box.w * 0.5) / geo.w) * 100, y: ((box.y + box.h * 0.45) / geo.h) * 100, tap: Date.now() }),
         })
       })

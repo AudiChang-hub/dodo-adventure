@@ -126,10 +126,13 @@ function FreeView({ resting, onDone, onAgain, onTopple }: { resting: boolean; on
 
   useEffect(() => {
     const t = window.setTimeout(() => {
+      // 排好了還沒開口就離開（T-211）
+      if (!live.current) return
       void say('bk.free.intro').then(() => {
         if (!live.current || ended.current) return
         idle.start({
-          repeat: () => void say('bk.free.intro'),
+          // 離開後舊畫面還會淡出一下，這時候才到點就不說（T-211）
+          repeat: () => live.current && void say('bk.free.intro'),
           hint: () => {
             // 發呆：手在一塊積木上點一下（不說話）
             const g = geoRef.current

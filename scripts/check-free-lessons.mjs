@@ -1,4 +1,4 @@
-// 首頁三個入口（T-210）的實機檢查和截圖：node scripts/check-free-lessons.mjs [輸出資料夾]；ONLY=home,rounds,friend,old,phone 只跑一段
+// 首頁三個入口（T-210）的實機檢查和截圖：node scripts/check-free-lessons.mjs [輸出資料夾]；ONLY=home,rounds,friend,old,phone,oldTab,fresh,twoFingers 只跑一段
 // 用 Playwright 的觸控從首頁點進去，看畫面上的字母、數字、課文是不是真的換了；存檔（IndexedDB）裡每天的課有沒有被動到。
 import fs from 'node:fs'
 import path from 'node:path'
@@ -224,7 +224,122 @@ async function phone() {
   await done(o, '手機')
 }
 
-const parts = { home: homePart, rounds, friend, old, phone }
+/** T-211：重置學習進度以前就開著的舊分頁，不能把入口的紀錄寫回來 */
+async function oldTab() {
+  const KEYS = ['lesson.free', 'lesson.free.log', 'zhLesson:done', 'zhLesson:times']
+  const left = async (page) => {
+    const v = await Promise.all(KEYS.map((k) => getKv(page, k)))
+    return KEYS.filter((_, i) => v[i] !== null).join(' ')
+  }
+  const wipe = (page) => page.evaluate(() => import('/dodo-adventure/src/lib/reset.ts').then((m) => m.wipeLocal({ keepDrawings: true })))
+  const o = await open(TAB, { 'zhLesson:done': [1, 2, 3], 'zhLesson:times': { 1: 1, 2: 1, 3: 1 } })
+  const A = o.page
+  const B = await o.ctx.newPage()
+  B.on('pageerror', (e) => o.errors.push(String(e)))
+  await B.goto(URL)
+  for (const [subject, name] of [['english', '英文'], ['math', '數字'], ['chinese', '中文']]) {
+    await B.bringToFront()
+    await B.waitForSelector('.fh-class-door')
+    await armed(B)
+    await wait(600)
+    await wipe(A)
+    let loads = 0
+    B.once('load', () => loads++)
+    await tapSel(B, `[data-class=${subject}]`)
+    await wait(3000)
+    check(`重置後舊分頁點${name}入口：沒有寫回任何紀錄`, !(await left(A)), await left(A))
+    await B.waitForSelector('.fh-class-door', { timeout: 20_000 })
+    check(`重置後舊分頁點${name}入口：自己換成新的、停在首頁`, loads === 1 && (await route(B)).name === 'home', `載入 ${loads} 次`)
+  }
+  // 中文上到一半才重置：念完一篇時課裡叫的 saveDone、上完時叫的 finish
+  await B.evaluate(async () => {
+    const { openFree } = await import('/dodo-adventure/src/lessons/free/store.ts')
+    window.__open = await openFree({ name: 'lesson', subject: 'chinese', free: 7 }, 'chinese', true)
+  })
+  check('中文先開好了', (await getKv(A, 'lesson.free.log'))?.length === 1)
+  await wipe(A)
+  await B.evaluate(() => void window.__open.mode.chinese.saveDone().then(() => window.__open.finish()))
+  await wait(2500)
+  check('中文上到一半被重置，上完：沒有寫回「上過」', !(await left(A)), await left(A))
+  // 正在打開的那一瞬間重置：先後差 0、15 毫秒都一樣
+  const bad = []
+  for (const [subject, ms] of ['english', 'math', 'chinese'].flatMap((s) => [0, 15].map((ms) => [s, ms]))) {
+    await B.waitForSelector('.fh-class-door', { timeout: 20_000 })
+    await wait(700)
+    await B.evaluate(
+      async ([subject, ms]) => {
+        const [{ openFree }, { wipeLocal }] = await Promise.all(['lessons/free/store', 'lib/reset'].map((f) => import(`/dodo-adventure/src/${f}.ts`)))
+        void openFree({ name: 'lesson', subject, free: 8 }, subject, true)
+          .then((x) => x.mode.chinese?.saveDone())
+          .catch(() => {})
+        setTimeout(() => void wipeLocal({ keepDrawings: true }), ms)
+      },
+      [subject, ms],
+    )
+    await wait(1200)
+    const l = await left(A)
+    if (l) bad.push(`${subject} ${ms}ms：${l}`)
+    await wipe(A)
+    await B.reload()
+  }
+  check('正在打開入口的那一瞬間重置：也不會寫回去', !bad.length, bad.join('；'))
+  await done(o, '重置後的舊分頁')
+}
+
+/** T-211：從沒上過數學的孩子從入口進數字課：從 1 開始，題目只用上過的和這一堂的 */
+async function fresh() {
+  const walk = async (kv, n) => {
+    const o = await open(TAB, kv, ['lesson.log', 'lesson.free', 'lesson.free.log', ...(kv['lesson:math'] ? [] : ['lesson:math'])])
+    const xs = await o.page.evaluate(async (n) => {
+      const { openFree } = await import('/dodo-adventure/src/lessons/free/store.ts')
+      const out = []
+      for (let i = 0; i < n; i++) out.push((await openFree({ name: 'lesson', subject: 'math', free: i + 1 }, 'math', true)).mode.math.lesson)
+      return out
+    }, n)
+    await done(o, kv['lesson:math'] ? '上過數學的孩子' : '全新的孩子')
+    return xs
+  }
+  const xs = await walk({}, 6)
+  const bad = xs.filter((l, i) => Array.from({ length: l.max }, (_, k) => k + 1).some((k) => k !== l.n && !xs.slice(0, i).some((p) => p.n === k)))
+  check('全新的孩子連進數字入口：題目用的數字都上過、或是這一堂的', !bad.length, xs.map((l) => `${l.n}（到 ${l.max}）`).join(' '))
+  check('全新的孩子：前 5 次都不同、從 1 開始，第 6 次不是剛剛那個', xs[0].n === 1 && uniq(xs.slice(0, 5).map((l) => l.n)) && xs[5].n !== xs[4].n)
+  // 每天的課上過的孩子照舊：1～5 隨便挑，不是照順序。20 個孩子的第一次，不會剛好都是 1、2
+  const kids = []
+  const o = await open(TAB, { 'lesson:math': { next: 4 } }, ['lesson.log', 'lesson.free', 'lesson.free.log'])
+  for (let i = 0; i < 20; i++) {
+    await putKv(o.page, {}, ['lesson.free'])
+    kids.push(await o.page.evaluate(async (i) => (await (await import('/dodo-adventure/src/lessons/free/store.ts')).openFree({ name: 'lesson', subject: 'math', free: 100 + i }, 'math', true)).mode.math.lesson, i))
+  }
+  check('上過數學的孩子照舊：1～5 都抽得到，選項到教過的為止', kids.some((l) => l.n >= 4) && kids.every((l) => l.n >= 1 && l.n <= 5 && l.max === Math.max(l.n, 3)), kids.map((l) => l.n).join(' '))
+  await done(o, '上過數學的孩子')
+}
+
+/** T-211：兩根手指同時按兩個入口：只進一堂、只記一堂 */
+async function twoFingers() {
+  const o = await open(TAB, {})
+  const { page } = o
+  const cdp = await o.ctx.newCDPSession(page)
+  const send = (type, ...pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts })
+  for (const [a, b, how] of [['english', 'math', '一起放開'], ['chinese', 'english', '一起放開'], ['math', 'chinese', '先後放開']]) {
+    await page.waitForSelector('.fh-class-door')
+    await armed(page)
+    await wait(600)
+    const n = (await logOf(page)).length
+    const [p, q] = await Promise.all([a, b].map(async (s, id) => ((r) => ({ x: r.x + r.width / 2, y: r.y + r.height / 2, id }))(await page.locator(`[data-class=${s}]`).boundingBox())))
+    await send('touchStart', p)
+    await send('touchStart', p, q)
+    if (how === '先後放開') await send('touchEnd', q)
+    await send('touchEnd')
+    await wait(3000)
+    const runs = (await logOf(page)).slice(n)
+    const r = await route(page)
+    check(`兩指同時按 ${a}、${b}（${how}）：只記一堂，就是畫面上那一堂`, runs.length === 1 && r.name === 'lesson' && r.subject === runs[0].subject, `記了 ${runs.map((x) => x.subject).join('、')}，畫面是 ${r.subject ?? r.name}`)
+    await home(page)
+  }
+  await done(o, '兩指同時按')
+}
+
+const parts = { home: homePart, rounds, friend, old, phone, oldTab, fresh, twoFingers }
 const only = process.env.ONLY?.split(',')
 await Promise.all(
   Object.entries(parts)

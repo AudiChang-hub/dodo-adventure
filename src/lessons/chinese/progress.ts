@@ -2,6 +2,7 @@
 // 排課規則（一天兩篇：一舊一新、照上過幾次走，T-136）在 ./course.ts。
 import { db, getKV, setKV, today, type Attempt } from '../../lib/db'
 import { ZH_TEXTS, type ZhText } from './data'
+import { updateSame } from '../../lib/tab-keep'
 import { applyPick, current, finishRun, logSession, migrate, planOf, reviewDone, seedLog, undoPick, type Course, type OldMark, type Plan, type Session } from './course'
 import { GLYPH_START, afterGlyph, type GlyphState } from './match'
 import { PAUSE_KEY, STAGE4_KEY, advance, gates, glyphMax, planToday, type Gate, type Stage4Kv, type Stage4Plan } from './stage4'
@@ -110,11 +111,11 @@ export async function readDays(fin: readonly number[]): Promise<number[]> {
   return log.map((s) => s.day)
 }
 
-/** 上完一篇：記到上過的篇、多上一次；排課（zhLesson:course、log、old）不動 */
+/** 上完一篇：記到上過的篇、多上一次；排課（zhLesson:course、log、old）不動。上到一半學習進度被重置了就不記（T-211） */
 export async function markRead(day: number) {
   const [done, times] = await Promise.all([doneDays(), timesByDay()])
-  await setKV(TIMES_KEY, { ...Object.fromEntries(times), [day]: (times.get(day) ?? 0) + 1 })
-  if (!done.has(day)) await setKV(DONE_KEY, [...done, day].sort((a, b) => a - b))
+  if (!(await updateSame(TIMES_KEY, () => ({ ...Object.fromEntries(times), [day]: (times.get(day) ?? 0) + 1 })))) return
+  if (!done.has(day)) await updateSame(DONE_KEY, () => [...done, day].sort((a, b) => a - b))
 }
 
 export const doneDays = async () => new Set(await getKV<number[]>(DONE_KEY, []))

@@ -258,7 +258,8 @@ export function LoadPart({ ctx, skin }: { ctx: PartCtx; skin: LoadSkin }) {
   }
 
   useEffect(() => {
-    const boot = window.setTimeout(() => void start(), 0)
+    // 排好了還沒開口就離開：不在下一個畫面開口（T-211）
+    const boot = window.setTimeout(() => live.current && void start(), 0)
     const arm = window.setTimeout(() => {
       if (!live.current || phase.current === 'done') return
       armed.current = true

@@ -8,7 +8,7 @@ import { friendByKey } from '../../lib/achievements'
 import { STAY_MS } from '../../lib/pals'
 import { together } from '../../lib/pals-store'
 import { Sparkles } from '../../ui/Sparkles'
-import { BackButton } from '../../ui/Back'
+import { BackButton, HoldBack } from '../../ui/Back'
 import { HomeIcon } from '../../games/Shell'
 import { Emoji } from '../../art/Emoji'
 import { go, useBack } from '../../lib/nav'
@@ -134,9 +134,12 @@ export function FriendMeet() {
             exit={{ opacity: 0, transition: { duration: 0.3 } }}
           >
             <StepInside at={entry}>
-              {t.seg === 'en' && <EnglishLesson friend={{ word: t.word, letter: t.L }} onDone={() => void enDone()} />}
-              {t.seg === 'math' && <MathLesson friend={{}} onDone={() => void mathDone()} />}
-              {(t.seg === 'stamp' || t.seg === 'done') && stamps && <StampPart t={t} stamp={stamps} onShown={() => void moveTo(t, 'done').then((x) => live.current && setT(x))} />}
+              {/* 返回鍵在每一段自己裡面：按住的時候剛好換段，放開照樣算（T-211） */}
+              <HoldBack.Provider value={true}>
+                {t.seg === 'en' && <EnglishLesson friend={{ word: t.word, letter: t.L }} onDone={() => void enDone()} />}
+                {t.seg === 'math' && <MathLesson friend={{}} onDone={() => void mathDone()} />}
+                {(t.seg === 'stamp' || t.seg === 'done') && stamps && <StampPart t={t} stamp={stamps} onShown={() => void moveTo(t, 'done').then((x) => live.current && setT(x))} />}
+              </HoldBack.Provider>
             </StepInside>
           </motion.div>
         )}

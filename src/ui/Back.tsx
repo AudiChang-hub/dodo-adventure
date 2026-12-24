@@ -1,5 +1,5 @@
-import { useRef, type PointerEvent, type ReactNode, type TouchEvent } from 'react'
-import { back } from '../lib/nav'
+import { createContext, useContext, useEffect, useRef, type PointerEvent, type ReactNode } from 'react'
+import { back, currentRoute, type Route } from '../lib/nav'
 import { sfx } from '../lib/audio'
 import { crowded, watchFingers, type FingerWatch } from '../lib/fingers'
 
@@ -7,6 +7,20 @@ import { crowded, watchFingers, type FingerWatch } from '../lib/fingers'
 const SAME_PRESS_MS = 500
 /** 按下去之後手指移動超過這麼遠就是在滑（整隻手抹過去、捏合），放開不算按（T-192） */
 const SLIDE_PX = 48
+
+/**
+ * 會在同一個畫面裡把整顆返回鍵換掉的地方給 true（認識新朋友換段，T-211）。
+ * 手指按在返回鍵上、放開以前那顆鍵剛好被拆掉：觸控的 touchend 照規定還是送到原本那顆，可是它已經不在頁面上，
+ * 傳不到 React，這一下就沒反應。給 true 的話直接在那顆鍵上聽，放開照樣算一次。
+ * 其他畫面不給：返回鍵不見通常是已經換畫面了，照舊不算。
+ */
+export const HoldBack = createContext(false)
+
+/** React 的和瀏覽器自己的觸控事件都收 */
+interface Fingers {
+  type: string
+  changedTouches: ArrayLike<{ identifier: number; clientX: number; clientY: number }>
+}
 
 /**
  * 孩子端的返回鍵：點一下就回上一層（2026-10-29 家長試玩後決定，原本要按住，三歲點一下沒反應就卡住）。
@@ -28,7 +42,8 @@ export function BackButton({ label, onTap, children }: { label: string; onTap?: 
   // 在這顆鍵上按下去的那根手指（pointer、touch 各記各的）：從別處滑進來放開的不算。
   // t 是按下去那一下自己的 e.timeStamp：連點要不要算由它判斷（lib/nav.ts），不是由處理到它的時間
   const finger = useRef<{ id: number; x: number; y: number; t: number } | null>(null)
-  const touch = useRef<{ id: number; x: number; y: number; t: number; far: boolean; w: FingerWatch } | null>(null)
+  // at 是按下去時的畫面
+  const touch = useRef<{ id: number; x: number; y: number; t: number; far: boolean; w: FingerWatch; at: Route } | null>(null)
   const firedAt = useRef(-Infinity)
   const fire = (x: number, y: number, t: number) => {
     const now = performance.now()
@@ -44,12 +59,12 @@ export function BackButton({ label, onTap, children }: { label: string; onTap?: 
     if (Math.hypot(e.clientX - f.x, e.clientY - f.y) > SLIDE_PX) return
     fire(f.x, f.y, f.t)
   }
-  const touchMove = (e: TouchEvent) => {
+  const touchMove = (e: Fingers) => {
     const t = touch.current
     const c = t && Array.from(e.changedTouches).find((c) => c.identifier === t.id)
     if (t && c && Math.hypot(c.clientX - t.x, c.clientY - t.y) > SLIDE_PX) t.far = true
   }
-  const touchUp = (e: TouchEvent) => {
+  const touchUp = (e: Fingers) => {
     const t = touch.current
     if (!t || !Array.from(e.changedTouches).some((c) => c.identifier === t.id)) return
     touch.current = null
@@ -57,8 +72,27 @@ export function BackButton({ label, onTap, children }: { label: string; onTap?: 
     // 用按下去的位置（nav.ts 用它判斷是不是還在同一處連點）
     fire(t.x, t.y, t.t)
   }
+  const hold = useContext(HoldBack)
+  const btn = useRef<HTMLButtonElement>(null)
+  const latest = useRef({ touchMove, touchUp })
+  latest.current = { touchMove, touchUp }
+  useEffect(() => {
+    const b = btn.current
+    if (!hold || !b) return
+    const on = (e: Fingers) => {
+      // 還在頁面上的由下面的 React 事件收，不會算兩次
+      if (b.isConnected) return
+      // 按住的時候已經到別的畫面了：不再多跳一層
+      if (touch.current?.at !== currentRoute()) touch.current = null
+      else if (e.type === 'touchmove') latest.current.touchMove(e)
+      else latest.current.touchUp(e)
+    }
+    // 卸載時不拿掉：就是要在這顆鍵被拆掉之後收到放開；手指放開後沒有人再拿著它，會一起回收
+    for (const type of ['touchmove', 'touchend', 'touchcancel'] as const) b.addEventListener(type, on, { passive: true })
+  }, [hold])
   return (
     <button
+      ref={btn}
       className="round-btn back-btn"
       data-back=""
       aria-label={label}
@@ -72,7 +106,7 @@ export function BackButton({ label, onTap, children }: { label: string; onTap?: 
       onTouchStart={(e) => {
         const me = e.currentTarget
         const c = Array.from(e.changedTouches).find((t) => t.target instanceof Node && me.contains(t.target))
-        if (c) touch.current = { id: c.identifier, x: c.clientX, y: c.clientY, t: e.timeStamp, far: false, w: watchFingers() }
+        if (c) touch.current = { id: c.identifier, x: c.clientX, y: c.clientY, t: e.timeStamp, far: false, w: watchFingers(), at: currentRoute() }
       }}
       onTouchMove={touchMove}
       onTouchEnd={touchUp}

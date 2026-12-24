@@ -3,9 +3,9 @@
 // - lesson.free：每一科這一輪上過的、玩法輪到哪裡
 // - lesson.free.log：從入口上的每一堂（家長區看）。跟 lesson.log 分開，今天的朋友、遊戲角（只看 lesson.log）不會當成上完了，退回舊版也一樣
 // 兩個都不在 reset.ts 的保留名單，重置學習進度時一起清掉。
-import { getKV, today, updateKV } from '../../lib/db'
+import { getKV, today } from '../../lib/db'
 import { todayFriend } from '../../lib/friend-dex'
-import { sameReset } from '../../lib/tab-keep'
+import { sameReset, updateSame } from '../../lib/tab-keep'
 import { WORLDS, getTodayWorld, setLessonWorld, worldById, worldOn, type World } from '../../lib/today-world'
 import { VARIETY_KV, forcedKind, type Picker } from '../../lib/variety'
 import { currentRoute, type Route } from '../../lib/nav'
@@ -14,7 +14,7 @@ import type { FreeMode, Subject } from '../types'
 import { ORDER } from '../english/data'
 import { loadProgress } from '../english/plan'
 import { mathSaved } from '../math/plan'
-import { FREE_KEY, FREE_LOG_KEY, freeMathLesson, nextInRound, nextText, numberPool, otherWorlds, varyEach, type Round, type Vary, type ZhRound } from './rules'
+import { FREE_KEY, FREE_LOG_KEY, freeMathLesson, nextInRound, nextText, openNumbers, otherWorlds, varyEach, type Round, type Vary, type ZhRound } from './rules'
 
 const LOG_KEEP = 300
 
@@ -45,12 +45,11 @@ const clean = (v: unknown): Free => (v && typeof v === 'object' ? (v as Free) : 
 async function change<T>(fn: (s: Free) => { out: T; next: Free }): Promise<T> {
   let r: { out: T; next: Free } | undefined
   try {
-    // 別的分頁重置過了（正在重新載入）：不要把舊的寫回去
-    if (await sameReset())
-      await updateKV(FREE_KEY, (disk) => {
-        r = fn(clean(disk))
-        return r.next
-      })
+    // 別的分頁重置過了（正在重新載入）：不會把舊的寫回去
+    await updateSame(FREE_KEY, (disk) => {
+      r = fn(clean(disk))
+      return r.next
+    })
   } catch {
     r = undefined
   }
@@ -100,7 +99,7 @@ async function choose(subject: Subject): Promise<{ what: string; mode: FreeMode 
     const m = await mathSaved()
     const { n, top, firm } = await change((s) => {
       const firm = !!s.firm || m.firm
-      const r = nextInRound(numberPool(firm), s.math, m.today ?? undefined)
+      const r = nextInRound(openNumbers(firm, m.taught, s.top ?? 0), s.math, m.today ?? undefined)
       const top = Math.max(r.pick, s.top ?? 0)
       return { out: { n: r.pick, top, firm }, next: { ...s, math: r.round, top, ...(firm ? { firm: true as const } : {}) } }
     })
@@ -150,14 +149,16 @@ export function openFree(route: Route, subject: Subject, log: boolean): Promise<
   const had = opened.get(route)
   if (had) return had
   const p = (async () => {
+    // 重置以前就開著的分頁：正在重新載入，這一堂不開（LessonScreen 回首頁），上課中會寫的也就不會寫（T-211）。讀不到照樣上課
+    if (!(await sameReset().catch(() => true))) throw new Error('學習進度重置過了')
     const start = Date.now()
     const [{ what, mode }, world] = await Promise.all([choose(subject), nextWorld()])
     if (world) setLessonWorld(() => (currentRoute() === route ? world : null))
     if (log)
-      await updateKV(FREE_LOG_KEY, (disk) => [...(Array.isArray(disk) ? (disk as FreeRun[]) : []), { subject, date: today(), start, what, free: 1 } satisfies FreeRun].slice(-LOG_KEEP)).catch(() => {})
+      await updateSame(FREE_LOG_KEY, (disk) => [...(Array.isArray(disk) ? (disk as FreeRun[]) : []), { subject, date: today(), start, what, free: 1 } satisfies FreeRun].slice(-LOG_KEEP)).catch(() => {})
     const finish = async () => {
       if (!log) return
-      await updateKV(FREE_LOG_KEY, (disk) =>
+      await updateSame(FREE_LOG_KEY, (disk) =>
         Array.isArray(disk) && (disk as FreeRun[]).some((r) => r.start === start && !r.done)
           ? (disk as FreeRun[]).map((r) => (r.start === start && !r.done ? { ...r, done: Date.now() } : r))
           : undefined,

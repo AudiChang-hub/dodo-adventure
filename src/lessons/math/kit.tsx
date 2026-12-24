@@ -235,7 +235,8 @@ export function Quiz({ spec, host, onDone, showing }: { spec: QuizSpec; host: Pa
   }
 
   useEffect(() => {
-    const boot = window.setTimeout(ask, 0)
+    // 排好了還沒開口就離開：不在下一個畫面開口（T-211）
+    const boot = window.setTimeout(() => live.current && void ask(), 0)
     // 題目剛出來：上一題連點的手指先不算（只給圈圈），之後念題目時就可以搶
     const arm = window.setTimeout(() => {
       if (!live.current || phase.current === 'done') return

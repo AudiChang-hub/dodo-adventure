@@ -31,8 +31,8 @@ body:has(.stage-top) .subtitle {
   body:has(.stage-top) .subtitle {
     top: 100px;
   }
-  /* 朋友卡、照顧、印章、晚安（T-203）：左上角是返回鍵，字幕排在它右邊，長的就折行 */
-  body:has(.fc-back, .fm-back, .bed-home) .subtitle {
+  /* 朋友卡、照顧、印章、晚安（T-203）、英文課（T-211）：左上角是返回鍵，字幕排在它右邊，長的就折行 */
+  body:has(.fc-back, .fm-back, .bed-home, .en-back) .subtitle {
     left: 130px;
     translate: 0 0;
     max-width: calc(100vw - 142px);

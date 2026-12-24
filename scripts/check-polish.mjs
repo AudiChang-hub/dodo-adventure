@@ -1,5 +1,5 @@
 // T-207 大改版驗收後的小問題：每一項的實機重現檢查。node scripts/check-polish.mjs [輸出資料夾]
-// ONLY=memory,choices,tabs,midnight,late,hold,first,phone,close,maze,mazeEnd,eggReset,lostFriend,leaveSay,leaveLessons,stepGap,stepEdge,stepSweep,closePlay 只跑幾段（leaveLessons 是 leaveSay 裡離開三堂課的那一半，stepEdge、stepSweep 是 stepGap 裡下一步剛掛上來的那一刻、淡出結束前後的時間點）
+// ONLY=memory,choices,tabs,midnight,late,hold,first,phone,close,maze,mazeEnd,eggReset,lostFriend,leaveSay,leaveLessons,stepGap,stepEdge,stepSweep,closePlay,leaveIdle,phoneEn,backTwice,partBoot,holdBack 只跑幾段（leaveLessons 是 leaveSay 裡離開三堂課的那一半，stepEdge、stepSweep 是 stepGap 裡下一步剛掛上來的那一刻、淡出結束前後的時間點）
 // 照時間點離開、點擊的都在頁面裡計時（不受 Playwright 來回快慢影響）。
 import fs from 'node:fs'
 import path from 'node:path'
@@ -1299,11 +1299,419 @@ const maze = async () => {
   await done(o, '字母迷宮')
 }
 
+/**
+ * T-211：這一段的「馬上開場」（setTimeout 0）一排好就離開，它在首頁到點的時候不能開口。
+ * 在頁面裡卡住時機，不靠運氣：sel 出現在畫面上之後第一次排 0 毫秒的計時器，當下就換到 to。
+ */
+const leaveOnBoot = (page, sel, to = HOME) =>
+  page.evaluate(
+    ([sel, to]) => {
+      window.__leftAt = undefined
+      const set = window.setTimeout
+      window.setTimeout = (f, ms, ...x) => {
+        const id = set(f, ms, ...x)
+        if (!ms && window.__leftAt === undefined && document.querySelector(sel)) {
+          window.setTimeout = set
+          window.__leftAt = performance.now()
+          window.__to(to, true)
+        }
+        return id
+      }
+    },
+    [sel, to],
+  )
+/** 離開之後說的話（首頁自己的不算） */
+const leftLines = async (page, ms = 1300) => {
+  await page.waitForFunction(() => window.__leftAt !== undefined, null, { timeout: 20_000 })
+  await gone(page, 'home')
+  await wait(ms)
+  const t = await page.evaluate(() => window.__leftAt)
+  return (await log(page)).filter((x) => x.t > t && isLine(x) && !/^(fd\.|pal\.(?!help))/.test(x.k)).map((x) => `${x.k}@${Math.round(x.t - t)}`)
+}
+/**
+ * T-211：積木離開之後 0.4 秒舊畫面還在淡出，發呆提醒（15 秒）剛好這時候到點：不再說話。
+ * 記下 15 秒的計時器，離開 100 毫秒後還沒被清掉的就讓它到點（不用真的等 15 秒）。
+ */
+const idleLeave = async (page) => {
+  await page.evaluate((to) => {
+    const t = window.__idles?.at(-1)
+    window.__leftAt = performance.now()
+    window.__to(to, true)
+    setTimeout(() => {
+      window.__hit = !!t && !t.cleared
+      if (window.__hit) t.f()
+    }, 100)
+  }, HOME)
+  const said = await leftLines(page)
+  return { said, hit: await page.evaluate(() => window.__hit) }
+}
+const blocksTab = async (what, act) => {
+  const o = await open(kvOf({ 'blocks.progress': { level: 1, recent: [], taught: [1, 2, 3, 4], models: [] }, 'blocks.topple': { recent: [], lastSurprise: false, rounds: 3 } }))
+  const { page } = o
+  await wait(2500)
+  await spy(page, 'logic-play')
+  await page.evaluate(() => {
+    window.__idles = []
+    const [set, clear] = [window.setTimeout, window.clearTimeout]
+    window.setTimeout = (f, ms, ...x) => {
+      const id = set(f, ms, ...x)
+      if (ms === 15_000) window.__idles.push({ id, f })
+      return id
+    }
+    window.clearTimeout = (id) => {
+      for (const t of window.__idles) if (t.id === id) t.cleared = true
+      clear(id)
+    }
+  })
+  const enter = async (pick) => {
+    await page.evaluate((r) => ((window.__log = []), (window.__idles.length = 0), window.__to(r)), corner('blocks'))
+    await page.waitForSelector(`[data-blocks-pick] [data-pick="${pick}"]`, { timeout: 20_000 })
+    await armed(page)
+    await wait(300)
+  }
+  const result = async (name) => {
+    const { said, hit } = await idleLeave(page)
+    check(`${name}離開後發呆提醒才到點：真的到點了`, hit)
+    check(`${name}離開後發呆提醒才到點：不再說話`, !said.length, said.join(' '))
+  }
+  const start = async (pick, sel, intro) => {
+    await enter(pick)
+    await tapSel(page, `[data-blocks-pick] [data-pick="${pick}"]`)
+    await page.waitForSelector(sel, { timeout: 15_000 })
+    await heard(page, `end:${intro}`)
+    await wait(300)
+  }
+  await act({ page, enter, start, result })
+  await done(o, what)
+}
+const blocksIdle = async ({ start, result }) => {
+  await start('copy', '[data-logic-game="blocks"]', 'bk.intro')
+  await result('積木照圖蓋')
+  await start('free', '[data-logic-game="blocks-free"]', 'bk.free.intro')
+  await result('積木自由蓋')
+}
+const toppleIdle = async ({ page, start, result }) => {
+  await start('free', '[data-logic-game="blocks-free"]', 'bk.free.intro')
+  const g = await page.evaluate(() => {
+    const r = document.querySelector('.bk-free .bk-board > g').getBoundingClientRect()
+    return { x: r.left + r.width * 0.4, y: r.bottom - Math.min(60, r.height * 0.5) }
+  })
+  await tapSel(page, '[data-shape="brick-2"]')
+  await wait(250)
+  await page.touchscreen.tap(g.x, g.y)
+  await wait(500)
+  await tapSel(page, '.bk-free [aria-label="完成"]')
+  await page.waitForSelector('[data-topple="ready"]', { timeout: 30_000 })
+  await heard(page, 'end:bk.tp.hi')
+  await wait(300)
+  await result('推倒塔')
+}
+/** 剛進去、還沒開口就離開 */
+const blocksBoot = async ({ page, enter }) => {
+  for (const [name, pick, sel] of [
+    ['積木照圖蓋', 'copy', '[data-logic-game="blocks"]'],
+    ['積木自由蓋', 'free', '[data-logic-game="blocks-free"]'],
+  ]) {
+    await enter(pick)
+    await page.evaluate(() => (window.__log = []))
+    await leaveOnBoot(page, sel)
+    await tapSel(page, `[data-blocks-pick] [data-pick="${pick}"]`)
+    const said = await leftLines(page)
+    check(`${name}剛進去、還沒開口就離開：不再說話`, !said.length, said.join(' '))
+  }
+}
+const leaveIdle = () => Promise.all([blocksTab('積木離開後', blocksIdle), blocksTab('推倒塔離開後', toppleIdle), blocksTab('積木還沒開口就離開', blocksBoot)])
+
+/** T-211：手機直式的英文課，字幕不壓到左上角的房子；平板橫向照舊在正中間 */
+const phoneEn = async () => {
+  const one = async ([vp, name]) => {
+    const o = await open(kvOf(enAt(null)), vp)
+    const { page } = o
+    await go(page, { name: 'lesson', subject: 'english' })
+    await page.waitForSelector('.en-lesson[data-letter] .en-pane > *', { timeout: 30_000 })
+    await wait(1500)
+    // 英文課會說的：最長的 6 句、最短的 2 句
+    const keys = await page.evaluate(async () => {
+      const m = await import('/dodo-adventure/src/content/lines.ts')
+      const len = (k) => m.plainText(m.line(k)).length
+      const all = m.allLines().map((x) => (Array.isArray(x) ? x[0] : x.key)).filter((k) => /^(en|ph|hi\.dodo|teach\..*dodo|pal\.help)/.test(k)).sort((a, b) => len(b) - len(a))
+      return [...all.slice(0, 6), ...all.slice(-2)]
+    })
+    const bad = []
+    const mid = []
+    let max = 0
+    for (const k of keys) {
+      const pill = '.sub-pill:not([data-gone])'
+      const was = await page.evaluate((pill) => document.querySelector(pill)?.dataset.line ?? '', pill)
+      await page.evaluate((k) => void import('/dodo-adventure/src/lib/audio.ts').then((m) => m.say(k)), k)
+      // 等這一句的字幕換上來再量：剛開機、音檔還沒載好時會超過 0.7 秒
+      await page.waitForFunction(([pill, was]) => [...document.querySelectorAll(pill)].some((e) => e.dataset.line !== was), [pill, was], { timeout: 10_000 }).catch(() => {})
+      await wait(700)
+      const r = await page.evaluate(() => {
+        const p = [...document.querySelectorAll('.sub-pill:not([data-gone])')].at(-1)?.getBoundingClientRect()
+        const b = document.querySelector('.en-back .back-btn').getBoundingClientRect()
+        if (!p) return null
+        return { hit: !(b.right <= p.left || p.right <= b.left || b.bottom <= p.top || p.bottom <= b.top), out: p.left < 0 || p.right > innerWidth, x: (p.left + p.right) / 2, top: p.top, bottom: Math.round(p.bottom), box: [p.left, p.top, p.right, p.bottom].map(Math.round).join() }
+      })
+      if (!r) bad.push(`${k}：沒有字幕`)
+      else {
+        if (r.bottom > max) (max = r.bottom, await shot(page, `T211-英文課字幕-${vp.width}`))
+        if (r.hit) bad.push(`${k} 壓到房子（${r.box}）`)
+        if (r.out) bad.push(`${k} 超出畫面（${r.box}）`)
+        mid.push(Math.abs(r.x - vp.width / 2) <= 1 && Math.abs(r.top - 22) <= 1)
+      }
+    }
+    check(`${name}：英文課的字幕不壓到房子、不超出畫面`, !bad.length, bad.join('；') || `${keys.length} 句，最低到 ${max}px`)
+    if (vp === TAB) check('平板橫向：英文課的字幕還是在正中間、離上面 22px', mid.length === keys.length && mid.every(Boolean))
+    await done(o, `英文課字幕 ${name}`)
+  }
+  await Promise.all([[PHONE, '手機直式 390'], [{ width: 360, height: 760 }, '手機直式 360'], [TAB, '平板橫向']].map(one))
+}
+
+/** T-211：同一個畫面 go 兩次（連點、重試）之後，返回照樣有反應 */
+const backTwice = async () => {
+  const o = await open(kvOf())
+  const { page } = o
+  await wait(1500)
+  const to = (r, back) => page.evaluate(([r, back]) => window.__to(r, back), [r, back])
+  await spy(page, '')
+  // 先把 nav 留在頁面上再直接叫：在 evaluate 裡等 import() 的 Promise 偶爾會被瀏覽器回收，Playwright 會誤報成換頁
+  await page.evaluate(() => void import('/dodo-adventure/src/lib/nav.ts').then((m) => (window.__nav = m)))
+  await page.waitForFunction(() => !!window.__nav)
+  const back = () => page.evaluate(() => void window.__nav.back())
+  const at = () => page.evaluate(() => window.__nav.currentRoute().name)
+  const BED = { name: 'bedtime' }
+  const goesHome = async (what) => {
+    await wait(1500)
+    const now = await at()
+    check(`${what}：回首頁`, now === 'home', `停在 ${now}`)
+    if (now !== 'home') await to(HOME, true)
+    await wait(1500)
+  }
+  await to(BED)
+  await wait(1500)
+  await to(BED)
+  await wait(300)
+  await tapSel(page, '.bed-home .back-btn')
+  await goesHome('睡覺畫面 go 兩次，按左上角的房子')
+  await to(BED)
+  await to(BED)
+  await wait(1500)
+  await back()
+  await goesHome('睡覺畫面連著 go 兩次，Android 返回')
+  await to(BED)
+  await wait(1500)
+  await to(HOME, true)
+  await wait(100)
+  await to(BED)
+  await wait(1500)
+  await back()
+  await goesHome('睡覺畫面還在淡出就又進去，Android 返回')
+
+  await to(corner('blocks'))
+  await page.waitForSelector('[data-blocks-pick] [data-pick="copy"]', { timeout: 20_000 })
+  await armed(page)
+  await wait(300)
+  await tapSel(page, '[data-blocks-pick] [data-pick="copy"]')
+  await page.waitForSelector('[data-logic-game="blocks"]', { timeout: 15_000 })
+  await to(corner('blocks'))
+  await wait(1500)
+  await back()
+  await wait(1200)
+  check('積木 go 兩次，Android 返回：先回選照圖蓋還是自由蓋，不多跳一層', (await at()) === 'logic-play' && (await page.locator('[data-blocks-pick]').count()) === 1, await at())
+  await to(HOME, true)
+  await wait(1500)
+
+  // 睡覺畫面剛 render 完、effect 還沒跑就回首頁：它的返回不能記在首頁上
+  const r = await page.evaluate(async () => {
+    const nav = window.__nav
+    const P = Node.prototype
+    const old = { appendChild: P.appendChild, insertBefore: P.insertBefore }
+    let hit = false
+    for (const m of Object.keys(old))
+      P[m] = function (n, ...x) {
+        const out = old[m].call(this, n, ...x)
+        if (!hit && n instanceof Element && this.isConnected && n.querySelector('.bed-home')) {
+          hit = true
+          Object.assign(P, old)
+          nav.go({ name: 'home' })
+        }
+        return out
+      }
+    nav.go({ name: 'bedtime' })
+    await new Promise((r) => setTimeout(r, 100))
+    Object.assign(P, old)
+    return { hit, at: nav.currentRoute().name, took: nav.back() }
+  })
+  check('睡覺畫面剛掛上來就回首頁：真的撞在一起', r.hit && r.at === 'home', JSON.stringify(r))
+  check('睡覺畫面剛掛上來就回首頁：首頁的返回不會被它接走', r.took === false, JSON.stringify(r))
+  await done(o, '同一個畫面 go 兩次')
+}
+
+/**
+ * T-211：數字課每一段一掛上來就排好開場（setTimeout 0），還沒開口就離開：不在首頁開口。
+ * [名稱, 哪一段, 固定的玩法, 今天的數字, 另外的存檔]；教過 2 個以內的那天，玩一玩直接出小主題
+ */
+const GATES4 = { 'lesson.math.stage4': { firm: true, 'math-sub': { opened: '2026-10-01' }, 'math-path': { opened: '2026-10-02' }, sub: { level: 1, since: 0, demoed: true } } }
+const topicOf = (topic, kind) => ({ 'math.topic': topic, [`math.topic.${topic}`]: kind })
+const BOOTS = [
+  ['暖身：青蛙跳', 'warm', { 'math.warm': 'hop' }],
+  ['暖身：數字小路', 'warm', { 'math.warm': 'path' }, 3, GATES4],
+  ['數一數', 'count', {}],
+  ['玩一玩：氣球（選擇題）', 'game', { 'math.game3': 'boat+balloon' }],
+  ['玩一玩：一眼看出', 'game', { 'math.game': 'boat+dots', 'math.warm': 'hop' }, 3, GATES4],
+  ['玩一玩：比多少的示範', 'game', { ...topicOf('compare', 'choose'), 'math.cmp': 'more' }, 2],
+  ['玩一玩：放放看', 'game', topicOf('pos', 'make'), 2],
+  ['玩一玩：收拾大小', 'game', topicOf('size', 'make'), 2],
+  ['做出來：拿給波波', 'make', { 'math.give': 'give' }],
+  ['做出來：小火車', 'make', { 'math.give': 'train' }],
+  ['做出來：積木', 'make', { 'math.give': 'stack' }],
+  ['寫數字', 'write', {}],
+]
+const bootTab = async (list) => {
+  const o = await open(kvOf())
+  const { page } = o
+  await wait(2500)
+  await spy(page, 'lesson')
+  for (const [name, part, ls, n = 3, kv = {}] of list) {
+    const at = maAt(part)
+    await putKv(page, { ...at, 'lesson:math': { ...at['lesson:math'], next: n, n, max: n }, ...kv }, kv === GATES4 ? [] : ['lesson.math.stage4'])
+    await page.evaluate((ls) => {
+      for (const k of Object.keys(localStorage)) if (k.startsWith('dodo:variety:')) localStorage.removeItem(k)
+      for (const [k, v] of Object.entries(ls)) localStorage.setItem(`dodo:variety:${k}`, v)
+      window.__log = []
+      window.__to({ name: 'lesson', subject: 'math' })
+    }, ls)
+    await page.waitForSelector('[data-lesson-part="open"]', { timeout: 20_000 })
+    await armed(page)
+    await wait(600)
+    await leaveOnBoot(page, `[data-lesson-part="${part}"]`)
+    // 開場時點大數字：直接開始這一段
+    await tapSel(page, '.ma-hero')
+    const said = await leftLines(page)
+    check(`數字課${name}，還沒開口就離開：不再說話`, !said.length, said.join(' '))
+  }
+  await done(o, '數字課每一段還沒開口就離開')
+}
+/** 時機卡在頁面裡，分三頁一起跑 */
+const partBoot = () => Promise.all([0, 1, 2].map((k) => bootTab(BOOTS.filter((_, i) => i % 3 === k))))
+
+/**
+ * T-211：認識新朋友換段（英文段 → 數字段 → 蓋印章）時，手指按在返回鍵上、放開以前那一塊剛好被換掉：按一次就要回首頁。
+ * 手指是真的觸控（CDP）：換段開始淡出就按下去，等舊的返回鍵真的被拆掉之後才放開。
+ */
+const holdBack = async () => {
+  const touch = (cdp) => (type, ...pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y, id = 1]) => ({ x, y, id })) })
+  /** 走到 seg 快做完；回傳按住返回鍵、等它被拆掉的函式 */
+  const ready = async (seg) => {
+    const today = { date: D, art: 'automobile', seed: 77, L: 'C', word: 'car', id: BABY, seg }
+    const o = await open(kvOf({ 'friend.today': today, ...(seg === 'en' ? enAt('write', 'C') : maAt('write')) }))
+    const { page } = o
+    await wait(2000)
+    await spy(page, 'friend')
+    await go(page, { name: 'friend' })
+    if (seg === 'en') {
+      await page.waitForSelector('.fm[data-seg="en"] .en-lesson[data-phase="write"]', { timeout: 30_000 })
+      await wait(1500)
+      await finishStep(page)
+      await page.waitForSelector('.en-lesson[data-phase="party"]', { timeout: 10_000 })
+      await wait(900)
+    } else {
+      await page.waitForSelector('.fm [data-lesson-part="open"]', { timeout: 30_000 })
+      await wait(1500)
+    }
+    const at = await center(page, '.back-btn')
+    const send = touch(await o.ctx.newCDPSession(page))
+    // 換段開始後 ms 毫秒按下去（按住），記下按在哪一顆上
+    const press = async (ms = 0) => {
+      await page.evaluate(() => {
+        window.__old = document.querySelector('.back-btn')
+        window.__old.addEventListener('touchstart', () => (window.__pressed = true))
+      })
+      if (seg === 'en') await finishStep(page)
+      else
+        await page.evaluate(() => {
+          const el = document.querySelector('[data-lesson-part]')
+          let f = el[Object.keys(el).find((k) => k.startsWith('__reactFiber$'))]
+          // 數字段最外層的 onDone（課裡面各段沒有）
+          let hit = null
+          for (; f; f = f.return) if (typeof f.memoizedProps?.onDone === 'function') hit ??= f.memoizedProps.onDone
+          hit()
+        })
+      const next = seg === 'en' ? 'math' : 'stamp'
+      await page.waitForFunction((s) => document.querySelector('.fm')?.dataset.seg === s, next, { polling: 5, timeout: 20_000 })
+      if (ms) await wait(ms)
+      await send('touchStart', at)
+    }
+    const swapped = async () => {
+      await page.waitForFunction(() => !window.__old.isConnected, null, { polling: 5, timeout: 10_000 })
+      check(`${tag(seg)}：真的按在被換掉的那一顆返回鍵上`, await page.evaluate(() => window.__pressed === true))
+    }
+    return { o, page, at, send, press, swapped }
+  }
+  const tag = (seg) => (seg === 'en' ? '英文段換數字段' : '數字段換蓋印章')
+  const stay = async (page) => {
+    await wait(2000)
+    return (await route(page)).name
+  }
+
+  const once = async (seg, ms, held) => {
+    const { o, page, send, press, swapped } = await ready(seg)
+    await press(ms)
+    await swapped()
+    if (held) await wait(held)
+    const n = await page.evaluate(() => (window.__log = []).length)
+    await send('touchEnd')
+    const at = await stay(page)
+    check(`${tag(seg)}，按住返回${ms ? `（換段後 ${ms} 毫秒按下）` : ''}、換掉之後才放開：回首頁`, at === 'home', `停在 ${at}`)
+    const l = (await log(page)).slice(n)
+    check(`${tag(seg)}，按住返回、換掉之後才放開：首頁沒有課的聲音`, !l.some((x) => x.left && isLine(x) && !/^(fd\.|pal\.(?!help))/.test(x.k)), l.map((x) => x.k).join())
+    await done(o, `${tag(seg)}按住返回 ${ms}`)
+  }
+
+  // 按住的時候已經到別的畫面了：放開不能再多跳一層
+  const moved = async () => {
+    const { o, page, send, press, swapped } = await ready('en')
+    await press()
+    await swapped()
+    await page.evaluate(() => window.__to({ name: 'draw' }))
+    await gone(page, 'draw')
+    await wait(1300)
+    await send('touchEnd')
+    const at = await stay(page)
+    check('按住返回的時候已經換到別的畫面：放開不多跳一層', at === 'draw', `停在 ${at}`)
+    await done(o, '按住返回時換畫面')
+  }
+  // 滑走了、整隻手壓下去：照舊不算
+  const slid = async () => {
+    const { o, page, at: [x, y], send, press, swapped } = await ready('en')
+    await press()
+    await swapped()
+    await send('touchMove', [x + 90, y + 60])
+    await send('touchEnd')
+    check('換段時按住返回、滑走才放開：照舊不算', (await stay(page)) === 'friend')
+    await done(o, '按住返回滑走')
+  }
+  const palm = async () => {
+    const { o, page, at: [x, y], send, press, swapped } = await ready('en')
+    await press()
+    await swapped()
+    await send('touchStart', [x, y], [600, 500, 2], [700, 500, 3])
+    await send('touchEnd')
+    check('換段時整隻手壓在返回鍵上：照舊不算', (await stay(page)) === 'friend')
+    await done(o, '換段時整隻手壓著')
+  }
+  // 按下去要趕在 0.3 秒的淡出裡：一次最多兩頁
+  await Promise.all([once('en', 0, 0), once('en', 200, 80)])
+  await Promise.all([once('math', 0, 0), moved()])
+  await Promise.all([slid(), palm()])
+}
+
 const only = process.env.ONLY?.split(',')
-const parts = { memory, choices, tabs, midnight, late, hold, first, phone, close, maze, mazeEnd, eggReset, lostFriend, leaveSay, stepGap, closePlay }
+const parts = { memory, choices, tabs, midnight, late, hold, first, phone, close, maze, mazeEnd, eggReset, lostFriend, leaveSay, stepGap, closePlay, leaveIdle, phoneEn, backTwice, partBoot, holdBack }
 const run = (k) => (!only || only.includes(k)) && parts[k]().catch((e) => check(`${k} 跑完`, false, String(e).slice(0, 300)))
 // 跟時間點無關的同時跑；照時間點離開、按住、聽第一句的一個一個跑（電腦忙的時候不準）
-const together = ['memory', 'tabs', 'midnight', 'phone', 'close', 'closePlay', 'maze', 'eggReset', 'lostFriend']
+const together = ['memory', 'tabs', 'midnight', 'phone', 'close', 'closePlay', 'maze', 'eggReset', 'lostFriend', 'leaveIdle', 'phoneEn', 'backTwice', 'partBoot']
 // 一次最多 3 段，一段跑完補下一段：9 段一起載入頁面，電腦忙的時候會超過 30 秒
 const queue = [...together]
 const worker = async () => {

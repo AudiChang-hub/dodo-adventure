@@ -1,4 +1,4 @@
-import { useEffect, useRef, useSyncExternalStore } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type { StationId } from './db'
 import { shownFor, type Shown } from './shown'
 import type { Subject } from '../lessons/types'
@@ -189,18 +189,31 @@ type BackHandler = () => boolean | void
 
 const handlers: { owner: Route; fn: { current: BackHandler } }[] = []
 
+/**
+ * 是不是同一個畫面：比內容，不比是不是同一個物件。同一個畫面 go 兩次（連點、還在淡出就又進去），畫面沒有重新掛上來，
+ * 路由卻是新的物件；比物件的話它記的返回就對不上，睡覺畫面按返回會沒反應、積木會多跳一層（T-211）。
+ * 路由的欄位都是字串、數字；首頁入口的課每一堂的 free 不同，不會混在一起。
+ */
+const sameScreen = (a: Route, b: Route) => {
+  if (a === b) return true
+  const [x, y] = [a, b] as unknown as Record<string, unknown>[]
+  return [...new Set([...Object.keys(x), ...Object.keys(y)])].every((k) => x[k] === y[k])
+}
+
 /** 這個畫面在的時候，返回先交給它；只在它自己的路由上有效（轉場中還留著的舊畫面不會接到） */
 export function useBack(fn: BackHandler) {
   const ref = useRef(fn)
   ref.current = fn
+  /** 第一次 render 當下的路由：effect 跑的時候可能已經換到下一個畫面了，會記成別人的（T-211，跟 kit.ts 的 useEntryRoute 一樣） */
+  const [owner] = useState(() => route)
   useEffect(() => {
-    const h = { owner: route, fn: ref }
+    const h = { owner, fn: ref }
     handlers.push(h)
     return () => {
       const i = handlers.indexOf(h)
       if (i >= 0) handlers.splice(i, 1)
     }
-  }, [])
+  }, [owner])
 }
 
 /**
@@ -227,7 +240,7 @@ export function back(at?: { x: number; y: number; t?: number }, run?: () => void
   }
   for (let i = handlers.length - 1; i >= 0; i--) {
     const h = handlers[i]
-    if (h.owner !== route) continue
+    if (!sameScreen(h.owner, route)) continue
     if (h.fn.current() !== false) return lock()
   }
   const up = parentOf(route)

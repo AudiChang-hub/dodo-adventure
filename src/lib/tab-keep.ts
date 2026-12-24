@@ -26,6 +26,21 @@ export async function sameReset(): Promise<boolean> {
   return !old
 }
 
+/**
+ * 讀最新的、改、寫回去（同一個交易，跟 updateKV 一樣），但重置以前就開著的分頁不寫（T-211）：
+ * 記號在寫的那個交易裡再看一次，寫之前那一瞬間才重置的也擋得住。回傳還是不是同一次重置（false：沒寫，正在重新載入）
+ */
+export async function updateSame(key: string, fn: (disk: unknown) => unknown): Promise<boolean> {
+  if (!(await sameReset())) return false
+  let ok = true
+  await updateKV(key, (disk, now) => {
+    ok = now === mark
+    return ok ? fn(disk) : undefined
+  })
+  if (!ok) leaveOld()
+  return ok
+}
+
 interface Kept<T> {
   key: string
   /** 這個分頁記憶體裡的那一份 */
