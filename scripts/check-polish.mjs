@@ -1,5 +1,5 @@
 // T-207 大改版驗收後的小問題：每一項的實機重現檢查。node scripts/check-polish.mjs [輸出資料夾]
-// ONLY=memory,choices,tabs,midnight,late,hold,first,phone,close,maze,mazeEnd,eggReset,lostFriend,leaveSay,leaveLessons,stepGap,stepEdge,stepSweep,closePlay 只跑幾段（leaveLessons 是 leaveSay 裡離開三堂課的那一半，stepEdge、stepSweep 是 stepGap 裡下一步剛掛上來的那一刻、淡出結束前後的時間點）
+// ONLY=memory,choices,tabs,midnight,late,hold,first,phone,close,maze,mazeEnd,eggReset,lostFriend,leaveSay,leaveLessons,stepGap,stepEdge,stepSweep,closePlay,leaveIdle 只跑幾段（leaveLessons 是 leaveSay 裡離開三堂課的那一半，stepEdge、stepSweep 是 stepGap 裡下一步剛掛上來的那一刻、淡出結束前後的時間點）
 // 照時間點離開、點擊的都在頁面裡計時（不受 Playwright 來回快慢影響）。
 import fs from 'node:fs'
 import path from 'node:path'
@@ -1299,11 +1299,134 @@ const maze = async () => {
   await done(o, '字母迷宮')
 }
 
+/**
+ * T-211：這一段的「馬上開場」（setTimeout 0）一排好就離開，它在首頁到點的時候不能開口。
+ * 在頁面裡卡住時機，不靠運氣：sel 出現在畫面上之後第一次排 0 毫秒的計時器，當下就換到 to。
+ */
+const leaveOnBoot = (page, sel, to = HOME) =>
+  page.evaluate(
+    ([sel, to]) => {
+      window.__leftAt = undefined
+      const set = window.setTimeout
+      window.setTimeout = (f, ms, ...x) => {
+        const id = set(f, ms, ...x)
+        if (!ms && window.__leftAt === undefined && document.querySelector(sel)) {
+          window.setTimeout = set
+          window.__leftAt = performance.now()
+          window.__to(to, true)
+        }
+        return id
+      }
+    },
+    [sel, to],
+  )
+/** 離開之後說的話（首頁自己的不算） */
+const leftLines = async (page, ms = 1300) => {
+  await page.waitForFunction(() => window.__leftAt !== undefined, null, { timeout: 20_000 })
+  await gone(page, 'home')
+  await wait(ms)
+  const t = await page.evaluate(() => window.__leftAt)
+  return (await log(page)).filter((x) => x.t > t && isLine(x) && !/^(fd\.|pal\.(?!help))/.test(x.k)).map((x) => `${x.k}@${Math.round(x.t - t)}`)
+}
+/**
+ * T-211：積木離開之後 0.4 秒舊畫面還在淡出，發呆提醒（15 秒）剛好這時候到點：不再說話。
+ * 記下 15 秒的計時器，離開 100 毫秒後還沒被清掉的就讓它到點（不用真的等 15 秒）。
+ */
+const idleLeave = async (page) => {
+  await page.evaluate((to) => {
+    const t = window.__idles?.at(-1)
+    window.__leftAt = performance.now()
+    window.__to(to, true)
+    setTimeout(() => {
+      window.__hit = !!t && !t.cleared
+      if (window.__hit) t.f()
+    }, 100)
+  }, HOME)
+  const said = await leftLines(page)
+  return { said, hit: await page.evaluate(() => window.__hit) }
+}
+const blocksTab = async (what, act) => {
+  const o = await open(kvOf({ 'blocks.progress': { level: 1, recent: [], taught: [1, 2, 3, 4], models: [] }, 'blocks.topple': { recent: [], lastSurprise: false, rounds: 3 } }))
+  const { page } = o
+  await wait(2500)
+  await spy(page, 'logic-play')
+  await page.evaluate(() => {
+    window.__idles = []
+    const [set, clear] = [window.setTimeout, window.clearTimeout]
+    window.setTimeout = (f, ms, ...x) => {
+      const id = set(f, ms, ...x)
+      if (ms === 15_000) window.__idles.push({ id, f })
+      return id
+    }
+    window.clearTimeout = (id) => {
+      for (const t of window.__idles) if (t.id === id) t.cleared = true
+      clear(id)
+    }
+  })
+  const enter = async (pick) => {
+    await page.evaluate((r) => ((window.__log = []), (window.__idles.length = 0), window.__to(r)), corner('blocks'))
+    await page.waitForSelector(`[data-blocks-pick] [data-pick="${pick}"]`, { timeout: 20_000 })
+    await armed(page)
+    await wait(300)
+  }
+  const result = async (name) => {
+    const { said, hit } = await idleLeave(page)
+    check(`${name}離開後發呆提醒才到點：真的到點了`, hit)
+    check(`${name}離開後發呆提醒才到點：不再說話`, !said.length, said.join(' '))
+  }
+  const start = async (pick, sel, intro) => {
+    await enter(pick)
+    await tapSel(page, `[data-blocks-pick] [data-pick="${pick}"]`)
+    await page.waitForSelector(sel, { timeout: 15_000 })
+    await heard(page, `end:${intro}`)
+    await wait(300)
+  }
+  await act({ page, enter, start, result })
+  await done(o, what)
+}
+const blocksIdle = async ({ start, result }) => {
+  await start('copy', '[data-logic-game="blocks"]', 'bk.intro')
+  await result('積木照圖蓋')
+  await start('free', '[data-logic-game="blocks-free"]', 'bk.free.intro')
+  await result('積木自由蓋')
+}
+const toppleIdle = async ({ page, start, result }) => {
+  await start('free', '[data-logic-game="blocks-free"]', 'bk.free.intro')
+  const g = await page.evaluate(() => {
+    const r = document.querySelector('.bk-free .bk-board > g').getBoundingClientRect()
+    return { x: r.left + r.width * 0.4, y: r.bottom - Math.min(60, r.height * 0.5) }
+  })
+  await tapSel(page, '[data-shape="brick-2"]')
+  await wait(250)
+  await page.touchscreen.tap(g.x, g.y)
+  await wait(500)
+  await tapSel(page, '.bk-free [aria-label="完成"]')
+  await page.waitForSelector('[data-topple="ready"]', { timeout: 30_000 })
+  await heard(page, 'end:bk.tp.hi')
+  await wait(300)
+  await result('推倒塔')
+}
+/** 剛進去、還沒開口就離開 */
+const blocksBoot = async ({ page, enter }) => {
+  for (const [name, pick, sel] of [
+    ['積木照圖蓋', 'copy', '[data-logic-game="blocks"]'],
+    ['積木自由蓋', 'free', '[data-logic-game="blocks-free"]'],
+  ]) {
+    await enter(pick)
+    await page.evaluate(() => (window.__log = []))
+    await leaveOnBoot(page, sel)
+    await tapSel(page, `[data-blocks-pick] [data-pick="${pick}"]`)
+    const said = await leftLines(page)
+    check(`${name}剛進去、還沒開口就離開：不再說話`, !said.length, said.join(' '))
+  }
+}
+const leaveIdle = () => Promise.all([blocksTab('積木離開後', blocksIdle), blocksTab('推倒塔離開後', toppleIdle), blocksTab('積木還沒開口就離開', blocksBoot)])
+
 const only = process.env.ONLY?.split(',')
-const parts = { memory, choices, tabs, midnight, late, hold, first, phone, close, maze, mazeEnd, eggReset, lostFriend, leaveSay, stepGap, closePlay }
+const parts = { memory, choices, tabs, midnight, late, hold, first, phone, close, maze, mazeEnd, eggReset, lostFriend, leaveSay, stepGap, closePlay, leaveIdle }
 const run = (k) => (!only || only.includes(k)) && parts[k]().catch((e) => check(`${k} 跑完`, false, String(e).slice(0, 300)))
 // 跟時間點無關的同時跑；照時間點離開、按住、聽第一句的一個一個跑（電腦忙的時候不準）
-const together = ['memory', 'tabs', 'midnight', 'phone', 'close', 'closePlay', 'maze', 'eggReset', 'lostFriend']
+const together = ['memory', 'tabs', 'midnight', 'phone', 'close', 'closePlay', 'maze', 'eggReset', 'lostFriend', 'leaveIdle']
 // 一次最多 3 段，一段跑完補下一段：9 段一起載入頁面，電腦忙的時候會超過 30 秒
 const queue = [...together]
 const worker = async () => {

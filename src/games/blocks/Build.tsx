@@ -227,7 +227,8 @@ function BuildView({ round, prog, onDone, onAgain, resting }: { round: BlocksRou
   const startIdle = () => {
     setTurn(true)
     idle.start({
-      repeat: () => void say('bk.ask'),
+      // 離開後舊畫面還會淡出一下，這時候才到點就不說（T-211）
+      repeat: () => live.current && void say('bk.ask'),
       hint: () => {
         const i = nextSpot()
         if (i == null) return
@@ -493,6 +494,8 @@ function BuildView({ round, prog, onDone, onAgain, resting }: { round: BlocksRou
   useEffect(() => {
     let arm = 0
     const t = window.setTimeout(() => {
+      // 排好了還沒開口就離開（T-211）
+      if (!live.current) return
       const s = st.current
       s.t0 = performance.now()
       if (firstTime) return void runDemo()
