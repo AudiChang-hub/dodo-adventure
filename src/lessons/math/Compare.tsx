@@ -167,6 +167,8 @@ function CompareDemo({ q, showing, onDone, skin }: { q: CompareQ & { icon: strin
     t0.current = performance.now()
     // 延到下一輪才開始：StrictMode 開發模式會先掛載、卸載再掛載一次，避免兩條流程同時在念
     const boot = window.setTimeout(async () => {
+      // 排好了還沒開口就離開：不在下一個畫面開口（T-211）
+      if (!live.current) return
       const ok = flow.begin(live)
       showing(true)
       await say('teach.watch.bobo')

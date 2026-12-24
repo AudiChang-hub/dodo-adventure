@@ -261,7 +261,8 @@ export function GivePart({ ctx }: { ctx: PartCtx }) {
   }
 
   useEffect(() => {
-    const boot = window.setTimeout(() => void start(), 0)
+    // 排好了還沒開口就離開：不在下一個畫面開口（T-211）
+    const boot = window.setTimeout(() => live.current && void start(), 0)
     // 剛出來的 0.5 秒：上一段連點的手指先不算，之後說明、示範都可以搶
     const arm = window.setTimeout(() => {
       if (!live.current || phase.current === 'done') return

@@ -274,7 +274,8 @@ export function WritePart({ ctx }: { ctx: PartCtx }) {
   }
 
   useEffect(() => {
-    const boot = window.setTimeout(() => start(0), 0)
+    // 排好了還沒開口就離開：不在下一個畫面開口（T-211）
+    const boot = window.setTimeout(() => live.current && void start(0), 0)
     const mine = () => {
       if (busy.current || phase.current !== 'turn') return
       idle.poke()

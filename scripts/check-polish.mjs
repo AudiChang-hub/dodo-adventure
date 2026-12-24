@@ -1,5 +1,5 @@
 // T-207 大改版驗收後的小問題：每一項的實機重現檢查。node scripts/check-polish.mjs [輸出資料夾]
-// ONLY=memory,choices,tabs,midnight,late,hold,first,phone,close,maze,mazeEnd,eggReset,lostFriend,leaveSay,leaveLessons,stepGap,stepEdge,stepSweep,closePlay,leaveIdle,phoneEn,backTwice 只跑幾段（leaveLessons 是 leaveSay 裡離開三堂課的那一半，stepEdge、stepSweep 是 stepGap 裡下一步剛掛上來的那一刻、淡出結束前後的時間點）
+// ONLY=memory,choices,tabs,midnight,late,hold,first,phone,close,maze,mazeEnd,eggReset,lostFriend,leaveSay,leaveLessons,stepGap,stepEdge,stepSweep,closePlay,leaveIdle,phoneEn,backTwice,partBoot 只跑幾段（leaveLessons 是 leaveSay 裡離開三堂課的那一半，stepEdge、stepSweep 是 stepGap 裡下一步剛掛上來的那一刻、淡出結束前後的時間點）
 // 照時間點離開、點擊的都在頁面裡計時（不受 Playwright 來回快慢影響）。
 import fs from 'node:fs'
 import path from 'node:path'
@@ -1548,11 +1548,59 @@ const backTwice = async () => {
   await done(o, '同一個畫面 go 兩次')
 }
 
+/**
+ * T-211：數字課每一段一掛上來就排好開場（setTimeout 0），還沒開口就離開：不在首頁開口。
+ * [名稱, 哪一段, 固定的玩法, 今天的數字, 另外的存檔]；教過 2 個以內的那天，玩一玩直接出小主題
+ */
+const GATES4 = { 'lesson.math.stage4': { firm: true, 'math-sub': { opened: '2026-10-01' }, 'math-path': { opened: '2026-10-02' }, sub: { level: 1, since: 0, demoed: true } } }
+const topicOf = (topic, kind) => ({ 'math.topic': topic, [`math.topic.${topic}`]: kind })
+const BOOTS = [
+  ['暖身：青蛙跳', 'warm', { 'math.warm': 'hop' }],
+  ['暖身：數字小路', 'warm', { 'math.warm': 'path' }, 3, GATES4],
+  ['數一數', 'count', {}],
+  ['玩一玩：氣球（選擇題）', 'game', { 'math.game3': 'boat+balloon' }],
+  ['玩一玩：一眼看出', 'game', { 'math.game': 'boat+dots', 'math.warm': 'hop' }, 3, GATES4],
+  ['玩一玩：比多少的示範', 'game', { ...topicOf('compare', 'choose'), 'math.cmp': 'more' }, 2],
+  ['玩一玩：放放看', 'game', topicOf('pos', 'make'), 2],
+  ['玩一玩：收拾大小', 'game', topicOf('size', 'make'), 2],
+  ['做出來：拿給波波', 'make', { 'math.give': 'give' }],
+  ['做出來：小火車', 'make', { 'math.give': 'train' }],
+  ['做出來：積木', 'make', { 'math.give': 'stack' }],
+  ['寫數字', 'write', {}],
+]
+const bootTab = async (list) => {
+  const o = await open(kvOf())
+  const { page } = o
+  await wait(2500)
+  await spy(page, 'lesson')
+  for (const [name, part, ls, n = 3, kv = {}] of list) {
+    const at = maAt(part)
+    await putKv(page, { ...at, 'lesson:math': { ...at['lesson:math'], next: n, n, max: n }, ...kv }, kv === GATES4 ? [] : ['lesson.math.stage4'])
+    await page.evaluate((ls) => {
+      for (const k of Object.keys(localStorage)) if (k.startsWith('dodo:variety:')) localStorage.removeItem(k)
+      for (const [k, v] of Object.entries(ls)) localStorage.setItem(`dodo:variety:${k}`, v)
+      window.__log = []
+      window.__to({ name: 'lesson', subject: 'math' })
+    }, ls)
+    await page.waitForSelector('[data-lesson-part="open"]', { timeout: 20_000 })
+    await armed(page)
+    await wait(600)
+    await leaveOnBoot(page, `[data-lesson-part="${part}"]`)
+    // 開場時點大數字：直接開始這一段
+    await tapSel(page, '.ma-hero')
+    const said = await leftLines(page)
+    check(`數字課${name}，還沒開口就離開：不再說話`, !said.length, said.join(' '))
+  }
+  await done(o, '數字課每一段還沒開口就離開')
+}
+/** 時機卡在頁面裡，分三頁一起跑 */
+const partBoot = () => Promise.all([0, 1, 2].map((k) => bootTab(BOOTS.filter((_, i) => i % 3 === k))))
+
 const only = process.env.ONLY?.split(',')
-const parts = { memory, choices, tabs, midnight, late, hold, first, phone, close, maze, mazeEnd, eggReset, lostFriend, leaveSay, stepGap, closePlay, leaveIdle, phoneEn, backTwice }
+const parts = { memory, choices, tabs, midnight, late, hold, first, phone, close, maze, mazeEnd, eggReset, lostFriend, leaveSay, stepGap, closePlay, leaveIdle, phoneEn, backTwice, partBoot }
 const run = (k) => (!only || only.includes(k)) && parts[k]().catch((e) => check(`${k} 跑完`, false, String(e).slice(0, 300)))
 // 跟時間點無關的同時跑；照時間點離開、按住、聽第一句的一個一個跑（電腦忙的時候不準）
-const together = ['memory', 'tabs', 'midnight', 'phone', 'close', 'closePlay', 'maze', 'eggReset', 'lostFriend', 'leaveIdle', 'phoneEn', 'backTwice']
+const together = ['memory', 'tabs', 'midnight', 'phone', 'close', 'closePlay', 'maze', 'eggReset', 'lostFriend', 'leaveIdle', 'phoneEn', 'backTwice', 'partBoot']
 // 一次最多 3 段，一段跑完補下一段：9 段一起載入頁面，電腦忙的時候會超過 30 秒
 const queue = [...together]
 const worker = async () => {

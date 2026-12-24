@@ -95,6 +95,8 @@ export function PathPart({ ctx }: { ctx: PartCtx }) {
       if (!over.current) void say(want() === 'walk' ? 'ma.path.walk' : 'ma.path.roll')
     }
     const boot = window.setTimeout(async () => {
+      // 排好了還沒開口就離開：不在下一個畫面開口（T-211）
+      if (!live.current) return
       const ok = flow.begin(live)
       await say('ma.path.go', 'ma.path.roll')
       if (!ok() || rolls.current > 0) return

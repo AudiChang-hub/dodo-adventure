@@ -68,6 +68,8 @@ export function SubitizePart({ ctx, level, demo, flash, onDone }: { ctx: PartCtx
 
   useEffect(() => {
     const boot = window.setTimeout(async () => {
+      // 排好了還沒開口就離開：不在下一個畫面開口（T-211）
+      if (!live.current) return
       const ok = flow.begin(live)
       sfx.pop()
       void say('ma.sub.peek')
